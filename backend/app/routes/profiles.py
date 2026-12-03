@@ -700,14 +700,12 @@ async def _find_raw_schedule(
     )
 
 
-def _schedule_matches(
-    entry: dict, name: str, days: list[str], start: str, end: str
-) -> bool:
+def _schedule_matches(entry: dict, expected: ScheduleSummary) -> bool:
     return (
-        entry.get("name") == name
-        and set(_capitalise_days(entry.get("days"))) == set(days)
-        and entry.get("start") == start
-        and entry.get("end") == end
+        entry.get("name") == expected.name
+        and set(_capitalise_days(entry.get("days"))) == set(expected.days)
+        and entry.get("start") == expected.start
+        and entry.get("end") == expected.end
     )
 
 
@@ -716,11 +714,7 @@ async def _create_and_read_back(
     profile_id: str,
     network_id: str,
     *,
-    name: str,
-    days: list[str],
-    start: str,
-    end: str,
-    enabled: bool,
+    expected: ScheduleSummary,
     write: Any,
 ) -> ScheduleSummary:
     """Run a schedule-creating SDK write and return the schedule it created.
@@ -745,7 +739,7 @@ async def _create_and_read_back(
     ]
     chosen: dict | None = None
     for pool in (new_entries, [e for e in after if _is_schedule_entry(e)]):
-        matching = [e for e in pool if _schedule_matches(e, name, days, start, end)]
+        matching = [e for e in pool if _schedule_matches(e, expected)]
         if matching:
             chosen = matching[-1]
             break
@@ -757,9 +751,7 @@ async def _create_and_read_back(
     _LOGGER.warning(
         "Schedule created for profile %s but not found on read-back", profile_id
     )
-    return ScheduleSummary(
-        id=None, name=name, days=days, start=start, end=end, enabled=enabled
-    )
+    return expected
 
 
 @router.get("/{profile_id}/schedules", response_model=list[ScheduleSummary])
@@ -816,11 +808,13 @@ async def create_profile_schedule(
         client,
         profile_id,
         network_id,
-        name=name,
-        days=days,
-        start=body.start,
-        end=body.end,
-        enabled=body.enabled,
+        expected=ScheduleSummary(
+            name=name,
+            days=days,
+            start=body.start,
+            end=body.end,
+            enabled=body.enabled,
+        ),
         write=lambda: client.create_schedule(
             profile_id,
             name=name,
@@ -1013,11 +1007,13 @@ async def create_profile_bedtime(
         client,
         profile_id,
         network_id,
-        name="Bedtime",
-        days=days if days is not None else list(ALL_DAYS),
-        start=body.start_time,
-        end=body.end_time,
-        enabled=True,
+        expected=ScheduleSummary(
+            name="Bedtime",
+            days=days if days is not None else list(ALL_DAYS),
+            start=body.start_time,
+            end=body.end_time,
+            enabled=True,
+        ),
         write=lambda: client.enable_bedtime(
             profile_id,
             body.start_time,
