@@ -11,7 +11,7 @@ The dependency update system automatically:
 - Creates PRs **immediately** when dependencies have updates available
 - Auto-merges minor/patch updates for non-critical dependencies
 - Requires manual review for `eero-api` and major updates
-- Triggers instantly when `eero-api` releases a new version
+- Triggers within minutes when `eero-api` releases a new version (`repository_dispatch`), instead of waiting for the six-hourly schedule
 
 Since 6.0 the exporter is **not** a dependency of eero-ui — it appears in Renovate only as a documented image tag (see [Custom Managers](#custom-managers-regex)).
 
@@ -143,7 +143,7 @@ The `ghcr.io/fulviofreitas/eero-prometheus-exporter` tag in the commented-out `e
 
 ## Cross-Repository Dispatch
 
-When `eero-api` releases a new version, it automatically notifies all downstream repositories via `repository_dispatch`.
+When `eero-api` releases a new version, it automatically notifies all downstream repositories via `repository_dispatch` with the event type `eero-api-dependency-update-available` (eero-api PR #215; first delivered to eero-ui for 8.5.1 and 8.5.2 on 2026-12-03). eero-ui's [`renovate.yml`](https://github.com/fulviofreitas/eero-ui/blob/master/.github/workflows/renovate.yml) listens for that event (and for `eero-prometheus-exporter-dependency-update-available`), waits for the version named in the payload to be indexed on PyPI, then runs Renovate — so an eero-api release becomes a PR within minutes instead of on the next six-hourly run. The payload is logged through environment variables only, never template-expanded into the shell.
 
 ### Flow
 
@@ -185,8 +185,8 @@ The two regex-managed versions (VictoriaMetrics binary, exporter image tag) are 
 
 | Trigger | When | Result |
 |:--------|:-----|:-------|
-| `repository_dispatch` | eero-api releases | Immediate PR creation |
-| `schedule` | Weekly (Mondays 3 AM UTC) | Checks all dependencies |
+| `repository_dispatch` | eero-api releases (`eero-api-dependency-update-available`) or eero-prometheus-exporter releases (`eero-prometheus-exporter-dependency-update-available`) | Waits for PyPI indexing, then runs Renovate; PR within minutes |
+| `schedule` | Every 6 hours (`0 */6 * * *`: 00:00, 06:00, 12:00, 18:00 UTC) | Checks all dependencies |
 | `workflow_dispatch` | Manual run | On-demand check |
 
 ---

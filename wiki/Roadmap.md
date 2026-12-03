@@ -29,10 +29,13 @@ Shipped in 6.0: Svelte 5 runes migration, CSV/JSON/YAML device export, shared co
 | Rename network | — | unverified; settings-class, assumed to reboot the mesh; gated (`_NETWORK_NAME_GATE`, security review 2026-09-24) |
 | DNS settings | — | **live-verified to reboot every eero**; settings-class; not gated (predates the flag) |
 | Live WAN throughput (burst reporter) | — | **verified** (eero-api 8.4.1, live-verified 2026-10-20, no reboot); opt-in `EERO_DASHBOARD_WAN_LIVE_USAGE` for its cycle-time cost |
+| SQM | settings-class, gated | **verified** (eero-api 8.4.3, #212: the old query-string form was a silent no-op, the SDK now sends a JSON body; live-verified upstream 2026-12-01, no node reboot observed on one network — not a guarantee); no longer gated; read-first no-op guard and the reboot-warning confirmation are kept |
+| Profile schedules: create, delete, clear all, bedtime | unverified, gated | **verified** upstream (eero-api 8.4.4, #213); no longer gated. Schedules are read from the profile's `schedule` array; days are capitalised (`Monday`…`Sunday`) and the API normalises any case it receives. The UI refreshes the profile after every schedule write |
+| Profile schedule update | unverified, gated | still unverified (non-atomic read-merge-write in the SDK) — gated |
 
 ### Verified writes (always available)
 
-`set_led`, `set_led_brightness`, `set_device_type`, `set_device_nickname`, `block_device`, `unblock_device`, `set_guest_network`, `set_guest_password`, `clear_guest_password`, `run_speed_test`, `reboot_eero`, `pause_device`. These use the optimistic pattern with a confirmation only where destructive.
+`set_led`, `set_led_brightness`, `set_device_type`, `set_device_nickname`, `block_device`, `unblock_device`, `set_guest_network`, `set_guest_password`, `clear_guest_password`, `run_speed_test`, `reboot_eero`, `pause_device`, `set_sqm` (keeps the reboot-warning confirmation), profile schedule create / delete / clear all and bedtime. These use the optimistic pattern with a confirmation only where destructive.
 
 ### Unverified, non-settings writes (gated)
 
@@ -40,25 +43,24 @@ Pessimistic UI, read-first with skip-when-unchanged, confirmation stating the ac
 
 | Family | Routes |
 |---|---|
-| Profiles | create, rename, delete, assign devices, pause/unpause, schedules, bedtime, blocked applications |
+| Profiles | create, rename, delete, assign devices, pause/unpause, schedule update, blocked applications |
 | Eero location | `PUT /api/eeros/{id}/location` |
 | Node / port actions | `POST /api/eeros/{id}/node-action`, `POST /api/eeros/{id}/ports/{n}/action` (`POWER_CYCLE_ALL_PORTS_AND_REBOOT` reboots the node) |
 | Notifications | settings update, mark read |
 | DDNS, backup internet toggle, Thread (enable, update, regenerate) | `PUT /api/networks/{id}/ddns`, `/backup-internet`, `/thread`, `POST .../thread/regenerate` |
 | Backup access points | add, update, delete, reorder, discover, connectivity check |
 | Port forwards, DHCP reservations | create, update, delete |
-| Content filter | allow/block domain, network-wide and per profile |
+| Content filter | allow/block domain, network-wide and per profile; per-profile content categories (`PUT /api/profiles/{id}/content-filters`, Eero Plus; `409 dns_policies_disabled` when the network's DNS-policy subsystem is off) |
 | Members and invites | create/update/delete invite, promote member, remove admin, cancel pending admin |
 | Account | name, consents; e-mail and phone (double-gated) |
 | Power-saving schedules | create, update, delete |
 
 ### Settings-class writes (gated, reboot warning)
 
-Every one of these is treated as rebooting every eero on the network (decision 5 of the 6.0 plan) and follows the DNS pattern: parsed-value no-op guard where a read source exists, blocking danger dialog, per-network `applying` lock, no polling. None has been live-verified except DNS; the "reboot observed" column in the context repo's ledger is empty for all of them.
+Every one of these is treated as rebooting every eero on the network (decision 5 of the 6.0 plan) and follows the DNS pattern: parsed-value no-op guard where a read source exists, blocking danger dialog, per-network `applying` lock, no polling. None has been live-verified except DNS and SQM (SQM is now verified and listed above); the "reboot observed" column in the context repo's ledger is empty for all of them.
 
 | Family | Route | No-op guard |
 |---|---|---|
-| SQM | `PUT /api/networks/{id}/sqm` | yes |
 | DHCP mode / lease range | `PUT /api/networks/{id}/dhcp` | yes (`custom_v2` not exposed) |
 | Connection mode | `PUT /api/networks/{id}/connection-mode` | yes |
 | NAT port randomization | `PUT /api/networks/{id}/nat-port-randomization` | best effort |

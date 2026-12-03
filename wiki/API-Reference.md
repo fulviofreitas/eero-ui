@@ -33,7 +33,7 @@ Conventions that apply to every route below:
 
 | Method | Endpoint | Response | Notes |
 |---|---|---|---|
-| `GET` | `/api/networks` | `list[NetworkSummary]` | |
+| `GET` | `/api/networks` | `list[NetworkSummary]` | owned networks first, then eero Multi-Admin networks (administered but not owned; eero-api 8.4.2); the network switcher lists both with no ownership label, because the API carries no marker |
 | `GET` | `/api/networks/{network_id}` | `NetworkDetail` | |
 | `GET` | `/api/networks/{network_id}/speedtests` | `list[SpeedTestResult]` | most recent first; `?limit=` bounded, `400` if out of range |
 | `GET` | `/api/networks/{network_id}/guest` | `GuestNetworkStatus` | password never returned |
@@ -75,6 +75,7 @@ Conventions that apply to every route below:
 | `PUT` | `/api/networks/{network_id}/guest-network` | — | query `?enabled=<bool>[&name=]` | `{success, ...}` | disconnects guest clients |
 | `PUT` | `/api/networks/{network_id}/guest/password` | 5/minute `guest_password` | `GuestPasswordRequest {password}` | `GuestPasswordResponse` | read-back returned; password never echoed |
 | `DELETE` | `/api/networks/{network_id}/guest/password` | 5/minute `guest_password` | — | `GuestPasswordResponse` | |
+| `PUT` | `/api/networks/{network_id}/sqm` | 2/minute `settings_writes` | `SqmUpdateRequest` | `SqmUpdateResponse` | verified since eero-api 8.4.3 (JSON body; the old query-string form was a silent no-op); live-verified upstream 2026-12-01 with no node reboot observed on one network — not a guarantee, so the UI keeps the reboot-warning confirmation; read-first no-op guard |
 
 ### Settings-class write, pre-existing (not gated; reboots the mesh)
 
@@ -84,12 +85,11 @@ Conventions that apply to every route below:
 
 ### Settings-class writes (gate: experimental; limit 2/minute `settings_writes`; reboot warning)
 
-Each route depends on its own gate constant in `networks.py` (`_SQM_GATE`, `_DHCP_GATE`, …), all currently aliasing the experimental gate.
+Each route depends on its own gate constant in `networks.py` (`_DHCP_GATE`, …), all currently aliasing the experimental gate.
 
 | Method | Endpoint | Request | Response | Notes |
 |---|---|---|---|---|
 | `PUT` | `/api/networks/{network_id}/name` | `NetworkRenameRequest {name}` | `{success, changed, name}` | `_NETWORK_NAME_GATE`; `400` empty, `422` on control/format characters or > 32 bytes; read-first no-op guard; assumed to reboot the mesh |
-| `PUT` | `/api/networks/{network_id}/sqm` | `SqmUpdateRequest` | `SqmUpdateResponse` | no-op guard |
 | `PUT` | `/api/networks/{network_id}/dhcp` | `DhcpUpdateRequest {mode, custom?}` | `DhcpUpdateResponse` | `422` invalid range; `custom_v2` not exposed |
 | `PUT` | `/api/networks/{network_id}/connection-mode` | `ConnectionModeRequest {mode: BRIDGE\|NAT, acknowledge_disables_routing?}` | `ConnectionModeResponse` | `mode: BRIDGE` requires `acknowledge_disables_routing: true` (`422` otherwise) — bridge mode disables the network's own DHCP/NAT |
 | `PUT` | `/api/networks/{network_id}/nat-port-randomization` | `NatPortRandomizationRequest {enabled}` | `NatPortRandomizationResponse` | best-effort no-op guard |
@@ -186,15 +186,19 @@ Each route depends on its own gate constant in `networks.py` (`_SQM_GATE`, `_DHC
 | `POST` | `/api/profiles/{profile_id}/pause` | experimental | 10/minute `experimental_writes` | — | `ProfileAction` | SDK logs a WARNING |
 | `POST` | `/api/profiles/{profile_id}/unpause` | experimental | 10/minute `experimental_writes` | — | `ProfileAction` | |
 | `POST` | `/api/profiles/{profile_id}/assign-devices` | experimental | 10/minute `experimental_writes` | `AssignDevicesRequest {device_ids}` | `AssignDevicesResponse` | merges with the existing list |
+| `GET` | `/api/profiles/{profile_id}/dns-policies` | — | — | — | `ProfileDnsPoliciesResponse` | the 10 category flags plus `dns_policies_enabled` (network `premium_dns.dns_policies_enabled`), `capable` (network `capabilities.unified_content_filters.capable`), `is_content_filters_set`, `available_flags`. `capable` is not enablement: the UI shows controls only when `dns_policies_enabled` is `true` |
+| `PUT` | `/api/profiles/{profile_id}/content-filters` | experimental | 10/minute `experimental_writes` | `ProfileContentFiltersRequest {filters: {flag: bool}}` | `ProfileContentFiltersResponse` (reports `applied`) | flags: `block_gaming_content`, `block_illegal_content`, `block_messaging_content`, `block_pornographic_content`, `block_shopping_content`, `block_social_content`, `block_streaming_content`, `block_violent_content`, `safe_search_enabled`, `youtube_restricted` (eero-api `PROFILE_CONTENT_FILTER_FLAGS`); `422` on an unknown flag; `409 dns_policies_disabled` when the network's DNS-policy subsystem is off; read-first, sends only changed flags, reads back; unverified (SDK logs a WARNING); Eero Plus |
 | `GET` | `/api/profiles/{profile_id}/insights` | — | — | — | `InsightsResponse` | premium |
-| `GET` | `/api/profiles/{profile_id}/schedules` | — | — | — | `list[ScheduleSummary]` | |
-| `POST` | `/api/profiles/{profile_id}/schedules` | experimental | 10/minute `experimental_writes` | `ScheduleCreateRequest` | `201 ScheduleSummary` | |
-| `PUT` | `/api/profiles/{profile_id}/schedules/{schedule_id}` | experimental | 10/minute `experimental_writes` | `ScheduleUpdateRequest` | `ScheduleSummary` | |
-| `DELETE` | `/api/profiles/{profile_id}/schedules/{schedule_id}` | experimental | 10/minute `experimental_writes` | — | `{success}` | |
-| `DELETE` | `/api/profiles/{profile_id}/schedules` | experimental | 10/minute `experimental_writes` | — | `{success}` | clears every schedule |
-| `POST` | `/api/profiles/{profile_id}/bedtime` | experimental | 10/minute `experimental_writes` | `BedtimeCreateRequest` | `201 ScheduleSummary` | |
+| `GET` | `/api/profiles/{profile_id}/schedules` | — | — | — | `list[ScheduleSummary]` | read from the profile's `schedule` array; days capitalised (`Monday`…`Sunday`) |
+| `POST` | `/api/profiles/{profile_id}/schedules` | — | 10/minute `experimental_writes` | `ScheduleCreateRequest` | `201 ScheduleSummary` | verified (eero-api 8.4.4); days accepted in any case and normalised |
+| `PUT` | `/api/profiles/{profile_id}/schedules/{schedule_id}` | experimental | 10/minute `experimental_writes` | `ScheduleUpdateRequest` | `ScheduleSummary` | unverified: non-atomic read-merge-write in the SDK (SDK logs a WARNING); days accepted in any case |
+| `DELETE` | `/api/profiles/{profile_id}/schedules/{schedule_id}` | — | 10/minute `experimental_writes` | — | `{success}` | verified (eero-api 8.4.4) |
+| `DELETE` | `/api/profiles/{profile_id}/schedules` | — | 10/minute `experimental_writes` | — | `{success}` | clears every schedule; verified (eero-api 8.4.4) |
+| `POST` | `/api/profiles/{profile_id}/bedtime` | — | 10/minute `experimental_writes` | `BedtimeCreateRequest` | `201 ScheduleSummary` | verified (eero-api 8.4.4) |
 | `GET` | `/api/profiles/{profile_id}/blocked-applications` | — | — | — | `BlockedApplicationsResponse` | premium |
 | `PUT` | `/api/profiles/{profile_id}/blocked-applications` | experimental | 10/minute `experimental_writes` | `SetBlockedApplicationsRequest` | `BlockedApplicationsResponse` | premium |
+
+After any schedule write the UI re-reads the profile rather than patching it locally.
 
 ## 👥 Account (`/api/account`)
 
