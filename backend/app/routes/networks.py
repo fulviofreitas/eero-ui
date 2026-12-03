@@ -953,7 +953,6 @@ async def rename_network(
 
 _SETTINGS_WRITES_LIMIT = "2/minute"
 
-_SQM_GATE = require_experimental_writes
 _DHCP_GATE = require_experimental_writes
 _CONNECTION_MODE_GATE = require_experimental_writes
 _NAT_PORT_RANDOMIZATION_GATE = require_experimental_writes
@@ -989,7 +988,6 @@ class SqmUpdateResponse(BaseModel):
 @router.put(
     "/{network_id}/sqm",
     response_model=SqmUpdateResponse,
-    dependencies=[Depends(_SQM_GATE)],
 )
 @limiter.shared_limit(_SETTINGS_WRITES_LIMIT, scope="settings_writes")
 async def update_sqm(
@@ -1000,9 +998,11 @@ async def update_sqm(
 ) -> SqmUpdateResponse:
     """Enable or disable SQM (Smart Queue Management).
 
-    Settings-class write (sdk-surface-map-v8.0.3.md WP8: ``set_sqm`` PUTs
-    the network's ``settings`` link with no body, just a query param).
-    Gated behind ``_SQM_GATE``.
+    Not gated: ``set_sqm`` PUTs a flat JSON body ``{"sqm": bool}`` and is
+    live-verified upstream (eero-api 8.4.3, #212). Still read-first with a
+    no-op guard, limited to 2/minute, and ``reboot_expected`` stays ``True``
+    conservatively - no node reboot was observed upstream, but only on one
+    network, which is not a guarantee.
     """
     raw = await client.get_sqm_settings(network_id)
     current_enabled = coerce_bool(extract_data(raw).get("sqm"), field_name="sqm")

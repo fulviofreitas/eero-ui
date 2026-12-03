@@ -56,6 +56,45 @@ class TestListNetworks:
         assert response.status_code == 200
         assert response.json()[0]["id"] == "24930000"
 
+    async def test_list_networks_includes_multi_admin_networks(
+        self, auth_client, authenticated_client
+    ):
+        """eero-api 8.5.x appends Multi-Admin networks from /account (url
+        only, no id, no ownership marker), owned networks first."""
+        admin_net = {
+            "url": "/2.2/networks/222",
+            "name": "Bosch",
+            "access_expires_on": None,
+        }
+        authenticated_client.get_networks = AsyncMock(
+            return_value=make_raw_response([sample_network, admin_net])
+        )
+
+        response = await auth_client.get("/api/networks")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert [n["id"] for n in data] == ["net-1", "222"]
+        assert [n["name"] for n in data] == ["Home", "Bosch"]
+        assert data[1]["status"] == "unknown"
+
+    async def test_list_networks_nested_container_keeps_order(
+        self, auth_client, authenticated_client
+    ):
+        """The SDK keeps the nested ``{"count": N, "data": [...]}`` container
+        under the original key; owned-first order is preserved."""
+        admin_net = {"url": "/2.2/networks/222", "name": "Bosch"}
+        authenticated_client.get_networks = AsyncMock(
+            return_value=make_raw_response(
+                {"networks": {"count": 2, "data": [sample_network, admin_net]}}
+            )
+        )
+
+        response = await auth_client.get("/api/networks")
+
+        assert response.status_code == 200
+        assert [n["id"] for n in response.json()] == ["net-1", "222"]
+
 
 class TestGetNetwork:
     """Tests for GET /api/networks/{network_id}."""

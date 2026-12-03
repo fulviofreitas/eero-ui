@@ -26,6 +26,8 @@
   did not change). Controls are hidden entirely (value-only row) when
   `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is off - no per-row note, one
   summary note for the whole card (`anyControlsGated`), same as before.
+  The exception is SQM: verified upstream (eero-api 8.4.3), so its toggle is
+  always shown (and keeps the reboot confirm).
 
   DHCP & NAT (Network section) is modelled on the eero app's own screen:
   one Automatic/Manual IP/Bridge selector rather than a separate
@@ -1057,23 +1059,24 @@
 					<span class="badge {boolBadgeClass(sqmEnabled)}">{boolLabel(sqmEnabled)}</span>
 				{/snippet}
 				{#snippet control()}
-					{#if showControls}
-						<input
-							type="checkbox"
-							role="switch"
-							aria-label="SQM"
-							checked={sqmEnabled}
-							disabled={cardState.applying}
-							onchange={(e) =>
-								requestSettingsToggle(
-									'SQM',
-									sqmEnabled,
-									(id, enabled) => securityWanStore.updateSqm(id, enabled),
-									'SQM',
-									e.currentTarget
-								)}
-						/>
-					{/if}
+					<!-- SQM is verified upstream (eero-api 8.4.3): shown regardless of the
+					     experimental-writes gate. Still a settings-class write, so it keeps the
+					     mesh-reboot confirm dialog. -->
+					<input
+						type="checkbox"
+						role="switch"
+						aria-label="SQM"
+						checked={sqmEnabled}
+						disabled={cardState.applying}
+						onchange={(e) =>
+							requestSettingsToggle(
+								'SQM',
+								sqmEnabled,
+								(id, enabled) => securityWanStore.updateSqm(id, enabled),
+								'SQM',
+								e.currentTarget
+							)}
+					/>
 				{/snippet}
 			</SettingRow>
 
@@ -1384,7 +1387,7 @@
 				<span class="text-muted text-sm">
 					Disabled by operator — set
 					<code>EERO_DASHBOARD_EXPERIMENTAL_WRITES=true</code>
-					to enable the write controls on this card.
+					to enable the remaining write controls on this card (SQM is always available).
 				</span>
 			</div>
 		{/if}

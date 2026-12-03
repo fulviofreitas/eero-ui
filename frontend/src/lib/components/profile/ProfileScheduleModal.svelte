@@ -9,6 +9,7 @@
 	import Modal from '$components/common/Modal.svelte';
 	import Button from '$components/common/Button.svelte';
 	import type { ProfileSchedule } from '$api/types';
+	import { SCHEDULE_DAYS, normalizeScheduleDays } from '#lib/utils/schedule-days.js';
 
 	interface Props {
 		open: boolean;
@@ -26,15 +27,7 @@
 
 	let { open, schedule, submitting, onClose, onSubmit }: Props = $props();
 
-	const ALL_DAYS = [
-		'monday',
-		'tuesday',
-		'wednesday',
-		'thursday',
-		'friday',
-		'saturday',
-		'sunday'
-	] as const;
+	const ALL_DAYS = SCHEDULE_DAYS;
 
 	let name = $state('');
 	let days = $state<string[]>([]);
@@ -47,7 +40,7 @@
 	$effect(() => {
 		if (open) {
 			name = schedule?.name ?? '';
-			days = schedule?.days ? [...schedule.days] : [];
+			days = normalizeScheduleDays(schedule?.days);
 			start = schedule?.start ?? '20:00';
 			end = schedule?.end ?? '07:00';
 			enabled = schedule?.enabled ?? true;
@@ -68,6 +61,11 @@
 
 <Modal {open} title={schedule ? 'Edit Schedule' : 'Add Schedule'} {onClose}>
 	<form onsubmit={handleSubmit}>
+		{#if schedule}
+			<p class="update-note text-sm text-muted" role="note">
+				Editing a schedule is not verified end-to-end against the eero cloud.
+			</p>
+		{/if}
 		<label class="modal-label" for="schedule-name-input">Name</label>
 		<input
 			id="schedule-name-input"
@@ -157,6 +155,10 @@
 		box-shadow: var(--focus-ring);
 	}
 
+	.update-note {
+		margin: 0 0 var(--space-4);
+	}
+
 	.days-fieldset {
 		border: none;
 		padding: 0;
@@ -174,7 +176,6 @@
 		align-items: center;
 		gap: var(--space-1);
 		font-size: var(--text-sm);
-		text-transform: capitalize;
 	}
 
 	.time-row {

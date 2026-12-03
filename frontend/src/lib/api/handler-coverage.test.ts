@@ -264,6 +264,8 @@ describe('api client handler coverage', () => {
 				}),
 			() => api.profiles.getBlockedApplications('profile-1'),
 			() => api.profiles.setBlockedApplications('profile-1', ['com.example.app']),
+			() => api.profiles.getProfileDnsPolicies('profile-1'),
+			() => api.profiles.setProfileContentFilters('profile-1', { safe_search_enabled: true }),
 			() => api.networks.getContentFilter('network-123'),
 			() => api.networks.allowDomain('network-123', 'example.com'),
 			() => api.networks.unallowDomain('network-123', 'example.com'),
@@ -315,6 +317,6 @@ describe('api client handler coverage', () => {
 		// Guards the guard: if client.ts grows a new method, this fails until
 		// the call list above is updated too, instead of silently covering
 		// only a subset forever.
-		expect(countLeafMethods(api)).toBe(140);
+		expect(countLeafMethods(api)).toBe(142);
 	});
 });

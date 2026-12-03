@@ -1,8 +1,8 @@
 """Tests for PUT /api/networks/{network_id}/sqm (WP8 family 1: SQM).
 
-Settings-class write (phase-6.0-revamp.md § 5; sdk-surface-map-v8.0.3.md
-WP8: `set_sqm` PUTs the network `settings` link). Gated behind its own
-module constant `_SQM_GATE` (`require_experimental_writes`),
+`set_sqm` PUTs flat JSON `{"sqm": bool}` and is live-verified upstream
+(eero-api 8.4.3, #212), so the route is NOT behind the experimental-writes
+gate; it keeps the read-first no-op guard and
 `@limiter.shared_limit("2/minute", scope="settings_writes")`.
 """
 
@@ -14,22 +14,25 @@ def make_raw_response(data, code: int = 200):
 
 
 class TestUpdateSqm:
-    async def test_disabled_by_default_returns_403(
+    async def test_works_without_experimental_flag(
         self, auth_client, authenticated_client
     ):
-        authenticated_client.set_sqm = AsyncMock()
+        authenticated_client.get_sqm_settings = AsyncMock(
+            return_value=make_raw_response({"sqm": False})
+        )
+        authenticated_client.set_sqm = AsyncMock(return_value=make_raw_response({}))
 
         response = await auth_client.put(
             "/api/networks/network-123/sqm", json={"enabled": True}
         )
 
-        assert response.status_code == 403
-        assert response.json()["type"] == "experimental_disabled"
-        authenticated_client.set_sqm.assert_not_called()
+        assert response.status_code == 200
+        assert response.json()["changed"] is True
+        authenticated_client.set_sqm.assert_called_once_with(
+            True, network_id="network-123"
+        )
 
-    async def test_enables_sqm_when_changed(
-        self, auth_client, authenticated_client, experimental_writes_enabled
-    ):
+    async def test_enables_sqm_when_changed(self, auth_client, authenticated_client):
         authenticated_client.get_sqm_settings = AsyncMock(
             return_value=make_raw_response({"sqm": False})
         )
@@ -49,9 +52,7 @@ class TestUpdateSqm:
             True, network_id="network-123"
         )
 
-    async def test_no_op_when_unchanged(
-        self, auth_client, authenticated_client, experimental_writes_enabled
-    ):
+    async def test_no_op_when_unchanged(self, auth_client, authenticated_client):
         authenticated_client.get_sqm_settings = AsyncMock(
             return_value=make_raw_response({"sqm": True})
         )
@@ -67,9 +68,7 @@ class TestUpdateSqm:
         assert data["enabled"] is True
         authenticated_client.set_sqm.assert_not_called()
 
-    async def test_single_write_per_request(
-        self, auth_client, authenticated_client, experimental_writes_enabled
-    ):
+    async def test_single_write_per_request(self, auth_client, authenticated_client):
         authenticated_client.get_sqm_settings = AsyncMock(
             return_value=make_raw_response({"sqm": False})
         )
@@ -79,9 +78,7 @@ class TestUpdateSqm:
 
         assert authenticated_client.set_sqm.call_count == 1
 
-    async def test_invalid_body_rejected(
-        self, auth_client, authenticated_client, experimental_writes_enabled
-    ):
+    async def test_invalid_body_rejected(self, auth_client, authenticated_client):
         authenticated_client.set_sqm = AsyncMock()
 
         response = await auth_client.put(
@@ -92,7 +89,7 @@ class TestUpdateSqm:
         authenticated_client.set_sqm.assert_not_called()
 
     async def test_writes_when_current_value_unparseable(
-        self, auth_client, authenticated_client, experimental_writes_enabled
+        self, auth_client, authenticated_client
     ):
         """Security review, 2026-09-24 (S7): an unparseable ``sqm`` value is
         unknown, not False - requesting ``enabled=False`` must still write

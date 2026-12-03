@@ -1074,7 +1074,10 @@ export const api = {
 		// mesh-reboot write could double-apply.
 		// ----------------------------------------------------------------
 
-		/** Enable/disable SQM (Smart Queue Management). Settings-class write. */
+		/**
+		 * Enable/disable SQM (Smart Queue Management). Verified upstream
+		 * (eero-api 8.4.3), no longer experimental-gated; still reboot-class.
+		 */
 		setSqm: (networkId: string, enabled: boolean) =>
 			fetchWithHandling<import('./types').SqmUpdateResponse>(`/networks/${networkId}/sqm`, {
 				method: 'PUT',
@@ -1622,6 +1625,30 @@ export const api = {
 			fetchWithHandling<import('./types').BlockedApplicationsResponse>(
 				`/profiles/${profileId}/blocked-applications`,
 				{ method: 'PUT', body: { applications }, retries: 0 }
+			),
+
+		/**
+		 * A profile's content-category (DNS policy) flags. Ungated read; the
+		 * `dns_policies_enabled`/`capable` fields say whether writes can work.
+		 */
+		getProfileDnsPolicies: (profileId: string) =>
+			fetchWithHandling<import('./types').ProfileDnsPolicies>(
+				`/profiles/${profileId}/dns-policies`
+			),
+
+		/**
+		 * Set one or more content-category flags. Unverified, uncharacterised
+		 * write - gated on experimental writes (403 `experimental_disabled`),
+		 * 409 `dns_policies_disabled` when the network's DNS policies are off.
+		 * Never retried.
+		 */
+		setProfileContentFilters: (
+			profileId: string,
+			filters: import('./types').SetProfileContentFiltersRequest['filters']
+		) =>
+			fetchWithHandling<import('./types').SetProfileContentFiltersResponse>(
+				`/profiles/${profileId}/content-filters`,
+				{ method: 'PUT', body: { filters }, retries: 0 }
 			)
 	},
 
