@@ -4,13 +4,14 @@
   A profile's scheduled pauses (phase-6.0-revamp.md § 7 WP7, family 1):
   list, create, edit, delete, bedtime quick-add, clear all.
 
-  The list itself is a verified read, always shown. Every write is an
-  unverified, non-settings write (plan § 5) - wrapped in `ExperimentalGate`
-  so the controls are simply absent (with a muted operator note) when
-  `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is off, and every write goes through
-  a `ConfirmDialog` stating it is not verified end-to-end. Pessimistic - no
-  optimistic row insert/update/removal; the table only reflects the
-  server's read-back.
+  The list itself is a verified read, always shown. Create, delete, clear
+  all and bedtime are verified upstream (eero-api 8.4.4) and always
+  available. Edit (update) is still unverified - wrapped in
+  `ExperimentalGate` so it is absent (with a muted operator note) when
+  `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is off; the modal says so. Pessimistic
+  - no optimistic row insert/update/removal; the table only reflects the
+  server's read-back. Schedules live on the profile, so every successful
+  write calls `onChanged` and the profile page re-reads the profile.
 
   A plain `<table class="table">` is used here rather than the shared
   `DataTable` - the per-row Edit/Delete actions need a snippet bound from
@@ -31,16 +32,24 @@
 
 	interface Props {
 		profileId: string;
+		/** Called after every successful schedule write so the caller can refresh the profile. */
+		onChanged?: () => void | Promise<void>;
 	}
 
-	let { profileId }: Props = $props();
+	let { profileId, onChanged }: Props = $props();
 
 	let scheduleState = $derived($profileSchedulesStore);
 
 	let showFormModal = $state(false);
 	let editingSchedule = $state<ProfileSchedule | null>(null);
 
-	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
+	async function notifyChanged() {
+		try {
+			await onChanged?.();
+		} catch {
+			// A failed profile refresh must not turn a successful write into an error toast.
+		}
+	}
 
 	function scheduleLabel(schedule: ProfileSchedule): string {
 		return schedule.name || 'Unnamed schedule';
@@ -81,9 +90,11 @@
 		try {
 			if (editingSchedule?.id) {
 				await profileSchedulesStore.update(profileId, editingSchedule.id, values);
+				await notifyChanged();
 				uiStore.success(`Schedule "${values.name}" updated`);
 			} else {
 				await profileSchedulesStore.create(profileId, values);
+				await notifyChanged();
 				uiStore.success(`Schedule "${values.name}" created`);
 			}
 			closeFormModal();
@@ -99,12 +110,13 @@
 		uiStore.confirm({
 			title: 'Delete Schedule',
 			message: `Delete "${label}"?`,
-			details: [NOT_VERIFIED_DETAIL, 'This scheduled pause will stop applying immediately.'],
+			details: ['This scheduled pause will stop applying immediately.'],
 			confirmText: 'Delete',
 			danger: true,
 			onConfirm: async () => {
 				try {
 					await profileSchedulesStore.remove(profileId, scheduleId);
+					await notifyChanged();
 					uiStore.success(`Schedule "${label}" deleted`);
 				} catch (err) {
 					uiStore.error(err instanceof Error ? err.message : 'Failed to delete schedule');
@@ -117,15 +129,13 @@
 		uiStore.confirm({
 			title: 'Clear All Schedules',
 			message: 'Delete every scheduled pause on this profile?',
-			details: [
-				NOT_VERIFIED_DETAIL,
-				'Every scheduled pause on this profile will be removed, one deletion per pause.'
-			],
+			details: ['Every scheduled pause on this profile will be removed, one deletion per pause.'],
 			confirmText: 'Clear All',
 			danger: true,
 			onConfirm: async () => {
 				try {
 					await profileSchedulesStore.clearAll(profileId);
+					await notifyChanged();
 					uiStore.success('All schedules cleared');
 				} catch (err) {
 					uiStore.error(err instanceof Error ? err.message : 'Failed to clear schedules');
@@ -138,7 +148,6 @@
 		uiStore.confirm({
 			title: 'Add Bedtime Schedule',
 			message: 'Add a nightly bedtime pause (22:00 – 07:00, every day)?',
-			details: [NOT_VERIFIED_DETAIL],
 			confirmText: 'Add Bedtime',
 			onConfirm: async () => {
 				try {
@@ -146,6 +155,7 @@
 						start_time: '22:00',
 						end_time: '07:00'
 					});
+					await notifyChanged();
 					uiStore.success('Bedtime schedule added');
 				} catch (err) {
 					uiStore.error(err instanceof Error ? err.message : 'Failed to add bedtime schedule');
@@ -157,18 +167,16 @@
 
 <Card title="Schedules">
 	{#snippet actions()}
-		<ExperimentalGate>
-			<Button onclick={requestBedtime} disabled={scheduleState.applying}>Add Bedtime</Button>
-			<Button
-				onclick={requestClearAll}
-				disabled={scheduleState.applying || scheduleState.schedules.length === 0}
-			>
-				Clear All
-			</Button>
-			<Button variant="primary" onclick={openCreateModal} disabled={scheduleState.applying}>
-				Add Schedule
-			</Button>
-		</ExperimentalGate>
+		<Button onclick={requestBedtime} disabled={scheduleState.applying}>Add Bedtime</Button>
+		<Button
+			onclick={requestClearAll}
+			disabled={scheduleState.applying || scheduleState.schedules.length === 0}
+		>
+			Clear All
+		</Button>
+		<Button variant="primary" onclick={openCreateModal} disabled={scheduleState.applying}>
+			Add Schedule
+		</Button>
 	{/snippet}
 
 	{#if scheduleState.loading && scheduleState.schedules.length === 0}
@@ -196,8 +204,8 @@
 						<td>{schedule.start && schedule.end ? `${schedule.start} – ${schedule.end}` : '—'}</td>
 						<td>{schedule.enabled ? 'Yes' : 'No'}</td>
 						<td>
-							<ExperimentalGate>
-								<div class="row-actions">
+							<div class="row-actions">
+								<ExperimentalGate silent>
 									<Button
 										size="sm"
 										onclick={() => openEditModal(schedule)}
@@ -205,21 +213,26 @@
 									>
 										Edit
 									</Button>
-									<Button
-										size="sm"
-										variant="danger"
-										onclick={() => requestDelete(schedule)}
-										disabled={scheduleState.applying}
-									>
-										Delete
-									</Button>
-								</div>
-							</ExperimentalGate>
+								</ExperimentalGate>
+								<Button
+									size="sm"
+									variant="danger"
+									onclick={() => requestDelete(schedule)}
+									disabled={scheduleState.applying}
+								>
+									Delete
+								</Button>
+							</div>
 						</td>
 					</tr>
 				{/each}
 			</tbody>
 		</table>
+		<ExperimentalGate>
+			<p class="text-muted text-sm edit-note">
+				Editing a schedule is not verified end-to-end against the eero cloud.
+			</p>
+		</ExperimentalGate>
 	{/if}
 </Card>
 
@@ -234,6 +247,10 @@
 <style>
 	.actions-header {
 		text-align: right;
+	}
+
+	.edit-note {
+		margin: var(--space-3) 0 0;
 	}
 
 	.row-actions {

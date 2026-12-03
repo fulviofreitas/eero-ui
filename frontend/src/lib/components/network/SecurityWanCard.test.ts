@@ -525,11 +525,50 @@ describe('SecurityWanCard', () => {
 
 			const wifiSection = container.querySelector('[data-family="wifi-security"]');
 			const networkSection = container.querySelector('[data-family="network"]');
-			expect(wifiSection!.querySelectorAll('input[type="checkbox"], select')).toHaveLength(0);
-			expect(networkSection!.querySelectorAll('input[type="checkbox"], select')).toHaveLength(0);
+			// SQM is verified upstream (eero-api 8.4.3) and stays available with the gate off.
+			const gated = (el: Element | null) =>
+				Array.from(el!.querySelectorAll('input[type="checkbox"], select')).filter(
+					(c) => c.getAttribute('aria-label') !== 'SQM'
+				);
+			expect(gated(wifiSection)).toHaveLength(0);
+			expect(gated(networkSection)).toHaveLength(0);
 
 			// Values are still shown.
 			expect(screen.getByText('UPnP')).toBeInTheDocument();
+		});
+	});
+
+	describe('SQM (verified upstream, not experimental-gated)', () => {
+		it('shows the SQM toggle with the experimental-writes gate off, but not UPnP', async () => {
+			await renderWithWrites(false);
+
+			expect(screen.getByRole('switch', { name: 'SQM' })).toBeInTheDocument();
+			expect(screen.queryByRole('switch', { name: 'UPnP' })).toBeNull();
+			// Other write controls are still gated, so the card-level note stays.
+			expect(screen.getByText(/EERO_DASHBOARD_EXPERIMENTAL_WRITES/)).toBeInTheDocument();
+		});
+
+		it('gate-off: toggling SQM still opens the reboot confirm and PUTs only after confirm', async () => {
+			await renderWithWrites(false);
+
+			let putCalls = 0;
+			server.use(
+				http.put('/api/networks/:networkId/sqm', () => {
+					putCalls++;
+					return HttpResponse.json({ success: true, changed: true, enabled: true });
+				})
+			);
+
+			await fireEvent.click(screen.getByRole('switch', { name: 'SQM' }));
+
+			const dialog = get(confirmDialog);
+			expect(dialog).not.toBeNull();
+			expect(dialog!.danger).toBe(true);
+			expect(dialog!.details?.join(' ')).toMatch(/will restart/);
+			expect(putCalls).toBe(0);
+
+			await dialog!.onConfirm();
+			expect(putCalls).toBe(1);
 		});
 	});
 

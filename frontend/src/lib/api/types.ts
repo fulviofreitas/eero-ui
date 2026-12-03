@@ -1297,6 +1297,53 @@ export interface SetBlockedApplicationsRequest {
 }
 
 // ============================================
+// Profile content categories (eero-api 8.5.x PROFILE_CONTENT_FILTER_FLAGS)
+//
+// Mirrors backend `GET /profiles/{id}/dns-policies` (ungated read) and
+// `PUT /profiles/{id}/content-filters` (experimental-writes gated, 409
+// `dns_policies_disabled` when the network's DNS policies are not enabled).
+// The write is unverified and uncharacterised - `applied` reports whether the
+// read-back actually shows the requested change.
+// ============================================
+
+export const PROFILE_CONTENT_FILTER_FLAGS = [
+	'block_gaming_content',
+	'block_illegal_content',
+	'block_messaging_content',
+	'block_pornographic_content',
+	'block_shopping_content',
+	'block_social_content',
+	'block_streaming_content',
+	'block_violent_content',
+	'safe_search_enabled',
+	'youtube_restricted'
+] as const;
+
+export type ProfileContentFilterFlag = (typeof PROFILE_CONTENT_FILTER_FLAGS)[number];
+
+export type ProfileContentFilters = Record<ProfileContentFilterFlag, boolean | null>;
+
+export interface ProfileDnsPolicies {
+	profile_id: string;
+	filters: ProfileContentFilters;
+	is_content_filters_set: boolean | null;
+	dns_policies_enabled: boolean | null;
+	capable: boolean | null;
+	available_flags: ProfileContentFilterFlag[];
+}
+
+export interface SetProfileContentFiltersRequest {
+	filters: Partial<Record<ProfileContentFilterFlag, boolean>>;
+}
+
+export interface SetProfileContentFiltersResponse {
+	success: boolean;
+	changed: boolean;
+	applied: boolean;
+	filters: ProfileContentFilters;
+}
+
+// ============================================
 // WP8: settings-class write controls (phase-6.0-revamp.md § 5, § 7 WP8)
 //
 // Mirrors backend/app/routes/networks.py (SQM/DHCP/connection-mode/NAT

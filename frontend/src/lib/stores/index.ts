@@ -21,6 +21,7 @@ export * from './networkPassword';
 export * from './networks';
 export * from './notifications';
 export * from './powerSavingSchedules';
+export * from './profileDnsPolicies';
 export * from './profileSchedules';
 export * from './roaming';
 export * from './wanThroughput';

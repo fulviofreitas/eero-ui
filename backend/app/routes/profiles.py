@@ -5,9 +5,13 @@ import re
 from typing import Any
 
 from eero import EeroClient
+from eero.api.dns_policies import PROFILE_CONTENT_FILTER_FLAGS
+from eero.api.schedule import ALL_DAYS
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, StrictBool, field_validator
 
+from .._coercion import coerce_bool
 from ..deps import (
     get_network_id,
     require_auth,
@@ -492,24 +496,36 @@ async def get_profile_insights_route(
 
 
 # ---------------------------------------------------------------------------
-# Profile schedules (phase-6.0-revamp.md WP7, family 1). Unverified,
-# non-settings writes (§ 5); none allowlisted (sdk-surface-map-v8.0.3.md
-# WP7). ``eero.api.schedule.ScheduleAPI.update_schedule``/``delete_schedule``
-# take the pause's own URL or cached envelope, not a bare id, so every
-# write route here reads the collection first and resolves the path
-# parameter to the matching entry before calling the SDK.
+# Profile schedules (phase-6.0-revamp.md WP7, family 1).
+#
+# Verification status (eero-api 8.4.4, #213): create, delete, clear-all and
+# bedtime are live-verified upstream, so those routes are always available
+# (not behind ``require_experimental_writes``); update is still
+# uncharacterised upstream (the SDK logs a WARNING) and stays gated.
+#
+# SDK shape facts that drive this section (eero-api 8.5.2):
+#   * ``get_schedules`` reads the profile's ``schedule`` array; entries have a
+#     ``url`` but no ``id`` (the id is the url's last segment).
+#   * ``create_schedule`` / ``enable_bedtime`` / ``update_schedule`` return the
+#     whole PROFILE envelope, never the schedule. The routes therefore never
+#     parse the write result as a schedule: they re-read ``get_schedules``.
+#   * ``update_schedule`` / ``delete_schedule`` refuse anything whose self url
+#     is not ``.../profiles/<p>/schedules/<s>``, so every write route
+#     resolves the path parameter to the raw entry via ``_find_raw_schedule``.
 # ---------------------------------------------------------------------------
 
-#: Full lowercase weekday names, matching eero.api.schedule.ALL_DAYS - the
-#: SDK forwards ``days`` unchanged, and this is what it (and the API)
-#: expects, not "mon".."sun" abbreviations.
-SCHEDULE_DAYS = frozenset(
-    {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
-)
+#: Canonical (capitalised) weekday names - the SDK's own ``ALL_DAYS``. The
+#: API 400s on lowercase, so input of any case is normalised to these.
+SCHEDULE_DAYS = ALL_DAYS
+
+_DAYS_BY_LOWER = {day.lower(): day for day in ALL_DAYS}
 
 _TIME_RE = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
 _SCHEDULE_NAME_MAX_LEN = 64
+
+#: A schedule's own url: ``.../profiles/<profile>/schedules/<schedule>``.
+_SCHEDULE_URL_RE = re.compile(r"/profiles/[^/]+/schedules/[^/]+/?$")
 
 
 def _validate_id_list(
@@ -541,17 +557,34 @@ def _validate_id_list(
             ) from exc
 
 
-def _validate_schedule_days(days: list[str]) -> None:
+def _validate_schedule_days(days: list[str]) -> list[str]:
+    """Normalise ``days`` to the capitalised form the API requires.
+
+    Accepts any case (and surrounding whitespace); preserves input order.
+
+    Raises:
+        HTTPException: 422 for an empty list, an unknown day or a duplicate.
+    """
     if not days:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="days must not be empty.",
         )
-    if not set(days) <= SCHEDULE_DAYS:
+    canonical: list[str] = []
+    for day in days:
+        mapped = _DAYS_BY_LOWER.get(day.strip().lower())
+        if mapped is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"days must be a subset of {list(SCHEDULE_DAYS)}.",
+            )
+        canonical.append(mapped)
+    if len(set(canonical)) != len(canonical):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"days must be a subset of {sorted(SCHEDULE_DAYS)}.",
+            detail="days must not contain duplicates.",
         )
+    return canonical
 
 
 def _validate_schedule_time(value: str, field_name: str) -> None:
@@ -590,15 +623,52 @@ class ScheduleSummary(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+def _capitalise_days(days: Any) -> list[str]:
+    """Capitalise known weekday names read back from the API (unknown values
+    are passed through untouched)."""
+    if not isinstance(days, list):
+        return []
+    return [
+        _DAYS_BY_LOWER.get(d.strip().lower(), d) if isinstance(d, str) else d
+        for d in days
+    ]
+
+
 def _normalize_schedule(raw: dict) -> ScheduleSummary:
     return ScheduleSummary(
         id=extract_id_from_url(raw.get("url")),
         name=raw.get("name"),
-        days=raw.get("days") or [],
+        days=_capitalise_days(raw.get("days")),
         start=raw.get("start"),
         end=raw.get("end"),
         enabled=bool(raw.get("enabled", True)),
     )
+
+
+def _is_schedule_entry(entry: Any) -> bool:
+    """True only for a raw schedule entry (its own url is under /schedules/)."""
+    if not isinstance(entry, dict):
+        return False
+    url = entry.get("url")
+    return isinstance(url, str) and _SCHEDULE_URL_RE.search(url) is not None
+
+
+def _require_schedule_entry(entry: Any) -> dict:
+    """Defensive guard run immediately before ``update_schedule`` /
+    ``delete_schedule``: the SDK refuses anything that is not a schedule
+    entry (e.g. the profile envelope that ``create_schedule`` returns), and
+    so do we, before the call is made.
+
+    Raises:
+        HTTPException: 500 (a backend invariant was broken, not a client error).
+    """
+    if not _is_schedule_entry(entry):
+        _LOGGER.error("Refusing schedule write: entry is not a schedule resource")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Resolved schedule entry is invalid.",
+        )
+    return entry
 
 
 async def _get_raw_schedules(
@@ -614,15 +684,81 @@ async def _find_raw_schedule(
     """Resolve a schedule_id path parameter to its raw entry (carrying the
     ``url`` the SDK's update/delete calls need), by reading the collection.
 
+    Only entries whose url lies under ``/schedules/`` are ever returned.
+
     Raises:
         HTTPException: 404 if no schedule with that id exists.
     """
     schedules = await _get_raw_schedules(client, profile_id, network_id)
     for entry in schedules:
-        if extract_id_from_url(entry.get("url")) == schedule_id:
+        if _is_schedule_entry(entry) and (
+            extract_id_from_url(entry.get("url")) == schedule_id
+        ):
             return entry
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND, detail="Schedule not found."
+    )
+
+
+def _schedule_matches(
+    entry: dict, name: str, days: list[str], start: str, end: str
+) -> bool:
+    return (
+        entry.get("name") == name
+        and set(_capitalise_days(entry.get("days"))) == set(days)
+        and entry.get("start") == start
+        and entry.get("end") == end
+    )
+
+
+async def _create_and_read_back(
+    client: EeroClient,
+    profile_id: str,
+    network_id: str,
+    *,
+    name: str,
+    days: list[str],
+    start: str,
+    end: str,
+    enabled: bool,
+    write: Any,
+) -> ScheduleSummary:
+    """Run a schedule-creating SDK write and return the schedule it created.
+
+    ``create_schedule`` / ``enable_bedtime`` return the PROFILE envelope, so
+    the result of ``write()`` is discarded. Instead the schedule urls are
+    snapshotted first, and after the write the collection is re-read: the
+    newly-appeared entry (preferring one that matches name/days/start/end) is
+    returned. If no new url shows up (e.g. a stale read), an entry matching
+    the requested fields is used. If neither exists, a summary built from the
+    request values with ``id=None`` is returned (still 201): the write itself
+    succeeded, only the identity is unknown, and the client refetches the list.
+    """
+    before = {
+        e.get("url") for e in await _get_raw_schedules(client, profile_id, network_id)
+    }
+    await write()
+    after = await _get_raw_schedules(client, profile_id, network_id)
+
+    new_entries = [
+        e for e in after if _is_schedule_entry(e) and e.get("url") not in before
+    ]
+    chosen: dict | None = None
+    for pool in (new_entries, [e for e in after if _is_schedule_entry(e)]):
+        matching = [e for e in pool if _schedule_matches(e, name, days, start, end)]
+        if matching:
+            chosen = matching[-1]
+            break
+        if pool is new_entries and new_entries:
+            chosen = new_entries[-1]
+            break
+    if chosen is not None:
+        return _normalize_schedule(chosen)
+    _LOGGER.warning(
+        "Schedule created for profile %s but not found on read-back", profile_id
+    )
+    return ScheduleSummary(
+        id=None, name=name, days=days, start=start, end=end, enabled=enabled
     )
 
 
@@ -653,7 +789,6 @@ class ScheduleCreateRequest(BaseModel):
     "/{profile_id}/schedules",
     response_model=ScheduleSummary,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_experimental_writes)],
 )
 @limiter.shared_limit("10/minute", scope="experimental_writes")
 async def create_profile_schedule(
@@ -665,25 +800,37 @@ async def create_profile_schedule(
 ) -> ScheduleSummary:
     """Create a scheduled pause for a profile.
 
-    Unverified write (phase-6.0-revamp.md § 5, § 7 WP7). Never retried on
-    failure.
+    Not behind the experimental-writes gate: ``create_schedule`` is
+    live-verified upstream (eero-api 8.4.4, #213). Days are accepted in any
+    case and sent capitalised. The SDK returns the profile envelope, so the
+    created schedule is located by re-reading the collection (see
+    ``_create_and_read_back``). Never retried on failure.
     """
     name = body.name.strip()
     _validate_schedule_name(name)
-    _validate_schedule_days(body.days)
+    days = _validate_schedule_days(body.days)
     _validate_schedule_time(body.start, "start")
     _validate_schedule_time(body.end, "end")
 
-    raw_result = await client.create_schedule(
+    return await _create_and_read_back(
+        client,
         profile_id,
+        network_id,
         name=name,
-        days=body.days,
+        days=days,
         start=body.start,
         end=body.end,
         enabled=body.enabled,
-        network_id=network_id,
+        write=lambda: client.create_schedule(
+            profile_id,
+            name=name,
+            days=days,
+            start=body.start,
+            end=body.end,
+            enabled=body.enabled,
+            network_id=network_id,
+        ),
     )
-    return _normalize_schedule(extract_data(raw_result))
 
 
 class ScheduleUpdateRequest(BaseModel):
@@ -718,16 +865,17 @@ async def update_profile_schedule(
 ) -> ScheduleSummary:
     """Update a profile's scheduled pause.
 
-    Unverified write (phase-6.0-revamp.md § 5, § 7 WP7); read-first to
-    resolve ``schedule_id`` to the pause's own URL, skipping the write
-    entirely when nothing in the request differs from the stored value.
-    Never retried on failure.
+    Still gated: ``update_schedule`` remains uncharacterised upstream (the
+    SDK logs a WARNING; eero-api 8.4.4 verified create/delete only).
+    Read-first to resolve ``schedule_id`` to the pause's own URL, skipping the
+    write entirely when nothing differs from the stored value. The SDK
+    returns the profile envelope, so the response is the schedule re-read by
+    id. Never retried on failure.
     """
     name = body.name.strip() if body.name is not None else None
     if name is not None:
         _validate_schedule_name(name)
-    if body.days is not None:
-        _validate_schedule_days(body.days)
+    days = _validate_schedule_days(body.days) if body.days is not None else None
     if body.start is not None:
         _validate_schedule_time(body.start, "start")
     if body.end is not None:
@@ -737,7 +885,9 @@ async def update_profile_schedule(
 
     changed = (
         (name is not None and name != current.get("name"))
-        or (body.days is not None and body.days != (current.get("days") or []))
+        or (
+            days is not None and set(days) != set(_capitalise_days(current.get("days")))
+        )
         or (body.start is not None and body.start != current.get("start"))
         or (body.end is not None and body.end != current.get("end"))
         or (
@@ -748,21 +898,41 @@ async def update_profile_schedule(
     if not changed:
         return _normalize_schedule(current)
 
-    raw_result = await client.update_schedule(
-        current,
+    _LOGGER.warning(
+        "Updating schedule %s on profile %s - write not yet characterised upstream",
+        schedule_id,
+        profile_id,
+    )
+    await client.update_schedule(
+        _require_schedule_entry(current),
         name=name,
-        days=body.days,
+        days=days,
         start=body.start,
         end=body.end,
         enabled=body.enabled,
     )
-    return _normalize_schedule(extract_data(raw_result))
+    try:
+        refreshed = await _find_raw_schedule(
+            client, profile_id, network_id, schedule_id
+        )
+    except HTTPException:
+        # The write succeeded but the read-back no longer shows the entry
+        # (stale read): report the merged values rather than a false 404.
+        merged = dict(current)
+        for key, value in (
+            ("name", name),
+            ("days", days),
+            ("start", body.start),
+            ("end", body.end),
+            ("enabled", body.enabled),
+        ):
+            if value is not None:
+                merged[key] = value
+        return _normalize_schedule(merged)
+    return _normalize_schedule(refreshed)
 
 
-@router.delete(
-    "/{profile_id}/schedules/{schedule_id}",
-    dependencies=[Depends(require_experimental_writes)],
-)
+@router.delete("/{profile_id}/schedules/{schedule_id}")
 @limiter.shared_limit("10/minute", scope="experimental_writes")
 async def delete_profile_schedule(
     request: Request,
@@ -773,19 +943,16 @@ async def delete_profile_schedule(
 ) -> dict:
     """Delete one of a profile's scheduled pauses.
 
-    Unverified write (phase-6.0-revamp.md § 5, § 7 WP7); read-first to
-    resolve ``schedule_id`` to the pause's own URL. Never retried on
-    failure.
+    Not gated: ``delete_schedule`` is live-verified upstream (eero-api
+    8.4.4, #213). Read-first to resolve ``schedule_id`` to the pause's own
+    URL; only that raw entry is ever passed to the SDK. Never retried.
     """
     current = await _find_raw_schedule(client, profile_id, network_id, schedule_id)
-    raw_result = await client.delete_schedule(current)
+    raw_result = await client.delete_schedule(_require_schedule_entry(current))
     return {"success": check_success(raw_result), "schedule_id": schedule_id}
 
 
-@router.delete(
-    "/{profile_id}/schedules",
-    dependencies=[Depends(require_experimental_writes)],
-)
+@router.delete("/{profile_id}/schedules")
 @limiter.shared_limit("10/minute", scope="experimental_writes")
 async def clear_profile_schedules(
     request: Request,
@@ -795,9 +962,10 @@ async def clear_profile_schedules(
 ) -> dict:
     """Delete every scheduled pause on a profile.
 
-    Unverified write (phase-6.0-revamp.md § 5, § 7 WP7); one read plus one
-    DELETE per existing pause (``clear_profile_schedule``'s own contract -
-    it is never retried on a partial failure).
+    Not gated: built on the live-verified ``delete_schedule`` (eero-api
+    8.4.4, #213). One read plus one DELETE per existing pause
+    (``clear_profile_schedule``'s own contract - never retried on a partial
+    failure).
     """
     results = await client.clear_profile_schedule(profile_id, network_id=network_id)
     return {
@@ -820,7 +988,6 @@ class BedtimeCreateRequest(BaseModel):
     "/{profile_id}/bedtime",
     response_model=ScheduleSummary,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_experimental_writes)],
 )
 @limiter.shared_limit("10/minute", scope="experimental_writes")
 async def create_profile_bedtime(
@@ -833,22 +1000,32 @@ async def create_profile_bedtime(
     """Create a single bedtime scheduled pause for a profile (built on
     ``create_schedule``, per the SDK's own ``enable_bedtime``).
 
-    Unverified write (phase-6.0-revamp.md § 5, § 7 WP7). Never retried on
-    failure.
+    Not gated: it is ``create_schedule`` named "Bedtime", live-verified
+    upstream (eero-api 8.4.4, #213). ``days`` omitted means all seven days.
+    The created schedule is located by re-reading the collection. Never
+    retried on failure.
     """
     _validate_schedule_time(body.start_time, "start_time")
     _validate_schedule_time(body.end_time, "end_time")
-    if body.days is not None:
-        _validate_schedule_days(body.days)
+    days = _validate_schedule_days(body.days) if body.days is not None else None
 
-    raw_result = await client.enable_bedtime(
+    return await _create_and_read_back(
+        client,
         profile_id,
-        body.start_time,
-        body.end_time,
-        body.days,
-        network_id=network_id,
+        network_id,
+        name="Bedtime",
+        days=days if days is not None else list(ALL_DAYS),
+        start=body.start_time,
+        end=body.end_time,
+        enabled=True,
+        write=lambda: client.enable_bedtime(
+            profile_id,
+            body.start_time,
+            body.end_time,
+            days,
+            network_id=network_id,
+        ),
     )
-    return _normalize_schedule(extract_data(raw_result))
 
 
 # ---------------------------------------------------------------------------
@@ -919,4 +1096,195 @@ async def set_profile_blocked_applications_route(
         applications=(
             applications if isinstance(applications, list) else body.applications
         )
+    )
+
+
+# ---------------------------------------------------------------------------
+# Profile content filters (eero-api 8.5.x unified content filters).
+#
+# ``capabilities.unified_content_filters.capable`` on the NETWORK payload only
+# means the feature is available; it is ON only when
+# ``premium_dns.dns_policies_enabled`` is true. With it off the API may 200
+# and change nothing, so the write route refuses (409) rather than pretend.
+# ---------------------------------------------------------------------------
+
+_FILTER_FLAGS_SORTED = sorted(PROFILE_CONTENT_FILTER_FLAGS)
+
+
+class ProfileDnsPoliciesResponse(BaseModel):
+    """A profile's content-filter flags plus the network-level switches."""
+
+    profile_id: str
+    filters: dict[str, bool | None]
+    is_content_filters_set: bool | None = None
+    dns_policies_enabled: bool | None = None
+    capable: bool | None = None
+    available_flags: list[str]
+
+
+class ProfileContentFiltersRequest(BaseModel):
+    """Request body for PUT /{profile_id}/content-filters."""
+
+    filters: dict[str, StrictBool]
+
+    model_config = ConfigDict(extra="ignore")
+
+    @field_validator("filters")
+    @classmethod
+    def _check_filters(cls, value: dict[str, bool]) -> dict[str, bool]:
+        if not value:
+            raise ValueError("filters must not be empty")
+        unknown = sorted(set(value) - PROFILE_CONTENT_FILTER_FLAGS)
+        if unknown:
+            raise ValueError(
+                f"unknown filter flag(s): {', '.join(unknown)}; "
+                f"allowed: {', '.join(_FILTER_FLAGS_SORTED)}"
+            )
+        return value
+
+
+class ProfileContentFiltersResponse(BaseModel):
+    """Result of a content-filter write, with a read-back."""
+
+    success: bool
+    changed: bool
+    applied: bool
+    filters: dict[str, bool | None]
+
+
+def _as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _network_dns_switches(raw_network: Any) -> tuple[bool | None, bool | None]:
+    """Return (dns_policies_enabled, capable) from a raw network response."""
+    network = _as_dict(extract_data(raw_network))
+    enabled = coerce_bool(
+        _as_dict(network.get("premium_dns")).get("dns_policies_enabled"),
+        field_name="dns_policies_enabled",
+    )
+    capable = coerce_bool(
+        _as_dict(
+            _as_dict(network.get("capabilities")).get("unified_content_filters")
+        ).get("capable"),
+        field_name="unified_content_filters.capable",
+    )
+    return enabled, capable
+
+
+def _parse_dns_policies(
+    raw: Any,
+) -> tuple[dict[str, bool | None], bool | None]:
+    """Return (all-10-flag map, is_content_filters_set) from the raw read.
+
+    The unified block is authoritative; the legacy ``dns_policies`` block
+    only fills flags (the original 4) the unified block does not carry.
+    """
+    data = _as_dict(extract_data(raw))
+    unified = _as_dict(data.get("unified_content_filters"))
+    unified_flags = _as_dict(unified.get("dns_policies"))
+    legacy_flags = _as_dict(data.get("dns_policies"))
+    filters: dict[str, bool | None] = {}
+    for flag in _FILTER_FLAGS_SORTED:
+        value = unified_flags.get(flag, legacy_flags.get(flag))
+        filters[flag] = coerce_bool(value, field_name=flag)
+    is_set = coerce_bool(
+        unified.get("is_content_filters_set"), field_name="is_content_filters_set"
+    )
+    return filters, is_set
+
+
+@router.get("/{profile_id}/dns-policies", response_model=ProfileDnsPoliciesResponse)
+async def get_profile_dns_policies_route(
+    profile_id: str,
+    client: EeroClient = Depends(require_auth),
+    network_id: str = Depends(get_network_id),
+) -> ProfileDnsPoliciesResponse:
+    """Get a profile's content-filter flags and whether the subsystem is on.
+
+    Verified read, never gated. ``capable`` (availability) and
+    ``dns_policies_enabled`` (actually on) both come from the network payload.
+    """
+    raw_network = await client.get_network(network_id)
+    raw_policies = await client.get_profile_dns_policies(
+        profile_id, network_id=network_id
+    )
+    enabled, capable = _network_dns_switches(raw_network)
+    filters, is_set = _parse_dns_policies(raw_policies)
+    return ProfileDnsPoliciesResponse(
+        profile_id=profile_id,
+        filters=filters,
+        is_content_filters_set=is_set,
+        dns_policies_enabled=enabled,
+        capable=capable,
+        available_flags=_FILTER_FLAGS_SORTED,
+    )
+
+
+@router.put(
+    "/{profile_id}/content-filters",
+    response_model=ProfileContentFiltersResponse,
+    dependencies=[Depends(require_experimental_writes)],
+)
+@limiter.shared_limit("10/minute", scope="experimental_writes")
+async def set_profile_content_filters_route(
+    request: Request,
+    profile_id: str,
+    body: ProfileContentFiltersRequest,
+    client: EeroClient = Depends(require_auth),
+    network_id: str = Depends(get_network_id),
+) -> ProfileContentFiltersResponse | JSONResponse:
+    """Set some of a profile's content-category filters.
+
+    Unverified write (the SDK logs an uncharacterised-write WARNING; whether
+    it reboots nodes is unknown), so it is gated, read-first, skips the write
+    when nothing differs, sends only the flags that differ, and is never
+    retried. 409 ``dns_policies_disabled`` when the network's DNS policies are
+    not enabled (the API would 200 and change nothing). Premium-gated (402
+    via the global handler).
+    """
+    raw_network = await client.get_network(network_id)
+    enabled, _capable = _network_dns_switches(raw_network)
+    if enabled is not True:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "type": "dns_policies_disabled",
+                "detail": (
+                    "DNS policies are not enabled on this network, so content "
+                    "filters cannot be changed."
+                ),
+            },
+        )
+
+    current, _is_set = _parse_dns_policies(
+        await client.get_profile_dns_policies(profile_id, network_id=network_id)
+    )
+    to_send = {
+        flag: value
+        for flag, value in body.filters.items()
+        if current.get(flag) != value
+    }
+    if not to_send:
+        return ProfileContentFiltersResponse(
+            success=True, changed=False, applied=True, filters=current
+        )
+
+    _LOGGER.warning(
+        "Applying content-filter change (%s) for profile %s - unverified write",
+        ", ".join(sorted(to_send)),
+        profile_id,
+    )
+    raw_result = await client.set_profile_content_filters(
+        profile_id, to_send, network_id=network_id
+    )
+    after, _ = _parse_dns_policies(
+        await client.get_profile_dns_policies(profile_id, network_id=network_id)
+    )
+    applied = all(after.get(flag) == value for flag, value in to_send.items())
+    return ProfileContentFiltersResponse(
+        success=check_success(raw_result),
+        changed=True,
+        applied=applied,
+        filters=after,
     )

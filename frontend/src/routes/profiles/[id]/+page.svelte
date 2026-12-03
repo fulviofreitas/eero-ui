@@ -13,6 +13,7 @@
 	import ProfileDevicesSection from '#lib/components/profile/ProfileDevicesSection.svelte';
 	import ProfileSchedulesCard from '#lib/components/profile/ProfileSchedulesCard.svelte';
 	import ProfileContentFilterCard from '#lib/components/profile/ProfileContentFilterCard.svelte';
+	import ProfileContentCategoriesCard from '#lib/components/profile/ProfileContentCategoriesCard.svelte';
 	import ProfileBlockedApplicationsCard from '#lib/components/profile/ProfileBlockedApplicationsCard.svelte';
 	import RenameModal from '#lib/components/common/RenameModal.svelte';
 	import InsightsCard from '#lib/components/common/InsightsCard.svelte';
@@ -263,9 +264,12 @@
 		/>
 
 		{#if profile.id}
-			<ProfileSchedulesCard profileId={profile.id} />
+			<ProfileSchedulesCard profileId={profile.id} onChanged={() => fetchProfile(true)} />
 			<PremiumGate feature="Content filtering">
 				<ProfileContentFilterCard profileId={profile.id} />
+			</PremiumGate>
+			<PremiumGate feature="Content categories">
+				<ProfileContentCategoriesCard profileId={profile.id} />
 			</PremiumGate>
 			<PremiumGate feature="Blocked applications">
 				<ProfileBlockedApplicationsCard profileId={profile.id} />

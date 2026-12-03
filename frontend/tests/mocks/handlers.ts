@@ -1372,7 +1372,7 @@ export const handlers = [
 		return HttpResponse.json({
 			id: params.scheduleId,
 			name: body.name ?? 'School nights',
-			days: body.days ?? ['monday'],
+			days: body.days ?? ['Monday'],
 			start: body.start ?? '20:00',
 			end: body.end ?? '07:00',
 			enabled: body.enabled ?? true
@@ -1712,6 +1712,61 @@ export const handlers = [
 	http.put('/api/profiles/:profileId/blocked-applications', async ({ request }) => {
 		const body = (await request.json()) as { applications: string[] };
 		return HttpResponse.json({ applications: body.applications });
+	}),
+
+	http.get('/api/profiles/:profileId/dns-policies', ({ params }) => {
+		return HttpResponse.json({
+			profile_id: params.profileId,
+			filters: {
+				block_gaming_content: false,
+				block_illegal_content: true,
+				block_messaging_content: false,
+				block_pornographic_content: true,
+				block_shopping_content: false,
+				block_social_content: false,
+				block_streaming_content: false,
+				block_violent_content: false,
+				safe_search_enabled: true,
+				youtube_restricted: false
+			},
+			is_content_filters_set: true,
+			dns_policies_enabled: true,
+			capable: true,
+			available_flags: [
+				'block_gaming_content',
+				'block_illegal_content',
+				'block_messaging_content',
+				'block_pornographic_content',
+				'block_shopping_content',
+				'block_social_content',
+				'block_streaming_content',
+				'block_violent_content',
+				'safe_search_enabled',
+				'youtube_restricted'
+			]
+		});
+	}),
+
+	http.put('/api/profiles/:profileId/content-filters', async ({ request }) => {
+		const body = (await request.json()) as { filters: Record<string, boolean> };
+		return HttpResponse.json({
+			success: true,
+			changed: true,
+			applied: true,
+			filters: {
+				block_gaming_content: false,
+				block_illegal_content: true,
+				block_messaging_content: false,
+				block_pornographic_content: true,
+				block_shopping_content: false,
+				block_social_content: false,
+				block_streaming_content: false,
+				block_violent_content: false,
+				safe_search_enabled: true,
+				youtube_restricted: false,
+				...body.filters
+			}
+		});
 	}),
 
 	// ============================================
