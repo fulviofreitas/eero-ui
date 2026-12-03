@@ -434,21 +434,21 @@ wheels = [
 
 [[package]]
 name = "eero-api"
-version = "8.4.1"
+version = "8.5.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "keyring" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/db/71/a36514987bb3bba4741f48d90974233447636299e2947477c00b9e5d9d6d/eero_api-8.4.1.tar.gz", hash = "sha256:a462ccd4543ebfcf5c12eaa68ef75dcc8a2c10ec13a99c9511758b431724c215", size = 155918, upload-time = "2026-10-20T02:02:55.504Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/de/b2/5eb63222c64d4058ffff2c838a42435dbeddb892fef927ca2c6e0614a55a/eero_api-8.5.2.tar.gz", hash = "sha256:b25badeaa30deda0a6f095df2694aae0476ee1a171275c7aa963903337c0cab0", size = 165421, upload-time = "2026-12-03T04:55:45.89Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b7/ef/fa3c6a4d3e170106f30b15150f1163ad39a8c90dd99ee30404b7be10a913/eero_api-8.4.1-py3-none-any.whl", hash = "sha256:71a49924397ab2b94743d5a90a28246c5f949939addd2aa26ed728af9e069f04", size = 186043, upload-time = "2026-10-20T02:02:54.014Z" },
+    { url = "https://files.pythonhosted.org/packages/34/42/d37352e8781ca03ecea0a47d70f8141ae5a97fb469fc7d118aedfc02b6a0/eero_api-8.5.2-py3-none-any.whl", hash = "sha256:6d4443fe51f475b3a47e4f08f23e687827062a811bcdf359e88d16006ff71600", size = 195269, upload-time = "2026-12-03T04:55:44.689Z" },
 ]
 
 [[package]]
 name = "eero-ui-backend"
-version = "6.8.2"
+version = "6.8.6"
 source = { editable = "." }
 dependencies = [
     { name = "eero-api" },
@@ -477,7 +477,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "eero-api", specifier = ">=8.4.1,<9.0.0" },
+    { name = "eero-api", specifier = ">=8.5.2,<9.0.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", specifier = ">=0.28.0" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.28.0" },
