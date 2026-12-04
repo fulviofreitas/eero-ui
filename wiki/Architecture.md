@@ -122,6 +122,66 @@ Two eero-ui-specific exceptions use the same shape: `ExperimentalWriteDisabledEr
 - **Rate limits** — slowapi, keyed by remote address: `5/minute` on login and verify; shared scopes such as `settings_writes` (2/minute), `experimental_writes` (10/minute), `speedtest` (2/minute). Shared scopes are used deliberately: a per-path limit is bypassable by varying the path parameter.
 - **Passthrough hygiene** — routes that return an undocumented raw payload from the SDK pass it through `strip_sensitive_keys`, which removes any key that looks like a password, PSK, token, secret, PIN or verification code.
 
+## Frontend
+
+The frontend is a SvelteKit SPA (adapter-static, Svelte 5 runes). It never talks to the eero cloud: every request goes through `lib/api/client.ts`, which refuses any URL that does not resolve to the page's own origin under `/api/`, adds `X-Requested-With: eero-ui` to every request, retries transient failures on `GET` only and never retries a write.
+
+### App shell
+
+`routes/+layout.svelte` renders the shell from `lib/components/shell/`:
+
+| Piece | What it does |
+|---|---|
+| `Sidebar.svelte` | Grouped navigation — **Monitor** (Dashboard, Topology, Diagnostics, Roaming), **Inventory** (Devices, Eeros, Profiles, with counts) and **Configure** (Network settings, Account). Persistent from 1024 px; below that it is a drawer, `inert` while closed |
+| `TopBar.svelte` | Breadcrumbs, the network switcher (a native `<select>`), global search, theme toggle and the user menu. While a settings-class write is in flight for the selected network, the switcher's status reads **Applying…** |
+| `nav.ts` | The one list of destinations; the sidebar, breadcrumbs, command palette and `g` go-to shortcuts all read from it |
+| `inventory.ts` | A small read-only eero/profile cache for the selected network, used for sidebar counts, breadcrumb names and the palette; pages refresh it after an eero or profile write |
+| `settings-index.ts` | Setting names (Wi-Fi password, DHCP, UPnP, …) the palette maps to the section that holds them |
+
+Global search is `common/CommandPalette.svelte`, opened by `⌘K` / `Ctrl+K`, `/` or the top-bar search button. It groups results into Devices, Eeros, Profiles, Networks, Pages and Settings, remembers recent picks, and only ever navigates — nothing in the palette runs a write. The palette and the shortcuts sheet are loaded on first use. Keyboard shortcuts are defined once in `lib/shortcuts.ts`.
+
+### Routes
+
+| Route | Page |
+|---|---|
+| `/` | Dashboard: Internet, Devices, Eeros and Profiles stat cards, speed test, connected clients, eero health table, device insights |
+| `/devices`, `/devices/[id]` | Device table (URL-encoded filters, bulk block/unblock, virtualized rows) and device detail |
+| `/eeros`, `/eeros/[id]` | Eero grid/list and eero detail |
+| `/profiles`, `/profiles/[id]` | Profile grid/list and profile detail |
+| `/topology` | Interactive mesh map (`@xyflow/svelte`) |
+| `/network/[id]` | Network settings **Overview** |
+| `/network/[id]/[section]` | One network settings section (below) |
+| `/account` | Account details |
+| `/login` | Sign-in |
+
+The dashboard's Profiles card counts each known device once, however many profiles list it.
+
+### Network settings sections
+
+`routes/network/[id]/+layout.svelte` owns what every section shares: the network fetch, the page header (name, status, Refresh, Rename) and the section rail (a list from 1024 px, a select below). `routes/network/[id]/[section]/+page.svelte` imports the section component from `lib/components/network/sections/` only when it is opened, so one section never pulls in another, and moving between sections does not refetch the network. The list of sections lives in `sections/network-sections.ts`.
+
+| Section | Path | Contents |
+|---|---|---|
+| Overview | `/network/<id>` | Overview, hardware and features, location, subscription, system, insights, data usage, technical details |
+| Wi-Fi & security | `wifi` | Wi-Fi password, guest network and its password, WPA3 (overall and per band), band steering, fast transition, MLO, hide 5 GHz, Passpoint, proxied nodes |
+| Internet & WAN | `internet` | Connection mode, IPv6, SQM, UPnP, NAT, multi-static IP, dynamic DNS, secondary WAN access, backup internet |
+| LAN & DHCP | `lan` | DHCP range and lease, subnets, DHCP reservations, port forwards |
+| DNS & filtering | `dns` | DNS servers and caching, premium DNS, content filter |
+| Members & notifications | `access` | Members and invites, notifications |
+| Updates & hardware | `system` | Firmware and preferred update hour, power saving and its schedules, Thread |
+| Diagnostics | `diagnostics` | Speed test, network health, WAN throughput, speed test history, network scan, events, channel utilisation |
+| Roaming | `roaming` | Devices moving between eeros (also in the sidebar's Monitor group) |
+
+Network rename is one step: the rename dialog states inline that the change is **Not verified** and **Restarts network**, and Save performs the write. It stays behind `EERO_DASHBOARD_EXPERIMENTAL_WRITES` and the per-network settings lock.
+
+### Design system
+
+- **Tokens and global classes** — `frontend/src/app.css` defines the tokens (type scale, 4 px spacing grid, radii, control and row sizes, colours for both themes, elevation, z-index, motion) and the global classes for page frame, layout grids, cards, buttons, segmented controls, tabs and section rail, badges and safety tags, setting rows, form controls, tables and their views, states, overlays and data-viz helpers.
+- **Shared components** — `frontend/src/lib/components/common/` renders through those classes: `Button`, `Card`, `StatusBadge`, `SegmentedControl`, `SafetyTag`, `SettingRow`, `PageHeader`, `DetailHeader`, `Breadcrumbs`, `DataTable` and `TableViewSwitch`, `EmptyState`, `ErrorState`, `Skeleton`, `ConfirmDialog`, `RenameModal`, `ExperimentalGate`, `PremiumGroup` and others. Feature components live next to them (`dashboard/`, `device/`, `eero/`, `network/`, `profile/`, `topology/`, `account/`, `charts/`).
+- **Tables** — `DataTable` is the one data table: keyboard-accessible sorting, column visibility, and three views from `TableViewSwitch` — Detailed, Compact and List. The view is remembered per table in local storage (`datatable:<id>:view`); without a stored choice, List is the default below 768 px.
+- **Write safety on the control** — `SafetyTag` marks settings that restart every eero (**Restarts network**) and writes not verified end-to-end (**Not verified**). `ExperimentalGate` and the gated controls keep unverified writes visible but disabled with "Disabled by operator" when `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is off. `stores/settingsLock.ts` holds the per-network applying lock that drives the top bar's **Applying…** badge.
+- **Accessibility** — the UI targets WCAG 2.2 AA: 4.5:1 text contrast, visible focus rings, pages that reflow without horizontal scrolling down to 320 px, polite live regions for toasts and search results, and no chart or transition animation under `prefers-reduced-motion`.
+
 ## Code Structure
 
 ```
@@ -145,10 +205,16 @@ eero-ui/
 └── frontend/
     ├── src/
     │   ├── lib/
-    │   │   ├── api/        # API client (writes use retries: 0)
+    │   │   ├── api/        # API client (same-origin /api/ only; writes use retries: 0)
     │   │   ├── stores/     # Svelte stores; settingsLock.ts holds the per-network applying lock
     │   │   ├── charts/     # shared Chart.js defaults and theming
-    │   │   └── components/ # common/ primitives + feature components
-    │   └── routes/         # Pages
+    │   │   ├── shortcuts.ts # keyboard shortcut table
+    │   │   └── components/
+    │   │       ├── common/   # shared design-system components
+    │   │       ├── shell/    # sidebar, top bar, user menu, nav model
+    │   │       ├── network/sections/ # one component per network settings section
+    │   │       └── …         # feature components (dashboard, device, eero, profile, topology, …)
+    │   ├── routes/         # Pages; network/[id]/[section] holds the settings sections
+    │   └── app.css         # design-system tokens and global classes
     └── package.json
 ```
