@@ -36,7 +36,9 @@ async function renderAuthenticatedLayout() {
 
 describe('root layout - command palette shortcut', () => {
 	beforeEach(async () => {
-		authStore.logout().catch(() => {});
+		// Awaited: a logout still in flight when the next test signs in would sign it out again
+		// mid-test (the lazily loaded shortcuts help only opens while signed in).
+		await authStore.logout().catch(() => {});
 		networksStore.clear();
 		localStorage.clear();
 		vi.clearAllMocks();
