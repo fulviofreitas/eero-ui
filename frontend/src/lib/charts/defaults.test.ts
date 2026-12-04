@@ -260,17 +260,15 @@ describe('legends', () => {
 
 	it('fills a line dataset marker with its line colour instead of the faint area fill', () => {
 		const generateLabels = lineChartOptions().plugins!.legend!.labels!.generateLabels!;
-		const spy = vi
-			.spyOn(Legend.defaults!.labels, 'generateLabels')
-			.mockReturnValue([
-				{
-					text: 'Download',
-					fillStyle: 'rgba(88, 166, 255, 0.1)',
-					strokeStyle: '#58a6ff',
-					lineWidth: 2,
-					datasetIndex: 0
-				}
-			]);
+		const spy = vi.spyOn(Legend.defaults!.labels, 'generateLabels').mockReturnValue([
+			{
+				text: 'Download',
+				fillStyle: 'rgba(88, 166, 255, 0.1)',
+				strokeStyle: '#58a6ff',
+				lineWidth: 2,
+				datasetIndex: 0
+			}
+		]);
 		const items = generateLabels({ config: { type: 'line' } } as unknown as ChartJS);
 		expect(items[0]).toMatchObject({
 			fillStyle: '#58a6ff',

@@ -55,9 +55,7 @@ describe('deriveBreadcrumbs', () => {
 	});
 
 	it('shows only the page name for Diagnostics and Roaming, like other top-level pages', () => {
-		expect(deriveBreadcrumbs('/network/net-maple/diagnostics')).toEqual([
-			{ label: 'Diagnostics' }
-		]);
+		expect(deriveBreadcrumbs('/network/net-maple/diagnostics')).toEqual([{ label: 'Diagnostics' }]);
 		expect(deriveBreadcrumbs('/network/net-maple/roaming')).toEqual([{ label: 'Roaming' }]);
 	});
 
