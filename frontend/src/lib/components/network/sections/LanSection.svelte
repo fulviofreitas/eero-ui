@@ -1,8 +1,8 @@
 <!--
   LanSection
 
-  `/network/:id/lan`: DHCP range and lease (one place), subnets, DHCP reservations and port
-  forwards.
+  `/network/:id/lan`: DHCP & NAT (mode, range and lease in one card), subnets, DHCP
+  reservations and port forwards.
 -->
 <script lang="ts">
 	import type { NetworkDetail } from '$api/types';

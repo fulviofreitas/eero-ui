@@ -16,12 +16,17 @@ export const SETTINGS_INDEX: SettingEntry[] = [
 	{ label: 'WPA3', section: 'wifi', keywords: ['security', 'encryption'] },
 	{ label: 'Guest network', section: 'wifi', keywords: ['guest', 'guest password'] },
 	{ label: 'Band steering', section: 'wifi' },
+	{ label: 'WAN type', section: 'internet', keywords: ['isp settings', 'pppoe', 'wan ip'] },
 	{ label: 'IPv6', section: 'internet' },
 	{ label: 'SQM', section: 'internet', keywords: ['smart queue', 'bufferbloat'] },
 	{ label: 'UPnP', section: 'internet', keywords: ['universal plug and play'] },
 	{ label: 'Backup internet', section: 'internet', keywords: ['failover', 'secondary wan'] },
 	{ label: 'Dynamic DNS', section: 'internet', keywords: ['ddns'] },
-	{ label: 'DHCP', section: 'lan', keywords: ['lease', 'ip range'] },
+	{
+		label: 'DHCP & NAT',
+		section: 'lan',
+		keywords: ['dhcp', 'lease', 'ip range', 'manual ip', 'bridge mode', 'nat']
+	},
 	{ label: 'Reservations', section: 'lan', keywords: ['dhcp reservation', 'static ip'] },
 	{ label: 'Port forwarding', section: 'lan', keywords: ['port forward', 'forwards'] },
 	{ label: 'Subnets', section: 'lan' },

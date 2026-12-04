@@ -164,8 +164,8 @@ The dashboard's Profiles card counts each known device once, however many profil
 |---|---|---|
 | Overview | `/network/<id>` | Overview, hardware and features, location, subscription, system, insights, data usage, technical details |
 | Wi-Fi & security | `wifi` | Wi-Fi password, guest network and its password, WPA3 (overall and per band), band steering, fast transition, MLO, hide 5 GHz, Passpoint, proxied nodes |
-| Internet & WAN | `internet` | Connection mode, IPv6, SQM, UPnP, NAT, multi-static IP, dynamic DNS, secondary WAN access, backup internet |
-| LAN & DHCP | `lan` | DHCP range and lease, subnets, DHCP reservations, port forwards |
+| Internet & WAN | `internet` | WAN type and WAN IP (read-only), IPv6, SQM, UPnP, NAT, multi-static IP, dynamic DNS, secondary WAN access, backup internet |
+| LAN & DHCP | `lan` | DHCP & NAT (Automatic, Manual IP or Bridge, with the range and lease), subnets, DHCP reservations, port forwards |
 | DNS & filtering | `dns` | DNS servers and caching, premium DNS, content filter |
 | Members & notifications | `access` | Members and invites, notifications |
 | Updates & hardware | `system` | Firmware and preferred update hour, power saving and its schedules, Thread |

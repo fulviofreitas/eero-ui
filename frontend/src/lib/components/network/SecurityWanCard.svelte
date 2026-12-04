@@ -6,10 +6,11 @@
   network settings sections by `section`:
   - `wifi`: the "Wi-Fi security" card (WPA3 and per band, band steering, fast transition, MLO,
     hide 5 GHz, Passpoint, proxied nodes).
-  - `internet`: "Connection mode" (Automatic / Manual IP / Bridge), "Internet settings" (IPv6,
-    SQM, UPnP, NAT port randomisation, dynamic DNS), "Multi-static IP" (WanControls renders that
-    card) and "Secondary WAN access".
-  - `lan`: "DHCP" (range and lease, editable in Manual IP mode) and "Subnets".
+  - `internet`: "Internet settings" (WAN type and WAN IP, read-only; IPv6, SQM, UPnP, NAT port
+    randomisation, dynamic DNS), "Multi-static IP" (WanControls renders that card) and
+    "Secondary WAN access".
+  - `lan`: "DHCP & NAT" (Automatic / Manual IP / Bridge, the eero app's LAN-side setting, with the
+    address range and lease) and "Subnets".
   - `system`: "Firmware" (the one source for firmware state), "Power saving" and "Thread".
   Without `section` every card renders (one fetch; used by the component tests).
 
@@ -32,9 +33,9 @@
   - Proxied nodes: the backend reports no current value (R1 gap), so the row shows "Unknown"
     and keeps its switch (writes are gated and confirmed), defaulting to unchecked.
   - WPA3 on 6 GHz stays read-only: there is no write endpoint for that band.
-  - DHCP and connection mode share one form and one Save (`#lib/utils/dhcp-form.js`): the mode
-    is chosen under Internet & WAN, the range is edited under LAN & DHCP. Switching into Manual
-    IP shows the range fields with the mode, so that first Save is complete.
+  - DHCP & NAT is one form with one Save (`#lib/utils/dhcp-form.js`): the mode and the range sit
+    in one card under LAN & DHCP. It is not the WAN type (DHCP / Static IP / PPPoE), which is the
+    ISP side and is shown read-only under Internet & WAN.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -72,7 +73,6 @@
 	import SubnetsControls from './SubnetsControls.svelte';
 	import WanControls from './WanControls.svelte';
 	import UpdatesControls from './UpdatesControls.svelte';
-	import { networkSectionHref } from './sections/network-sections.js';
 
 	type SecurityWanSection = 'wifi' | 'internet' | 'lan' | 'system';
 
@@ -479,6 +479,13 @@
 	/** Current API value for a DHCP lease field - shown beside its editable input. */
 	function dhcpApiValue(value: unknown): string {
 		return typeof value === 'string' && value.trim() !== '' ? value : '—';
+	}
+
+	/** eero's own WAN type names (ISP Settings); an unknown value shows as the API reports it. */
+	function wanTypeLabel(value: string | null | undefined): string {
+		if (!value) return 'Unknown';
+		const known: Record<string, string> = { dhcp: 'DHCP', static: 'Static IP', pppoe: 'PPPoE' };
+		return known[value.trim().toLowerCase()] ?? value;
 	}
 
 	function modeLabel(mode: DhcpTriState): string {
@@ -998,9 +1005,6 @@
 		endIp: dhcpApiValue(dhcp?.ending_address ?? network?.dhcp?.ending_address)
 	});
 	let leaseSeconds = $derived(dhcpLeaseSeconds ?? network?.dhcp?.lease_time_seconds ?? null);
-	/** Range fields show beside the mode while switching into Manual IP, so that Save is complete. */
-	let switchingToManual = $derived(dhcpForm.mode === 'manual' && dhcpCurrentTriState !== 'manual');
-
 	/** The Discard / Save footer shows only while there is an unsaved change to act on. */
 	let dhcpFooterVisible = $derived(showControls && dhcpIsDirty);
 	let dhcpSaveReason = $derived.by((): string | undefined => {
@@ -1013,8 +1017,8 @@
 
 	const CONNECTION_MODES: { id: DhcpTriState; help: string }[] = [
 		{ id: 'automatic', help: 'eero runs DHCP and NAT with its default range.' },
-		{ id: 'manual', help: 'eero runs DHCP and NAT with your own range, set in LAN & DHCP.' },
-		{ id: 'bridge', help: 'Your own router handles DHCP and NAT; eero only provides Wi-Fi.' }
+		{ id: 'manual', help: 'eero runs DHCP and NAT with a range you set.' },
+		{ id: 'bridge', help: 'NAT is off on eero; your own router handles DHCP and NAT.' }
 	];
 
 	let thread = $derived(cardState.security?.thread ?? null);
@@ -1158,15 +1162,13 @@
 	</span>
 {/snippet}
 
-{#snippet connectionModeFooter()}
-	<span class="t-meta">
-		{modeLabel(dhcpCurrentTriState)} → {modeLabel(dhcpForm.mode)}
-	</span>
-	{@render dhcpSave('Review change')}
-{/snippet}
-
 {#snippet dhcpFooter()}
-	{@render dhcpSave('Save')}
+	{#if dhcpForm.mode !== dhcpCurrentTriState}
+		<span class="t-meta">
+			{modeLabel(dhcpCurrentTriState)} → {modeLabel(dhcpForm.mode)}
+		</span>
+	{/if}
+	{@render dhcpSave(dhcpForm.mode !== dhcpCurrentTriState ? 'Review change' : 'Save')}
 {/snippet}
 
 {#snippet firmwareFooter()}
@@ -1354,71 +1356,23 @@
 	{/if}
 
 	{#if show('internet')}
-		<Card
-			title="Connection mode"
-			meta="How this network shares the internet connection"
-			footer={dhcpFooterVisible ? connectionModeFooter : undefined}
-		>
-			<div class="stack" id="connection-mode" data-family="network">
-				<fieldset class="radio-cards">
-					<legend class="sr-only">Connection mode</legend>
-					{#each CONNECTION_MODES as mode (mode.id)}
-						<label class="radio-card check">
-							<input
-								type="radio"
-								name="dhcp-tristate-{networkId}-{section ?? 'all'}"
-								aria-label={modeLabel(mode.id)}
-								aria-describedby={[
-									`mode-help-${mode.id}-${section ?? 'all'}`,
-									gatedReason && `mode-reason-${section ?? 'all'}`
-								]
-									.filter(Boolean)
-									.join(' ')}
-								value={mode.id}
-								checked={dhcpForm.mode === mode.id}
-								disabled={!showControls || cardState.applying}
-								onchange={() => handleDhcpModeChange(mode.id)}
-							/>
-							<span class="stack-sm">
-								<span class="t-label">
-									{modeLabel(mode.id)}
-									{#if dhcpCurrentTriState === mode.id}<span class="badge badge-neutral">
-											Current
-										</span>{/if}
-								</span>
-								<span class="t-meta" id="mode-help-{mode.id}-{section ?? 'all'}">{mode.help}</span>
-							</span>
-						</label>
-					{/each}
-				</fieldset>
-				{#if gatedReason}
-					<p class="disabled-reason" id="mode-reason-{section ?? 'all'}">{gatedReason}</p>
-				{/if}
-
-				{#if dhcpForm.mode === 'bridge' && dhcpCurrentTriState !== 'bridge'}
-					<label class="check">
-						<input
-							type="checkbox"
-							bind:checked={dhcpForm.bridgeAcknowledged}
-							onchange={markDhcpTouched}
-							disabled={cardState.applying}
-						/>
-						I understand switching to Bridge disables this network’s own DHCP, NAT, port forwards and
-						profiles.
-					</label>
-				{/if}
-
-				{#if switchingToManual}
-					<div class="subsection">
-						<h3 class="t-eyebrow">Address range for Manual IP</h3>
-						{@render rangeFields()}
-					</div>
-				{/if}
-			</div>
-		</Card>
-
-		<Card title="Internet settings" meta="IPv6, traffic and WAN options" flush>
+		<Card title="Internet settings" meta="How the gateway eero connects to your ISP" flush>
 			<div class="setting-list" id="internet-settings">
+				<SettingRow
+					label="WAN type"
+					help="How your ISP gives the gateway eero its address: DHCP, Static IP or PPPoE. Change it in the eero app under ISP Settings."
+					readonly
+					value={wanTypeLabel(network?.wan_type)}
+				/>
+
+				<SettingRow
+					label="WAN IP address"
+					help="The address your modem or ISP gives the gateway eero."
+					readonly
+				>
+					{#snippet value()}<span class="mono">{network?.public_ip ?? '—'}</span>{/snippet}
+				</SettingRow>
+
 				<SettingRow
 					label="IPv6"
 					help="Use IPv6 when your provider offers it."
@@ -1528,23 +1482,68 @@
 
 	{#if show('lan')}
 		<Card
-			title="DHCP"
-			flush={dhcpCurrentTriState === 'bridge'}
-			footer={dhcpCurrentTriState === 'manual' && dhcpFooterVisible ? dhcpFooter : undefined}
+			title="DHCP &amp; NAT"
+			meta="How eero hands out addresses on your local network"
+			footer={dhcpFooterVisible ? dhcpFooter : undefined}
 		>
-			{#snippet meta()}
-				Mode: {modeLabel(dhcpCurrentTriState)} · change the mode in
-				<a href="{networkSectionHref(networkId, 'internet')}#connection-mode">Internet &amp; WAN</a>
-			{/snippet}
-			<div id="dhcp">
-				{#if dhcpCurrentTriState === 'bridge'}
-					<p class="t-meta bridge-note">
-						Bridge mode: your own router hands out addresses, so this network has no DHCP range.
-					</p>
-				{:else if dhcpCurrentTriState === 'manual' && showControls}
-					<div class="stack">{@render rangeFields()}</div>
-				{:else}
-					<div class="stack">
+			<div class="stack" id="dhcp-nat" data-family="network">
+				<fieldset class="radio-cards">
+					<legend class="sr-only">DHCP &amp; NAT mode</legend>
+					{#each CONNECTION_MODES as mode (mode.id)}
+						<label class="radio-card check">
+							<input
+								type="radio"
+								name="dhcp-tristate-{networkId}-{section ?? 'all'}"
+								aria-label={modeLabel(mode.id)}
+								aria-describedby={[
+									`mode-help-${mode.id}-${section ?? 'all'}`,
+									gatedReason && `mode-reason-${section ?? 'all'}`
+								]
+									.filter(Boolean)
+									.join(' ')}
+								value={mode.id}
+								checked={dhcpForm.mode === mode.id}
+								disabled={!showControls || cardState.applying}
+								onchange={() => handleDhcpModeChange(mode.id)}
+							/>
+							<span class="stack-sm">
+								<span class="t-label">
+									{modeLabel(mode.id)}
+									{#if dhcpCurrentTriState === mode.id}<span class="badge badge-neutral">
+											Current
+										</span>{/if}
+								</span>
+								<span class="t-meta" id="mode-help-{mode.id}-{section ?? 'all'}">{mode.help}</span>
+							</span>
+						</label>
+					{/each}
+				</fieldset>
+				{#if gatedReason}
+					<p class="disabled-reason" id="mode-reason-{section ?? 'all'}">{gatedReason}</p>
+				{/if}
+
+				{#if dhcpForm.mode === 'bridge' && dhcpCurrentTriState !== 'bridge'}
+					<label class="check">
+						<input
+							type="checkbox"
+							bind:checked={dhcpForm.bridgeAcknowledged}
+							onchange={markDhcpTouched}
+							disabled={cardState.applying}
+						/>
+						I understand switching to Bridge disables this network’s own DHCP, NAT, port forwards and
+						profiles.
+					</label>
+				{/if}
+
+				<div class="subsection" id="dhcp">
+					<h3 class="t-eyebrow">Address range</h3>
+					{#if dhcpForm.mode === 'bridge'}
+						<p class="t-meta">
+							In Bridge mode your own router hands out addresses, so eero has no DHCP range.
+						</p>
+					{:else if dhcpForm.mode === 'manual' && showControls}
+						{@render rangeFields()}
+					{:else}
 						<dl class="kv">
 							<div>
 								<dt>Subnet IP</dt>
@@ -1571,15 +1570,11 @@
 								<dd>{formatUptime(leaseSeconds)}</dd>
 							</div>
 						</dl>
-						<p class="t-meta">
-							{#if !showControls}
-								Disabled by operator.
-							{:else}
-								The range is editable in Manual IP mode.
-							{/if}
-						</p>
-					</div>
-				{/if}
+						{#if dhcpForm.mode === 'automatic'}
+							<p class="t-meta">Choose Manual IP to set your own range.</p>
+						{/if}
+					{/if}
+				</div>
 			</div>
 		</Card>
 
@@ -1737,7 +1732,4 @@
 {/if}
 
 <style>
-	.bridge-note {
-		padding: var(--space-4);
-	}
 </style>

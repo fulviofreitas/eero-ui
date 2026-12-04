@@ -87,8 +87,8 @@ describe('network settings sections', () => {
 	it.each([
 		['overview', 'Overview', ['Overview', 'Hardware and features']],
 		['wifi', 'Wi-Fi & security', ['Wi-Fi password', 'Wi-Fi security']],
-		['internet', 'Internet & WAN', ['Connection mode', 'Internet settings']],
-		['lan', 'LAN & DHCP', ['DHCP', 'DHCP reservations', 'Port forwards']],
+		['internet', 'Internet & WAN', ['Internet settings', 'Secondary WAN access']],
+		['lan', 'LAN & DHCP', ['DHCP & NAT', 'DHCP reservations', 'Port forwards']],
 		['dns', 'DNS & filtering', ['DNS servers']],
 		[
 			'access',

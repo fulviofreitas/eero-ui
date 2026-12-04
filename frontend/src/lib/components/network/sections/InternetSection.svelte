@@ -1,7 +1,7 @@
 <!--
   InternetSection
 
-  `/network/:id/internet`: connection mode, internet settings (IPv6, SQM, UPnP, NAT, multi-static
+  `/network/:id/internet`: internet settings (WAN type, WAN IP, IPv6, SQM, UPnP, NAT, multi-static
   IP, dynamic DNS), secondary WAN access and the eero Plus backup internet.
 -->
 <script lang="ts">
