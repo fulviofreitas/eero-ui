@@ -1,12 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-	NAV_GROUPS,
-	activeNavId,
-	navHref,
-	networkPath,
-	SETTINGS_INDEX,
-	NETWORK_SECTIONS
-} from './nav';
+import { NAV_GROUPS, activeNavId, navHref, networkPath, NETWORK_SECTIONS } from './nav';
+import { SETTINGS_INDEX } from './settings-index';
 import { ICON_PATHS } from '#lib/icons/paths.js';
 
 describe('shell nav model', () => {

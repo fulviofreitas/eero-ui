@@ -28,11 +28,11 @@
 	import {
 		NAV_GROUPS,
 		NETWORK_SECTIONS,
-		SETTINGS_INDEX,
 		navHref,
 		networkPath,
 		sectionTitle
 	} from '#lib/components/shell/nav.js';
+	import { SETTINGS_INDEX } from '#lib/components/shell/settings-index.js';
 	import { GO_SHORTCUTS } from '#lib/shortcuts.js';
 
 	type PaletteGroupName = 'Devices' | 'Eeros' | 'Profiles' | 'Networks' | 'Pages' | 'Settings';

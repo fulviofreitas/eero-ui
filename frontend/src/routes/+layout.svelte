@@ -31,8 +31,6 @@
 	import { BREAKPOINTS } from '#lib/breakpoints.js';
 	import Toast from '$components/common/Toast.svelte';
 	import ConfirmDialog from '$components/common/ConfirmDialog.svelte';
-	import CommandPalette from '$components/common/CommandPalette.svelte';
-	import ShortcutsHelp from '$components/common/ShortcutsHelp.svelte';
 	import Icon from '$components/common/Icon.svelte';
 	import Sidebar from '$components/shell/Sidebar.svelte';
 	import TopBar from '$components/shell/TopBar.svelte';
@@ -53,6 +51,50 @@
 	let eeroClientVersion: string | null = $state(null);
 	let commandPaletteOpen = $state(false);
 	let shortcutsHelpOpen = $state(false);
+
+	// The palette (with its settings index) and the shortcuts sheet are loaded on first use, not
+	// with every page. The first ⌘K / "?" / button press imports the chunk and opens it.
+	type PaletteComponent = typeof import('$components/common/CommandPalette.svelte').default;
+	type HelpComponent = typeof import('$components/common/ShortcutsHelp.svelte').default;
+	let CommandPalette: PaletteComponent | null = $state(null);
+	let ShortcutsHelp: HelpComponent | null = $state(null);
+	let paletteImport: Promise<unknown> | null = null;
+	let helpImport: Promise<unknown> | null = null;
+
+	function openCommandPalette() {
+		if (CommandPalette) {
+			commandPaletteOpen = true;
+			return;
+		}
+		paletteImport ??= import('$components/common/CommandPalette.svelte').then(
+			(m) => {
+				CommandPalette = m.default;
+				// The session may have ended while the chunk was loading.
+				commandPaletteOpen = get(isAuthenticated);
+			},
+			() => {
+				paletteImport = null;
+				uiStore.error('Search could not be loaded. Check your connection and try again.');
+			}
+		);
+	}
+
+	function openShortcutsHelp() {
+		if (ShortcutsHelp) {
+			shortcutsHelpOpen = true;
+			return;
+		}
+		helpImport ??= import('$components/common/ShortcutsHelp.svelte').then(
+			(m) => {
+				ShortcutsHelp = m.default;
+				shortcutsHelpOpen = get(isAuthenticated);
+			},
+			() => {
+				helpImport = null;
+				uiStore.error('Keyboard shortcuts could not be loaded. Try again.');
+			}
+		);
+	}
 
 	// Persistent sidebar from 1024px; below that it is an overlay drawer (closed by default).
 	let viewportWidth = $state(typeof window !== 'undefined' ? window.innerWidth : BREAKPOINTS.lg);
@@ -99,7 +141,7 @@
 		// modifier combo the "ignore while typing" rule carves out an exception for.
 		if (isCommandPaletteShortcut(event)) {
 			event.preventDefault();
-			commandPaletteOpen = true;
+			openCommandPalette();
 			return;
 		}
 
@@ -113,14 +155,14 @@
 		if (isShortcutsHelpKey(event)) {
 			event.preventDefault();
 			goSequence.reset();
-			shortcutsHelpOpen = true;
+			openShortcutsHelp();
 			return;
 		}
 
 		if (isSearchKey(event)) {
 			event.preventDefault();
 			goSequence.reset();
-			commandPaletteOpen = true;
+			openCommandPalette();
 			return;
 		}
 
@@ -349,10 +391,10 @@
 				bind:menuButton
 				onOpenDrawer={openDrawer}
 				onNetworkChange={handleNetworkChange}
-				onSearch={() => (commandPaletteOpen = true)}
+				onSearch={openCommandPalette}
 				onToggleTheme={() => uiStore.toggleTheme()}
 				onAccount={() => goto('/account')}
-				onShortcuts={() => (shortcutsHelpOpen = true)}
+				onShortcuts={openShortcutsHelp}
 				onSignOut={handleLogout}
 			/>
 
@@ -369,8 +411,12 @@
 <!-- S1: authenticated-only - both search account data, so neither should exist (let alone be
      reachable via ⌘K/"?") once the session ends. -->
 {#if $isAuthenticated}
-	<CommandPalette bind:open={commandPaletteOpen} />
-	<ShortcutsHelp bind:open={shortcutsHelpOpen} />
+	{#if CommandPalette}
+		<CommandPalette bind:open={commandPaletteOpen} />
+	{/if}
+	{#if ShortcutsHelp}
+		<ShortcutsHelp bind:open={shortcutsHelpOpen} />
+	{/if}
 {/if}
 
 <style>
