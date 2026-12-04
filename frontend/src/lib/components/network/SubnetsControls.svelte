@@ -13,18 +13,27 @@
   disconnection, and never two settings writes in one Save. `password` is
   write-only - the field is always blank on load, and a blank value is
   never sent (leaving the current password unchanged).
+
+  Two layouts. `inline` (default) is a subnet picker with the form under it. `dialog` renders no
+  picker: the subnets table's row menu calls `edit(type)` (the form opens in a dialog) or
+  `remove(type)` (the delete confirm), so editing is a row action like the other LAN tables.
+  The writes, their confirms and gating are the same in both.
 -->
 <script lang="ts">
 	import { securityWanStore, uiStore } from '$stores';
 	import { ApiClientError } from '$api/client';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import Modal from '$components/common/Modal.svelte';
+	import { experimentalWrites } from '$stores/entitlements';
 
 	interface Props {
 		networkId: string;
+		/** `inline`: picker plus form (default). `dialog`: driven by `edit()`/`remove()`. */
+		layout?: 'inline' | 'dialog';
 	}
 
-	let { networkId }: Props = $props();
+	let { networkId, layout = 'inline' }: Props = $props();
 
 	const MAIN_SUBNET_TYPE = 'main';
 	const REBOOT_DETAILS = [
@@ -90,9 +99,42 @@
 		showPassword = false;
 	}
 
+	/** Dialog layout: whether the edit dialog is showing (the selection outlives it). */
+	let dialogOpen = $state(false);
+
+	// The flag can flip while the dialog is open: close it rather than leave a gated form up.
+	$effect(() => {
+		if (!$experimentalWrites && dialogOpen) closeDialog();
+	});
+
+	function closeDialog() {
+		dialogOpen = false;
+		clearPasswordField();
+		submitError = null;
+	}
+
+	/** Open the editor for one non-main subnet (the row menu's "Edit…"). */
+	export function edit(type: string) {
+		if (!$experimentalWrites) return;
+		if (!editableSubnets.some((s) => subnetType(s as Record<string, unknown>) === type)) return;
+		submitError = null;
+		selectedType = type;
+		if (layout === 'dialog') dialogOpen = true;
+	}
+
+	/** Ask to delete one non-main subnet (the row menu's "Delete…"). */
+	export function remove(type: string) {
+		if (!$experimentalWrites) return;
+		if (!editableSubnets.some((s) => subnetType(s as Record<string, unknown>) === type)) return;
+		selectedType = type;
+		requestDelete();
+	}
+
 	function requestSave() {
 		if (!selectedType) return;
 		submitError = null;
+		// The restart review replaces the edit dialog; an API error reopens it with the message.
+		dialogOpen = false;
 
 		const body: import('$api/types').SubnetConfigRequest = {
 			subnet_type: selectedType,
@@ -124,6 +166,7 @@
 				} catch (error) {
 					if (error instanceof ApiClientError) {
 						submitError = error.detail;
+						if (layout === 'dialog') dialogOpen = true;
 						return;
 					}
 					uiStore.error(error instanceof Error ? error.message : 'Failed to update subnet');
@@ -153,6 +196,7 @@
 					uiStore.success('Subnet deleted. Your network is restarting.');
 					selectedType = '';
 					seededForType = null;
+					dialogOpen = false;
 				} catch (error) {
 					uiStore.error(error instanceof Error ? error.message : 'Failed to delete subnet');
 				}
@@ -161,123 +205,154 @@
 	}
 </script>
 
-<ExperimentalGate>
-	<div class="stack">
-		{#if editableSubnets.length === 0}
-			<p class="t-meta">No other subnets to edit.</p>
-		{:else}
-			<div class="field subnet-field">
-				<label class="field-label" for="subnet-select-{networkId}">Edit subnet</label>
-				<select
-					id="subnet-select-{networkId}"
-					class="select"
-					bind:value={selectedType}
-					disabled={wanState.applying}
-				>
-					<option value="">Select a subnet…</option>
-					{#each editableSubnets as subnet (subnetType(subnet as Record<string, unknown>))}
-						<option value={subnetType(subnet as Record<string, unknown>)}>
-							{subnetLabel(subnet as Record<string, unknown>)}
-						</option>
-					{/each}
-				</select>
+{#snippet editorFields()}
+	<div class="form-grid">
+		<div class="field">
+			<label class="field-label" for="subnet-name-{networkId}">Name</label>
+			<input
+				id="subnet-name-{networkId}"
+				class="input"
+				type="text"
+				bind:value={nameForm}
+				disabled={wanState.applying}
+			/>
+		</div>
+		<div class="field">
+			<label class="field-label" for="subnet-rate-limit-{networkId}">Rate limit (%)</label>
+			<input
+				id="subnet-rate-limit-{networkId}"
+				class="input"
+				type="number"
+				min="0"
+				max="100"
+				bind:value={rateLimitForm}
+				disabled={wanState.applying}
+			/>
+		</div>
+	</div>
+
+	<div class="row">
+		<label class="check">
+			<input type="checkbox" bind:checked={enabledForm} disabled={wanState.applying} />
+			Enabled
+		</label>
+		<label class="check">
+			<input type="checkbox" bind:checked={openNetworkForm} disabled={wanState.applying} />
+			Open network (no password)
+		</label>
+		<label class="check">
+			<input type="checkbox" bind:checked={wanAccessForm} disabled={wanState.applying} />
+			WAN access
+		</label>
+	</div>
+
+	<div class="field">
+		<label class="field-label" for="subnet-password-{networkId}">
+			New password (leave blank to keep current)
+		</label>
+		<div class="input-group">
+			<input
+				id="subnet-password-{networkId}"
+				class="input mono"
+				type={showPassword ? 'text' : 'password'}
+				placeholder="8–63 printable ASCII characters"
+				bind:value={passwordForm}
+				disabled={wanState.applying}
+				autocomplete="new-password"
+			/>
+			<Button
+				type="button"
+				aria-pressed={showPassword}
+				label={showPassword ? 'Hide password' : 'Show password'}
+				onclick={() => (showPassword = !showPassword)}
+			>
+				{showPassword ? 'Hide' : 'Show'}
+			</Button>
+		</div>
+	</div>
+
+	{#if submitError}
+		<p class="field-error" role="alert">{submitError}</p>
+	{/if}
+{/snippet}
+
+{#if layout === 'dialog'}
+	<ExperimentalGate />
+	<Modal
+		open={dialogOpen && !!selectedSubnet}
+		title="Edit subnet {selectedSubnet
+			? subnetLabel(selectedSubnet as Record<string, unknown>)
+			: ''}"
+		onClose={closeDialog}
+	>
+		<div class="stack">
+			{@render editorFields()}
+			<div class="dialog-actions">
+				<Button type="button" onclick={closeDialog} disabled={wanState.applying}>Cancel</Button>
+				<Button type="button" variant="primary" onclick={requestSave} disabled={wanState.applying}>
+					Save subnet
+				</Button>
 			</div>
-
-			{#if selectedType}
-				<div class="form-grid">
-					<div class="field">
-						<label class="field-label" for="subnet-name-{networkId}">Name</label>
-						<input
-							id="subnet-name-{networkId}"
-							class="input"
-							type="text"
-							bind:value={nameForm}
-							disabled={wanState.applying}
-						/>
-					</div>
-					<div class="field">
-						<label class="field-label" for="subnet-rate-limit-{networkId}">Rate limit (%)</label>
-						<input
-							id="subnet-rate-limit-{networkId}"
-							class="input"
-							type="number"
-							min="0"
-							max="100"
-							bind:value={rateLimitForm}
-							disabled={wanState.applying}
-						/>
-					</div>
+		</div>
+	</Modal>
+{:else}
+	<ExperimentalGate>
+		<div class="stack">
+			{#if editableSubnets.length === 0}
+				<p class="t-meta">No other subnets to edit.</p>
+			{:else}
+				<div class="field subnet-field">
+					<label class="field-label" for="subnet-select-{networkId}">Edit subnet</label>
+					<select
+						id="subnet-select-{networkId}"
+						class="select"
+						bind:value={selectedType}
+						disabled={wanState.applying}
+					>
+						<option value="">Select a subnet…</option>
+						{#each editableSubnets as subnet (subnetType(subnet as Record<string, unknown>))}
+							<option value={subnetType(subnet as Record<string, unknown>)}>
+								{subnetLabel(subnet as Record<string, unknown>)}
+							</option>
+						{/each}
+					</select>
 				</div>
 
-				<div class="row">
-					<label class="check">
-						<input type="checkbox" bind:checked={enabledForm} disabled={wanState.applying} />
-						Enabled
-					</label>
-					<label class="check">
-						<input type="checkbox" bind:checked={openNetworkForm} disabled={wanState.applying} />
-						Open network (no password)
-					</label>
-					<label class="check">
-						<input type="checkbox" bind:checked={wanAccessForm} disabled={wanState.applying} />
-						WAN access
-					</label>
-				</div>
+				{#if selectedType}
+					{@render editorFields()}
 
-				<div class="field">
-					<label class="field-label" for="subnet-password-{networkId}">
-						New password (leave blank to keep current)
-					</label>
-					<div class="input-group">
-						<input
-							id="subnet-password-{networkId}"
-							class="input mono"
-							type={showPassword ? 'text' : 'password'}
-							placeholder="8–63 printable ASCII characters"
-							bind:value={passwordForm}
-							disabled={wanState.applying}
-							autocomplete="new-password"
-						/>
+					<div class="row-between">
 						<Button
 							type="button"
-							aria-pressed={showPassword}
-							label={showPassword ? 'Hide password' : 'Show password'}
-							onclick={() => (showPassword = !showPassword)}
+							variant="danger-outline"
+							onclick={requestDelete}
+							disabled={wanState.applying}
 						>
-							{showPassword ? 'Hide' : 'Show'}
+							Delete subnet
+						</Button>
+						<Button
+							type="button"
+							variant="primary"
+							onclick={requestSave}
+							disabled={wanState.applying}
+						>
+							Save subnet
 						</Button>
 					</div>
-				</div>
-
-				{#if submitError}
-					<p class="field-error" role="alert">{submitError}</p>
 				{/if}
-
-				<div class="row-between">
-					<Button
-						type="button"
-						variant="danger-outline"
-						onclick={requestDelete}
-						disabled={wanState.applying}
-					>
-						Delete subnet
-					</Button>
-					<Button
-						type="button"
-						variant="primary"
-						onclick={requestSave}
-						disabled={wanState.applying}
-					>
-						Save subnet
-					</Button>
-				</div>
 			{/if}
-		{/if}
-	</div>
-</ExperimentalGate>
+		</div>
+	</ExperimentalGate>
+{/if}
 
 <style>
 	.subnet-field {
 		max-width: 320px;
+	}
+
+	.dialog-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-3);
 	}
 </style>

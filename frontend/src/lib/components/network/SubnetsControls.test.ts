@@ -8,6 +8,7 @@
  *   mesh reboot and own disconnection, and never sends a blank password
  * - a backend changed:false shows an info toast, not a success toast
  * - delete goes through its own ConfirmDialog
+ * - dialog layout: no picker; edit(type) opens the form in a dialog, remove(type) confirms
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -231,5 +232,44 @@ describe('SubnetsControls', () => {
 
 		await dialog!.onConfirm();
 		await waitFor(() => expect(deleteCalls).toBe(1));
+	});
+
+	it('dialog layout: no picker, edit() opens the form in a dialog and saves through the review', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		const { component } = render(SubnetsControls, {
+			props: { networkId: 'network-123', layout: 'dialog' }
+		});
+		expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+
+		// The main subnet is never editable, even when asked for by type.
+		component.edit('main');
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+		component.edit('iot');
+		const editor = await screen.findByRole('dialog', { name: /Edit subnet IoT/ });
+		expect(editor).toBeInTheDocument();
+		expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('IoT');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Save subnet' }));
+		const review = get(confirmDialog);
+		expect(review).not.toBeNull();
+		expect(review!.danger).toBe(true);
+	});
+
+	it('dialog layout: remove() goes straight to the delete confirm', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		const { component } = render(SubnetsControls, {
+			props: { networkId: 'network-123', layout: 'dialog' }
+		});
+		component.remove('iot');
+
+		const dialog = get(confirmDialog);
+		expect(dialog).not.toBeNull();
+		expect(dialog!.title).toBe('Delete Subnet');
+		expect(dialog!.message).toContain('IoT');
 	});
 });
