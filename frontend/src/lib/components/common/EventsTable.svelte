@@ -10,12 +10,13 @@
   Columns are located structurally (a handful of candidate key names per column) rather than
   assumed, since neither event shape is fixtured upstream. Any field that doesn't map to Time/
   Type/Message is collapsed into a per-row `<details>` disclosure rendered via NestedValue -
-  never `JSON.stringify`.
+  never `JSON.stringify`. Event types are humanised (`device_connected` -> "Device connected").
 -->
 <script lang="ts">
 	import DataTable, { type DataTableColumn } from './DataTable.svelte';
 	import NestedValue from './NestedValue.svelte';
 	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
+	import { humanizeEventType } from './event-type.js';
 
 	interface EventRow {
 		event: Record<string, unknown>;
@@ -103,7 +104,7 @@
 			cols.push({
 				key: 'type',
 				header: 'Type',
-				accessor: ({ event }) => (event[tyKey] != null ? String(event[tyKey]) : '—')
+				accessor: ({ event }) => humanizeEventType(event[tyKey])
 			});
 		}
 		if (mKey) {
