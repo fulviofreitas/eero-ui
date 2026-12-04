@@ -1,14 +1,12 @@
 /**
- * Tests for the network rename control's experimental-writes gate
- * (phase-6.0-revamp.md § 7 WP7 follow-up: the rename route
- * (`PUT /networks/{id}/name`) was retrofitted with `_NETWORK_NAME_GATE` by a
- * BACKEND-SME security-review pass, 2026-09-24 - this control now needs the
- * same `ExperimentalGate` every other unverified-write control gets).
+ * Tests for the network rename control's experimental-writes gate (the rename route,
+ * `PUT /networks/{id}/name`, is gated server-side too).
  *
  * Coverage:
- * - gate-off hides the Rename button entirely
- * - gate-on shows it
- * - maintainer decision 3: the rename dialog shows the "Not verified" and "restarts every
+ * - gate-off shows a disabled Rename button that explains why, and no write can happen
+ * - the dialog closes when the gate turns off mid-edit
+ * - gate-on shows an enabled Rename button
+ * - the rename dialog shows the "Not verified" and "restarts every
  *   eero" notes inline, and Save performs the write directly (no second confirm dialog)
  * - a 403 `experimental_disabled` response (gate flipped off server-side
  *   after the client already believed it was on) surfaces as an error toast,
@@ -75,15 +73,52 @@ describe('network detail page - rename gate', () => {
 		uiStore.closeConfirm();
 	});
 
-	it('hides the Rename button when the experimental-writes gate is off', async () => {
+	it('shows a disabled Rename button with its reason when the gate is off', async () => {
 		mockEntitlements(false);
+		await entitlementsStore.fetch('network-123');
+		let putCount = 0;
+		server.use(
+			http.put('/api/networks/:networkId/name', () => {
+				putCount += 1;
+				return HttpResponse.json({ success: true, changed: true, name: 'x' });
+			})
+		);
+
+		const { Harness, Page } = await importPage();
+		render(Harness, { props: { Page } });
+		await waitForHeading();
+
+		const button = screen.getByRole('button', { name: /rename/i });
+		expect(button).toBeDisabled();
+		expect(button).toHaveAccessibleDescription(/Disabled by operator/);
+		await fireEvent.click(button);
+		expect(screen.queryByRole('dialog', { name: 'Rename Network' })).not.toBeInTheDocument();
+		expect(putCount).toBe(0);
+	}, 20000);
+
+	it('closes the rename dialog when the gate turns off mid-edit', async () => {
+		mockEntitlements(true);
 		await entitlementsStore.fetch('network-123');
 
 		const { Harness, Page } = await importPage();
 		render(Harness, { props: { Page } });
 		await waitForHeading();
 
-		expect(screen.queryByRole('button', { name: /rename/i })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
+		expect(screen.getByRole('dialog', { name: 'Rename Network' })).toBeInTheDocument();
+
+		mockEntitlements(false);
+		await entitlementsStore.fetch('network-123');
+		await waitFor(() =>
+			expect(screen.queryByRole('dialog', { name: 'Rename Network' })).not.toBeInTheDocument()
+		);
+		expect(screen.getByRole('button', { name: /rename/i })).toBeDisabled();
+
+		// Gate back on: the dialog stays closed until the user asks again.
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+		await waitFor(() => expect(screen.getByRole('button', { name: /rename/i })).toBeEnabled());
+		expect(screen.queryByRole('dialog', { name: 'Rename Network' })).not.toBeInTheDocument();
 	}, 20000);
 
 	it('shows the Rename button when the experimental-writes gate is on', async () => {
