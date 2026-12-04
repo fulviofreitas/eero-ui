@@ -3,11 +3,11 @@
 
   DNS & filtering section: the premium DNS provider and its policies (read-only summary - not
   to be confused with DnsSettingsCard, which owns the DNS write form, servers and caching).
+  Values read like every other read-only row: plain text ("On", "Off"), one em dash when empty.
 -->
 <script lang="ts">
 	import type { NetworkDetail } from '$api/types';
 	import Card from '$components/common/Card.svelte';
-	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import { humanize } from './overview-format';
 
 	interface Props {
@@ -18,12 +18,7 @@
 </script>
 
 {#snippet onOff(enabled: boolean | null | undefined)}
-	<StatusBadge
-		variant="status"
-		status={enabled ? 'online' : 'offline'}
-		tone={enabled ? 'success' : 'neutral'}
-		label={enabled ? 'On' : 'Off'}
-	/>
+	{enabled === null || enabled === undefined ? '—' : enabled ? 'On' : 'Off'}
 {/snippet}
 
 {#if network.premium_dns}
