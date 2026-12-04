@@ -232,9 +232,10 @@
 <!--
   Eero detail
 
-  Header (Rename, Reboot, More), then Status / Connected clients / Network, Hardware (with the
-  Lights controls) and Wi-Fi radios, History and Connections, Ethernet ports, Data usage
-  (eero Plus), Technical, and the Danger zone (Reboot, node action). Writes keep their class:
+  Header (Rename, Reboot, More), then one grid of standard cards: Status / Connected clients /
+  Network, Hardware / Lights / History, System / Wi-Fi radios / IPv6 addresses, Connections (a
+  height-capped table) and Ethernet ports; then Data usage (eero Plus), Technical, and the
+  Danger zone (Reboot, node action). Writes keep their class:
   LED and brightness are verified and optimistic; rename, port and node actions are unverified,
   gated on the experimental-writes flag and confirmed; reboot is confirmed.
 -->
@@ -264,17 +265,23 @@
 		{/snippet}
 		{#snippet actions()}
 			{#if $experimentalWrites}
-				<Button icon="edit" onclick={() => (showRenameModal = true)} disabled={actionLoading}>
+				<Button
+					variant="secondary"
+					icon="edit"
+					onclick={() => (showRenameModal = true)}
+					disabled={actionLoading}
+				>
 					Rename
 				</Button>
 			{:else}
 				<Button
+					variant="secondary"
 					icon="edit"
 					disabled
 					aria-describedby="eero-rename-reason"
 					title="Disabled by operator"
 				>
-					Rename eero
+					Rename
 				</Button>
 				<span class="sr-only" id="eero-rename-reason">
 					Disabled by operator: set EERO_DASHBOARD_EXPERIMENTAL_WRITES=true to enable.
@@ -310,8 +317,8 @@
 			onToggleLed={handleToggleLed}
 			onSetLedBrightness={handleSetLedBrightness}
 		/>
-		<EeroRadiosCard {eero} />
 		<EeroPerformanceHistoryCard {eero} />
+		<EeroRadiosCard {eero} />
 		<EeroConnectionsCard eeroId={eero.id} />
 		<EeroPortsCard eeroId={eero.id} ports={eero.ethernet_ports} />
 	</div>

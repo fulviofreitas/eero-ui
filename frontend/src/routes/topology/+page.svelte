@@ -1,12 +1,14 @@
 <!--
   Topology
 
-  Visual map of the eero mesh and the devices connected to it. The header carries the counts;
-  the map card owns its toolbar, canvas and the selected-node panel.
+  Visual map of the eero mesh and the devices connected to it. The header carries the counts
+  and Refresh, like every other page; the map card owns its view options, canvas and the
+  selected-node panel.
 -->
 <script lang="ts">
 	import NetworkMap from '#lib/components/topology/NetworkMap.svelte';
 	import PageHeader from '$components/common/PageHeader.svelte';
+	import Button from '$components/common/Button.svelte';
 	import { topologyStore } from '#lib/stores/topology.js';
 
 	let eeroCount = $derived($topologyStore.eeros.length);
@@ -22,6 +24,17 @@
 	<title>Topology | Eero Dashboard</title>
 </svelte:head>
 
-<PageHeader title="Topology" {meta} />
+<PageHeader title="Topology" {meta}>
+	{#snippet actions()}
+		<Button
+			variant="secondary"
+			icon="refresh"
+			onclick={() => topologyStore.loadTopology()}
+			loading={$topologyStore.loading}
+		>
+			Refresh
+		</Button>
+	{/snippet}
+</PageHeader>
 
 <NetworkMap />

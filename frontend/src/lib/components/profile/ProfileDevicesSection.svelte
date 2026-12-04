@@ -1,15 +1,16 @@
 <!--
   ProfileDevicesSection
 
-  Profile detail "Devices" card: a List/Grid segmented control in the card header, the
-  DataTable list (default) and a grid of compact device cards. Pausing a device goes through
-  `onPauseDevice`, which owns the confirm. View mode and table sort are local presentational
+  Profile detail "Devices" card: the profile's unique devices (the page dedupes them with
+  `uniqueProfileDevices`) in the shared DataTable (id `profile-devices`), whose Detailed /
+  Compact / List switch is the card's only view control. Each name links to the device page;
+  the manufacturer shows under it only when the name does not already say it. Pausing a device
+  goes through `onPauseDevice`, which owns the confirm. Table sort is local presentational
   state.
 -->
 <script lang="ts">
 	import type { ProfileDevice } from '$api/types';
 	import Icon from '$components/common/Icon.svelte';
-	import { getDeviceTypeIcon } from '#lib/deviceIcons.js';
 	import DataTable, {
 		type DataTableColumn,
 		type SortDirection
@@ -18,7 +19,6 @@
 	import EmptyState from '$components/common/EmptyState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import Button from '$components/common/Button.svelte';
-	import SegmentedControl from '$components/common/SegmentedControl.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 
 	interface Props {
@@ -26,13 +26,10 @@
 		deviceCount: number;
 		loading: boolean;
 		onPauseDevice: (device: ProfileDevice) => void;
-		onGoToDevice: (device: ProfileDevice) => void;
 		onRefresh: () => void;
 	}
 
-	let { devices, deviceCount, loading, onPauseDevice, onGoToDevice, onRefresh }: Props = $props();
-
-	let viewMode: 'list' | 'grid' = $state('list');
+	let { devices, deviceCount, loading, onPauseDevice, onRefresh }: Props = $props();
 
 	// Default sort is name ascending (house rule); DataTable is driven in controlled mode so the
 	// header reflects that default instead of only the data.
@@ -44,12 +41,15 @@
 		sortDirection = direction;
 	}
 
-	function getDeviceKey(device: ProfileDevice, index: number): string {
-		return device.id || device.mac || `device-${index}`;
-	}
-
 	function deviceName(device: ProfileDevice): string {
 		return device.display_name || device.nickname || device.hostname || 'Unknown device';
+	}
+
+	/** The manufacturer as a second line, unless the name already carries it ("Apple iPhone"). */
+	function secondaryManufacturer(device: ProfileDevice): string | null {
+		const maker = device.manufacturer?.trim();
+		if (!maker) return null;
+		return deviceName(device).toLowerCase().includes(maker.toLowerCase()) ? null : maker;
 	}
 
 	function deviceStatus(device: ProfileDevice): string {
@@ -65,13 +65,15 @@
 </script>
 
 {#snippet deviceNameCell(device: ProfileDevice)}
+	{@const maker = secondaryManufacturer(device)}
 	<div class="cell-primary">
-		<!-- The row carries no interactive role; the device name is the click target. -->
-		<button type="button" class="device-name-link" onclick={() => onGoToDevice(device)}>
-			{deviceName(device)}
-		</button>
-		{#if device.manufacturer}
-			<span class="sub">{device.manufacturer}</span>
+		{#if device.id}
+			<a href="/devices/{device.id}">{deviceName(device)}</a>
+		{:else}
+			<span>{deviceName(device)}</span>
+		{/if}
+		{#if maker}
+			<span class="sub">{maker}</span>
 		{/if}
 	</div>
 {/snippet}
@@ -94,7 +96,7 @@
 {#snippet pauseButton(device: ProfileDevice)}
 	<Button
 		size="sm"
-		variant={device.paused ? 'primary' : 'secondary'}
+		variant="secondary"
 		icon={device.paused ? 'play' : 'pause'}
 		onclick={(e) => {
 			e.preventDefault();
@@ -106,20 +108,7 @@
 	</Button>
 {/snippet}
 
-<Card title="Devices" {meta} flush={viewMode === 'list' && devices.length > 0}>
-	{#snippet actions()}
-		<SegmentedControl
-			label="Devices layout"
-			iconOnly
-			items={[
-				{ id: 'list', label: 'List', icon: 'view-list' },
-				{ id: 'grid', label: 'Grid', icon: 'dashboard' }
-			]}
-			value={viewMode}
-			onChange={(v) => (viewMode = v)}
-		/>
-	{/snippet}
-
+<Card title="Devices" {meta} flush={devices.length > 0}>
 	{#if loading && devices.length === 0}
 		<Skeleton variant="table-rows" rows={4} columns={5} />
 	{:else if devices.length === 0}
@@ -130,121 +119,78 @@
 						This profile has {deviceCount} assigned devices, but they may not be in the current device
 						cache.
 					</p>
-					<Button icon="refresh" onclick={onRefresh}>Refresh</Button>
+					<Button variant="secondary" icon="refresh" onclick={onRefresh}>Refresh</Button>
 				{:else}
 					<p class="text-muted">Assign devices to this profile using the eero app.</p>
 				{/if}
 			{/snippet}
 		</EmptyState>
-	{:else if viewMode === 'grid'}
-		<div class="grid">
-			{#each devices as device, index (getDeviceKey(device, index))}
-				<article class="tile span-4 device-tile" class:dimmed={device.paused || !device.connected}>
-					<div class="row-between">
-						<span class="row">
-							<Icon name={getDeviceTypeIcon(null, device.wireless)} size={16} />
-							{#if device.id}
-								<a href="/devices/{device.id}">{deviceName(device)}</a>
-							{:else}
-								{deviceName(device)}
-							{/if}
-						</span>
-						<StatusBadge variant="status" status={deviceStatus(device)} />
-					</div>
-					<span class="sub mono">{device.ip || device.mac || '—'}</span>
-					<span class="sub">
-						{device.wireless ? 'Wireless' : 'Wired'}{device.manufacturer
-							? ` · ${device.manufacturer}`
-							: ''}
-					</span>
-					<div>{@render pauseButton(device)}</div>
-				</article>
-			{/each}
-		</div>
 	{:else}
-		<DataTable
-			id="profile-devices"
-			label="Profile devices"
-			showViewSwitch={false}
-			columns={[
-				{
-					key: 'name',
-					header: 'Device',
-					required: true,
-					sortable: true,
-					primary: true,
-					accessor: (d) => deviceName(d).toLowerCase(),
-					render: deviceNameCell
-				},
-				{
-					key: 'ip',
-					header: 'IP address',
-					sortable: true,
-					accessor: (d) => d.ip ?? '',
-					render: deviceIpCell
-				},
-				{
-					key: 'connection',
-					header: 'Connection',
-					sortable: true,
-					accessor: (d) => (d.wireless ? 'wireless' : 'wired'),
-					render: deviceConnectionCell
-				},
-				{
-					key: 'status',
-					header: 'Status',
-					sortable: true,
-					accessor: (d) => deviceStatus(d),
-					render: deviceStatusCell
-				},
-				{
-					key: 'actions',
-					header: 'Actions',
-					required: true,
-					actions: true,
-					render: pauseButton
-				}
-			] as DataTableColumn<ProfileDevice>[]}
-			rows={devices}
-			getRowId={(d) => d.id || d.mac || ''}
-			emptyTitle="No devices found for this profile."
-			{sortBy}
-			{sortDirection}
-			onSort={handleSort}
-			rowClass={(d) => {
-				const classes = ['profile-device-row'];
-				if (d.paused) classes.push('paused');
-				if (!d.connected) classes.push('offline');
-				return classes.join(' ');
-			}}
-		/>
+		<div class="devices-table">
+			<DataTable
+				id="profile-devices"
+				label="Profile devices"
+				columns={[
+					{
+						key: 'name',
+						header: 'Device',
+						required: true,
+						sortable: true,
+						primary: true,
+						accessor: (d) => deviceName(d).toLowerCase(),
+						render: deviceNameCell
+					},
+					{
+						key: 'ip',
+						header: 'IP address',
+						sortable: true,
+						accessor: (d) => d.ip ?? '',
+						render: deviceIpCell
+					},
+					{
+						key: 'connection',
+						header: 'Connection',
+						sortable: true,
+						accessor: (d) => (d.wireless ? 'wireless' : 'wired'),
+						render: deviceConnectionCell
+					},
+					{
+						key: 'status',
+						header: 'Status',
+						sortable: true,
+						accessor: (d) => deviceStatus(d),
+						render: deviceStatusCell
+					},
+					{
+						key: 'actions',
+						header: 'Actions',
+						required: true,
+						actions: true,
+						render: pauseButton
+					}
+				] as DataTableColumn<ProfileDevice>[]}
+				rows={devices}
+				getRowId={(d) => d.id || d.mac || ''}
+				emptyTitle="No devices found for this profile."
+				{sortBy}
+				{sortDirection}
+				onSort={handleSort}
+				rowClass={(d) => {
+					const classes = ['profile-device-row'];
+					if (d.paused) classes.push('paused');
+					if (!d.connected) classes.push('offline');
+					return classes.join(' ');
+				}}
+			/>
+		</div>
 	{/if}
 </Card>
 
 <style>
-	.device-name-link {
-		padding: 0;
-		border: none;
-		background: none;
-		font: inherit;
-		font-weight: 500;
-		color: var(--color-accent);
-		text-align: left;
-		cursor: pointer;
-	}
-
-	.device-name-link:hover {
-		text-decoration: underline;
-	}
-
-	.device-tile {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.device-tile.dimmed {
-		color: var(--color-text-secondary);
+	/* DataTable's toolbar (Columns, views) gets the card's inset inside this flush card. */
+	.devices-table :global(.data-table-toolbar) {
+		margin: 0;
+		padding: var(--space-3) var(--space-4);
 	}
 
 	/* Paused and offline rows use secondary text (no opacity, still 4.5:1); the status cell keeps

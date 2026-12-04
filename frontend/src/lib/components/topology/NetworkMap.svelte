@@ -1,8 +1,10 @@
 <!--
   NetworkMap Component
-  
-  Main topology visualization using @xyflow/svelte.
-  Displays eero mesh network with connected devices.
+
+  Main topology visualization using @xyflow/svelte: the eero mesh and the devices connected to
+  it. The page header owns Refresh (`topologyStore.loadTopology()`); the toolbar here holds the
+  view options only. A large network (more than `LARGE_MAP_CLIENTS` clients) opens framed on
+  the eeros so labels stay readable; the Fit view control frames every node.
 -->
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
@@ -13,7 +15,9 @@
 		MiniMap,
 		BackgroundVariant,
 		type NodeTypes,
-		type EdgeTypes
+		type EdgeTypes,
+		type FitViewOptions,
+		type Node
 	} from '@xyflow/svelte';
 	import '@xyflow/svelte/style.css';
 
@@ -40,6 +44,7 @@
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import type { IconName } from '#lib/icons/paths.js';
+	import { initialFitNodes, isLargeMap, clientNodeCount } from './fit-view';
 
 	interface Props {
 		// Props
@@ -80,6 +85,15 @@
 	// Local reactive state bound to store
 	let nodes = $derived($filteredTopology.nodes);
 	let edges = $derived($filteredTopology.edges);
+	let largeMap = $derived(isLargeMap(nodes));
+	let clientCount = $derived(clientNodeCount(nodes));
+	// First framing: the eeros on a large map (at most 100 %), every node otherwise.
+	let fitViewOptions = $derived.by((): FitViewOptions<Node<TopologyNodeData>> => {
+		const fitNodes = initialFitNodes(nodes);
+		return fitNodes
+			? { padding: FIT_VIEW_PADDING, nodes: fitNodes, maxZoom: 1 }
+			: { padding: FIT_VIEW_PADDING };
+	});
 
 	// Load topology on mount
 	onMount(() => {
@@ -198,11 +212,6 @@
 				<input type="checkbox" bind:checked={showOverview} />
 				Overview
 			</label>
-			<span class="push-end">
-				<Button size="sm" icon="refresh" onclick={refresh} loading={$filteredTopology.loading}>
-					Refresh
-				</Button>
-			</span>
 		</div>
 
 		<div class="map-canvas">
@@ -227,7 +236,7 @@
 						description="The map appears after the first eero and device scan completes."
 					>
 						{#snippet action()}
-							<Button icon="refresh" onclick={refresh}>Refresh</Button>
+							<Button variant="secondary" icon="refresh" onclick={refresh}>Refresh</Button>
 						{/snippet}
 					</EmptyState>
 				</div>
@@ -239,7 +248,7 @@
 						{nodeTypes}
 						{edgeTypes}
 						fitView
-						fitViewOptions={{ padding: FIT_VIEW_PADDING }}
+						{fitViewOptions}
 						minZoom={0.05}
 						maxZoom={2}
 						nodesDraggable={!readonly}
@@ -258,6 +267,7 @@
 							showZoom={true}
 							showFitView={true}
 							showLock={!readonly}
+							fitViewOptions={{ padding: FIT_VIEW_PADDING }}
 						/>
 
 						{#if showOverview}
@@ -289,8 +299,11 @@
 
 		<div class="card-footer">
 			<p class="text-muted">
-				Each eero has wired and wireless client groups. Drag an eero to move its whole group, click
-				a client to see its eero, scroll to zoom, or drag the canvas to pan.
+				{#if largeMap}
+					{clientCount} clients: the map opens on the eeros; zoom out or use Fit view to see every client.
+				{/if}
+				Each eero has wired and wireless client groups. Drag an eero to move its whole group, click a
+				client to see its eero, scroll to zoom, or drag the canvas to pan.
 			</p>
 		</div>
 	</section>

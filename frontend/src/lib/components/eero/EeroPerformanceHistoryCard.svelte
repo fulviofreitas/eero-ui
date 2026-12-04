@@ -1,8 +1,10 @@
 <!--
   EeroPerformanceHistoryCard
 
-  Eero detail "History": uptime and the last heartbeat, reboot and join dates, then the current
-  load (CPU, memory, temperature) and system facts.
+  Eero detail "History" (uptime and the last heartbeat, reboot and join dates) and "System"
+  (state, ISP, provisioning facts), two span-4 cards. CPU, memory and temperature join System
+  only when the eero reports them: many models send null for all three, and a block of dashes
+  says nothing.
 -->
 <script lang="ts">
 	import type { EeroDetail } from '$api/types';
@@ -16,12 +18,20 @@
 
 	let { eero }: Props = $props();
 
+	let load = $derived(
+		[
+			{ label: 'CPU', value: eero.cpu_usage, format: formatPercentage },
+			{ label: 'Memory', value: eero.memory_usage, format: formatPercentage },
+			{ label: 'Temperature', value: eero.temperature, format: formatTemperature }
+		].filter((m) => m.value !== null && m.value !== undefined)
+	);
+
 	const yesNo = (v: boolean | null) => (v === null ? '—' : v ? 'Yes' : 'No');
 	const sentence = (v: string | null) =>
 		v ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase().replace(/_/g, ' ') : '—';
 </script>
 
-<Card title="History" class="span-6">
+<Card title="History" class="span-4">
 	<dl class="kv">
 		<div>
 			<dt>Uptime</dt>
@@ -40,42 +50,31 @@
 			<dd>{formatShortDateTime(eero.joined)}</dd>
 		</div>
 	</dl>
-	<div class="subsection">
-		<h3 class="t-eyebrow">Load</h3>
-		<dl class="kv">
+</Card>
+
+<Card title="System" class="span-4">
+	<dl class="kv">
+		<div>
+			<dt>State</dt>
+			<dd>{sentence(eero.state)}</dd>
+		</div>
+		<div>
+			<dt>ISP</dt>
+			<dd>{eero.organization_name || '—'}</dd>
+		</div>
+		<div>
+			<dt>Auto provisioned</dt>
+			<dd>{yesNo(eero.auto_provisioned)}</dd>
+		</div>
+		<div>
+			<dt>Retrograde capable</dt>
+			<dd>{yesNo(eero.retrograde_capable)}</dd>
+		</div>
+		{#each load as metric (metric.label)}
 			<div>
-				<dt>CPU</dt>
-				<dd class="num">{formatPercentage(eero.cpu_usage)}</dd>
+				<dt>{metric.label}</dt>
+				<dd class="num">{metric.format(metric.value)}</dd>
 			</div>
-			<div>
-				<dt>Memory</dt>
-				<dd class="num">{formatPercentage(eero.memory_usage)}</dd>
-			</div>
-			<div>
-				<dt>Temperature</dt>
-				<dd class="num">{formatTemperature(eero.temperature)}</dd>
-			</div>
-		</dl>
-	</div>
-	<div class="subsection">
-		<h3 class="t-eyebrow">System</h3>
-		<dl class="kv">
-			<div>
-				<dt>State</dt>
-				<dd>{sentence(eero.state)}</dd>
-			</div>
-			<div>
-				<dt>ISP</dt>
-				<dd>{eero.organization_name || '—'}</dd>
-			</div>
-			<div>
-				<dt>Auto provisioned</dt>
-				<dd>{yesNo(eero.auto_provisioned)}</dd>
-			</div>
-			<div>
-				<dt>Retrograde capable</dt>
-				<dd>{yesNo(eero.retrograde_capable)}</dd>
-			</div>
-		</dl>
-	</div>
+		{/each}
+	</dl>
 </Card>

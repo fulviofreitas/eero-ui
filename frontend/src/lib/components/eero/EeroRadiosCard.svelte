@@ -1,7 +1,9 @@
 <!--
   EeroRadiosCard
 
-  Eero detail "Wi-Fi radios": one row per band with its BSSID, and the eero's IPv6 addresses.
+  Eero detail "Wi-Fi radios" (one row per band with its BSSID) and, when the eero reports any,
+  "IPv6 addresses" as a card of its own. Radios take span-8 when there is no IPv6 card beside
+  them, so the row stays full.
 -->
 <script lang="ts">
 	import type { EeroDetail } from '$api/types';
@@ -13,9 +15,16 @@
 	}
 
 	let { eero }: Props = $props();
+
+	let ipv6 = $derived((eero.ipv6_addresses ?? []).filter((a) => a.address));
+
+	function scopeLabel(addr: { scope?: string | null; interface?: string | null }): string {
+		if (addr.scope) return addr.scope.charAt(0).toUpperCase() + addr.scope.slice(1).toLowerCase();
+		return addr.interface ?? '—';
+	}
 </script>
 
-<Card title="Wi-Fi radios" class="span-6">
+<Card title="Wi-Fi radios" class={ipv6.length > 0 ? 'span-4' : 'span-8'}>
 	{#if eero.bssids_with_bands && eero.bssids_with_bands.length > 0}
 		<dl class="kv">
 			{#each eero.bssids_with_bands as bssid (bssid.band + bssid.ethernet_address)}
@@ -28,21 +37,17 @@
 	{:else}
 		<p class="t-meta">This eero reports no radios.</p>
 	{/if}
-	{#if eero.ipv6_addresses && eero.ipv6_addresses.some((a) => a.address)}
-		<div class="subsection">
-			<h3 class="t-eyebrow">IPv6 addresses</h3>
-			<dl class="kv">
-				{#each eero.ipv6_addresses.filter((a) => a.address) as addr (addr.address)}
-					<div>
-						<dt>
-							{addr.scope
-								? addr.scope.charAt(0).toUpperCase() + addr.scope.slice(1).toLowerCase()
-								: (addr.interface ?? '—')}
-						</dt>
-						<dd class="mono">{addr.address}</dd>
-					</div>
-				{/each}
-			</dl>
-		</div>
-	{/if}
 </Card>
+
+{#if ipv6.length > 0}
+	<Card title="IPv6 addresses" class="span-4">
+		<dl class="kv">
+			{#each ipv6 as addr (addr.address)}
+				<div>
+					<dt>{scopeLabel(addr)}</dt>
+					<dd class="mono">{addr.address}</dd>
+				</div>
+			{/each}
+		</dl>
+	</Card>
+{/if}

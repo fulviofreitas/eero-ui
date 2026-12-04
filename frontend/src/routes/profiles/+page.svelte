@@ -1,9 +1,11 @@
 <!--
   Profiles
 
-  Profiles as a grid of cards or a table (Grid / List, remembered per browser), with Pause or
-  Resume internet on each (verified write: optimistic with rollback, the same as the profile
-  page), and New profile as the page's primary action.
+  Profiles in the shared DataTable (id `profiles`), whose Detailed / Compact / List views are
+  the page's only view control, the same as Eeros. Device and online counts are unique devices
+  (`profile-devices.ts`), so a profile never reports more devices than the network has. Pause or
+  Resume internet on each row (verified write: optimistic with rollback, the same as the
+  profile page), and New profile as the page's primary action.
 -->
 <script lang="ts">
 	import { shellInventory } from '#lib/components/shell/inventory.js';
@@ -13,7 +15,6 @@
 	import { uiStore, selectedNetworkId } from '$stores';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import ExportMenu from '$components/common/ExportMenu.svelte';
-	import Icon from '$components/common/Icon.svelte';
 	import DataTable, {
 		type DataTableColumn,
 		type SortDirection
@@ -24,29 +25,14 @@
 	import Modal from '$components/common/Modal.svelte';
 	import Button from '$components/common/Button.svelte';
 	import PageHeader from '$components/common/PageHeader.svelte';
-	import SegmentedControl from '$components/common/SegmentedControl.svelte';
+	import {
+		profileDeviceCount,
+		profileOnlineCount
+	} from '#lib/components/profile/profile-devices.js';
 
 	let profiles: ProfileSummary[] = $state([]);
 	let loading = $state(true);
 	let error: string | null = $state(null);
-	const VIEW_KEY = 'eero-ui:profiles-view';
-	type ViewMode = 'grid' | 'list';
-	function loadView(): ViewMode {
-		try {
-			return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid';
-		} catch {
-			return 'grid';
-		}
-	}
-	let viewMode: ViewMode = $state(loadView());
-	function setView(next: ViewMode) {
-		viewMode = next;
-		try {
-			localStorage.setItem(VIEW_KEY, next);
-		} catch {
-			// Storage unavailable: the choice lasts for this page only.
-		}
-	}
 	let updatedAt = $state<Date | null>(null);
 	let pausing = $state<string | null>(null);
 	let lastNetworkId: string | null = $state(null);
@@ -119,10 +105,6 @@
 		return (name || '?').trim().charAt(0).toUpperCase();
 	}
 
-	function onlineCount(profile: ProfileSummary): number {
-		return (profile.devices ?? []).filter((d) => d.connected).length;
-	}
-
 	let pausedCount = $derived(profiles.filter((p) => p.paused).length);
 	let headerMeta = $derived(
 		[
@@ -135,10 +117,6 @@
 			.filter(Boolean)
 			.join(' · ')
 	);
-
-	function getProfileKey(profile: ProfileSummary, index: number): string {
-		return profile.id || `profile-${index}`;
-	}
 
 	async function handleCreateProfile() {
 		const name = newProfileName.trim();
@@ -173,6 +151,7 @@
 {#snippet pauseButton(profile: ProfileSummary)}
 	<Button
 		size="sm"
+		variant="secondary"
 		icon={profile.paused ? 'play' : 'pause'}
 		onclick={() => togglePause(profile)}
 		loading={pausing === profile.id}
@@ -191,7 +170,11 @@
 {/snippet}
 
 {#snippet devicesCell(profile: ProfileSummary)}
-	{profile.device_count ?? 0}
+	{profileDeviceCount(profile)}
+{/snippet}
+
+{#snippet onlineCell(profile: ProfileSummary)}
+	{profileOnlineCount(profile)}
 {/snippet}
 
 {#snippet statusCell(profile: ProfileSummary)}
@@ -212,17 +195,10 @@
 
 <PageHeader title="Profiles" meta={profiles.length > 0 ? headerMeta : undefined}>
 	{#snippet actions()}
-		<SegmentedControl
-			label="Layout"
-			items={[
-				{ id: 'grid', label: 'Grid', icon: 'dashboard' },
-				{ id: 'list', label: 'List', icon: 'view-list' }
-			]}
-			value={viewMode}
-			onChange={setView}
-		/>
 		<ExportMenu data={profiles} filename="profiles" disabled={loading} />
-		<Button icon="refresh" onclick={() => fetchProfiles(true)} {loading}>Refresh</Button>
+		<Button variant="secondary" icon="refresh" onclick={() => fetchProfiles(true)} {loading}>
+			Refresh
+		</Button>
 		<Button variant="primary" icon="profiles" onclick={() => (showCreateModal = true)}>
 			New profile
 		</Button>
@@ -243,47 +219,8 @@
 			<Button variant="primary" onclick={() => (showCreateModal = true)}>New profile</Button>
 		{/snippet}
 	</EmptyState>
-{:else if viewMode === 'grid'}
-	<div class="grid">
-		{#each profiles as profile, index (getProfileKey(profile, index))}
-			<article class="card span-3" aria-labelledby="profile-{index}">
-				<header class="card-header">
-					<div class="row nowrap card-title-row">
-						{@render avatar(profile)}
-						<div class="card-header-text">
-							<h2 class="t-card-title" id="profile-{index}">
-								<a href="/profiles/{profile.id}">{profile.name || 'Unknown profile'}</a>
-							</h2>
-							<span class="t-meta">
-								{profile.device_count ?? 0}
-								{profile.device_count === 1 ? 'device' : 'devices'} · {onlineCount(profile)} online
-							</span>
-						</div>
-					</div>
-					<div class="card-actions">
-						<StatusBadge
-							variant="status"
-							status={profile.paused ? 'paused' : 'active'}
-							label={profile.paused ? 'Paused' : 'Active'}
-						/>
-					</div>
-				</header>
-				{#if profile.paused}
-					<div class="card-body">
-						<p class="t-meta">Internet access is paused for every device in this profile.</p>
-					</div>
-				{/if}
-				<footer class="card-footer between">
-					{@render pauseButton(profile)}
-					<a class="btn btn-ghost btn-sm" href="/profiles/{profile.id}">
-						Details<Icon name="chevron-right" size={14} />
-					</a>
-				</footer>
-			</article>
-		{/each}
-	</div>
 {:else}
-	<section class="card" aria-label="Profiles">
+	<section class="card list-card" aria-label="Profiles">
 		<DataTable
 			id="profiles"
 			label="Profiles"
@@ -302,8 +239,16 @@
 					header: 'Devices',
 					sortable: true,
 					align: 'right',
-					accessor: (p) => p.device_count ?? 0,
+					accessor: (p) => profileDeviceCount(p),
 					render: devicesCell
+				},
+				{
+					key: 'online',
+					header: 'Online',
+					sortable: true,
+					align: 'right',
+					accessor: (p) => profileOnlineCount(p),
+					render: onlineCell
 				},
 				{
 					key: 'status',
@@ -356,7 +301,12 @@
 		</div>
 		<div class="row form-actions">
 			<div class="row">
-				<Button type="button" onclick={() => (showCreateModal = false)} disabled={creating}>
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={() => (showCreateModal = false)}
+					disabled={creating}
+				>
 					Cancel
 				</Button>
 				<Button
@@ -381,9 +331,10 @@
 		justify-content: flex-end;
 	}
 
-	.card-title-row {
-		min-width: 0;
-		gap: var(--space-3);
+	/* DataTable's toolbar (Columns, views) gets the card's inset, as on Devices. */
+	.list-card :global(.data-table-toolbar) {
+		margin: 0;
+		padding: var(--space-3) var(--space-4);
 	}
 
 	.avatar {

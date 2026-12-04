@@ -142,6 +142,7 @@
 			</fieldset>
 			<div>
 				<Button
+					variant="secondary"
 					type="submit"
 					disabled={cardState.applying || !domainValue.trim() || selectedProfileIds.length === 0}
 				>

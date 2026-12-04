@@ -1,7 +1,7 @@
 <!--
   EeroLightsControls
 
-  The "Lights" rows of the eero Hardware card: the status light switch and its brightness.
+  The rows of the eero detail "Lights" card: the status light switch and its brightness.
   Both are verified writes: the page updates optimistically and rolls back on failure; the
   brightness commit is debounced by the page.
 -->
@@ -25,7 +25,7 @@
 	}
 </script>
 
-<div class="lights">
+<div class="setting-list">
 	<SettingRow
 		label="Status light"
 		help="The LED on the front of the eero"

@@ -6,9 +6,10 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../../../tests/mocks/server';
+import { entitlementsStore } from '$stores';
 
 vi.mock('$app/state', () => ({
 	page: {
@@ -64,7 +65,7 @@ beforeAll(async () => {
 // given the existing helper shape, not because of any residual role override.
 function bodyRowFirstCellText() {
 	return Array.from(screen.getByRole('table').querySelectorAll('tbody tr')).map((row) =>
-		row.querySelector('.device-name-link')?.textContent?.trim()
+		row.querySelector('.cell-primary a')?.textContent?.trim()
 	);
 }
 
@@ -89,7 +90,6 @@ describe('profile detail page - devices list view', () => {
 	async function renderListView() {
 		render(Page);
 		await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
-		await fireEvent.click(screen.getByRole('button', { name: 'List' }));
 		await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
 	}
 
@@ -104,6 +104,64 @@ describe('profile detail page - devices list view', () => {
 		expect(nameHeader).toHaveAttribute('aria-sort', 'ascending');
 		// API order is Zulu, Alpha - ascending-by-name flips it to Alpha, Zulu.
 		expect(bodyRowFirstCellText()).toEqual(['Alpha Phone', 'Zulu Laptop']);
+	}, 15000);
+
+	it('lists a device the API repeats once and counts unique devices in the header', async () => {
+		server.use(
+			http.get('/api/profiles/:profileId', ({ params }) =>
+				HttpResponse.json({
+					id: params.profileId,
+					url: `/profiles/${params.profileId}`,
+					name: 'Kids',
+					paused: false,
+					device_count: 3,
+					device_ids: ['dev-1', 'dev-2', 'dev-1-old'],
+					devices: [
+						...baseDevices,
+						{ ...baseDevices[0], id: 'dev-1-old', url: '/devices/dev-1-old', connected: false }
+					]
+				})
+			)
+		);
+		await renderListView();
+
+		expect(bodyRowFirstCellText()).toEqual(['Alpha Phone', 'Zulu Laptop']);
+		// Page header and Devices card both count unique devices.
+		expect(screen.getAllByText('2 devices · 1 online')).toHaveLength(2);
+		expect(screen.queryByText(/3 devices/)).toBeNull();
+	}, 15000);
+
+	it('shows the Danger zone delete as an outlined danger button', async () => {
+		await renderListView();
+		const zone = screen.getByRole('region', { name: 'Danger zone' });
+		const button = within(zone).getByRole('button', { name: /Delete profile/ });
+		expect(button).toHaveClass('btn-danger-outline');
+		expect(button).not.toHaveClass('btn-danger');
+	}, 15000);
+
+	it('keeps the three Filtering cards in stretching grid cells', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/entitlements', () =>
+				HttpResponse.json({
+					features: [],
+					upsell_features: [],
+					is_premium: null,
+					premium_status: null,
+					capabilities: ['dns_policies'],
+					experimental_writes: false
+				})
+			)
+		);
+		entitlementsStore.clear();
+		await entitlementsStore.fetch('network-123');
+		await renderListView();
+		const section = document.querySelector('section[aria-labelledby="filtering"]')!;
+		await waitFor(() => expect(section.querySelectorAll('.grid > .span-4')).toHaveLength(3));
+		// `.grid > .stack > .card:last-child` grows, so the three cards share one height.
+		for (const cell of section.querySelectorAll('.grid > .span-4')) {
+			expect(cell).toHaveClass('stack');
+			expect(cell.lastElementChild).toHaveClass('card');
+		}
 	}, 15000);
 
 	it('shows an empty state when the profile has no devices', async () => {
