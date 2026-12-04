@@ -129,4 +129,4 @@ docker run --rm -v eero-data:/data -v "$PWD":/backup alpine \
 
 Rollback is redeploying the previous image tag against the same, unmodified volumes. The schema-2 credential record 6.0 writes is still readable by the 7.x SDK, so a rolled-back container normally does not force a re-login; if it does, restore the session tarball. VictoriaMetrics data needs no rollback action because both versions write the same series.
 
-The complete procedure — backups, deploy, `scripts/smoke-test-image.sh`, `scripts/check-history-continuity.sh`, rollback, and the "charts empty" triage — is `claude/docs/runbook-6.0-upgrade.md` in the context repo.
+After deploying, `scripts/smoke-test-image.sh` checks the running image and `scripts/check-history-continuity.sh` checks metric history across the cutover; if charts are empty, work through [Charts are empty after the upgrade to 6.0](#charts-are-empty-after-the-upgrade-to-60).

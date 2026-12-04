@@ -61,7 +61,7 @@ Live WAN throughput (`EERO_DASHBOARD_WAN_LIVE_USAGE=true`) is opt-in for cost, n
 
 ## Upgrading to 6.0
 
-6.0 is a breaking major. Read [[Troubleshooting#backup-and-rollback]] before starting; the full operational runbook (backup, deploy, smoke test, history-continuity check, rollback) is `claude/docs/runbook-6.0-upgrade.md` in the context repo.
+6.0 is a breaking major. Read [[Troubleshooting#backup-and-rollback]] before starting; it covers the backup, the smoke test, the history-continuity check and rollback.
 
 What changes for an existing deployment:
 
@@ -79,7 +79,7 @@ What changes for an existing deployment:
 
 Steps:
 
-1. Back up the `eero-data` volume (session and VictoriaMetrics data) as described in the runbook.
+1. Back up the `eero-data` volume (session and VictoriaMetrics data) as described in [[Troubleshooting#backup-and-rollback]].
 2. Remove `EERO_EXPORTER_SESSION_PATH` and `EERO_DASHBOARD_METRICS_ENDPOINT_ENABLED` from your compose file or manifest. Decide whether you need `EERO_DASHBOARD_EXPERIMENTAL_WRITES` or `EERO_DASHBOARD_ACCOUNT_IDENTITY_WRITES`; leave both unset unless you do.
 3. Start the 6.0 image against the same volume. Existing metric history stays continuous because the metric names and label sets are unchanged ([[Metrics#history-continuity]]).
 4. Optionally run `scripts/check-history-continuity.sh` against the cutover timestamp.

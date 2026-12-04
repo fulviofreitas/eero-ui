@@ -199,7 +199,7 @@ eero-ui/
 │   └── pyproject.toml
 ├── container-start.sh      # two-process supervisor
 ├── scripts/
-│   ├── smoke-test-image.sh          # § 8.4 image smoke test
+│   ├── smoke-test-image.sh          # image smoke test
 │   ├── check-history-continuity.sh  # metric continuity across the upgrade
 │   └── live-verify.py               # read-only snapshot/diff for live verification
 └── frontend/
