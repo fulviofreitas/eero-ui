@@ -11,7 +11,7 @@
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Icon from '$components/common/Icon.svelte';
 	import Dropdown from '$components/common/Dropdown.svelte';
-	import PremiumGroup from '#lib/components/device/PremiumGroup.svelte';
+	import PremiumGroup from '$components/common/PremiumGroup.svelte';
 	import { deviceStatus } from '$components/device/device-status';
 	import { deviceTypeLabel } from '$components/device/device-type';
 	import { bandLabel } from '$components/device/signal';

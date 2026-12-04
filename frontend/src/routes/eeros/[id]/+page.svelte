@@ -12,7 +12,7 @@
 	import Dropdown from '$components/common/Dropdown.svelte';
 	import Icon from '$components/common/Icon.svelte';
 	import RenameModal from '$components/common/RenameModal.svelte';
-	import PremiumGroup from '$components/device/PremiumGroup.svelte';
+	import PremiumGroup from '$components/common/PremiumGroup.svelte';
 	import { eeroRole, eeroStatusKey } from '$components/eero/mesh-quality';
 	import { experimentalWrites } from '#lib/stores/entitlements.js';
 	import EeroStatusClientsCard from '#lib/components/eero/EeroStatusClientsCard.svelte';

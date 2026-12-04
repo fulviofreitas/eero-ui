@@ -14,7 +14,7 @@
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Icon from '$components/common/Icon.svelte';
 	import SettingRow from '$components/common/SettingRow.svelte';
-	import PremiumGroup from '$components/device/PremiumGroup.svelte';
+	import PremiumGroup from '$components/common/PremiumGroup.svelte';
 	import { experimentalWrites } from '#lib/stores/entitlements.js';
 	import ProfileStatusCard from '#lib/components/profile/ProfileStatusCard.svelte';
 	import ProfileDevicesSection from '#lib/components/profile/ProfileDevicesSection.svelte';
