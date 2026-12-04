@@ -86,7 +86,11 @@
 				</span>
 				<span class="t-meta">Keep this page open</span>
 			</div>
-			<progress class="speed-progress" max={MAX_SECONDS} value={elapsed} aria-labelledby={progressId}
+			<progress
+				class="speed-progress"
+				max={MAX_SECONDS}
+				value={elapsed}
+				aria-labelledby={progressId}
 			></progress>
 		</div>
 	{:else if error}
@@ -100,7 +104,7 @@
 					<span class="series-download"><Icon name="download" size={16} /></span>Download
 				</span>
 				<span class="t-stat">
-					{formatMbpsValue(speedTest.download_mbps)}<span class="t-stat-unit">{' Mbps'}</span>
+					{formatMbpsValue(speedTest.download_mbps)}<span class="t-stat-unit">&#32;Mbps</span>
 				</span>
 			</div>
 			<div class="stat">
@@ -108,7 +112,7 @@
 					<span class="series-upload"><Icon name="arrow-up" size={16} /></span>Upload
 				</span>
 				<span class="t-stat">
-					{formatMbpsValue(speedTest.upload_mbps)}<span class="t-stat-unit">{' Mbps'}</span>
+					{formatMbpsValue(speedTest.upload_mbps)}<span class="t-stat-unit">&#32;Mbps</span>
 				</span>
 			</div>
 		</div>

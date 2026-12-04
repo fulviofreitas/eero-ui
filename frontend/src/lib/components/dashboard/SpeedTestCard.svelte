@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import type { NetworkDetail, SpeedTestResult } from '$api/types';
-	import NetworkSpeedTestCard from '$components/network/NetworkSpeedTestCard.svelte';
+	import NetworkSpeedTestCard from '#lib/components/network/NetworkSpeedTestCard.svelte';
 
 	interface Props {
 		network: NetworkDetail;
