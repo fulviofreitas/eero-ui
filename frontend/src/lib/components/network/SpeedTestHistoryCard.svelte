@@ -185,7 +185,7 @@
 	   needs its own min-width - otherwise a narrow card (this card is a half-column by default)
 	   still squeezes the Time column and clips the date (maintainer screenshot showed the date cut
 	   off, leaving only ", 11:45:38 AM"). */
-	.speedtest-history-table :global(.data-table) {
+	.speedtest-history-table :global(.table-wrap:not([data-view='list']) .data-table) {
 		min-width: 480px;
 	}
 </style>

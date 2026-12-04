@@ -963,7 +963,7 @@ code {
 	border: 1px solid var(--color-border-control);
 	border-radius: var(--radius-md);
 	background: var(--color-bg-inset);
-	/* Many options on a narrow screen scroll inside the control instead of widening the page. */
+	/* Many options scroll inside the control instead of widening the page (they wrap on phones). */
 	overflow-x: auto;
 	scrollbar-width: thin;
 }
@@ -981,6 +981,17 @@ code {
 	font-weight: var(--weight-medium);
 	cursor: pointer;
 	white-space: nowrap;
+}
+/* On a phone, options wrap onto a second line instead of hiding behind a scroll. */
+@media (max-width: 480px) {
+	.segmented {
+		flex-wrap: wrap;
+		overflow-x: visible;
+	}
+}
+.segmented button:focus-visible {
+	/* The track scrolls on narrow screens and would clip an outer ring. */
+	outline-offset: -2px;
 }
 .segmented button:hover {
 	color: var(--color-text-primary);

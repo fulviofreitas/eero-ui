@@ -138,4 +138,10 @@
 	.node-action {
 		flex-wrap: nowrap;
 	}
+
+	@media (max-width: 480px) {
+		.node-action {
+			flex-wrap: wrap;
+		}
+	}
 </style>
