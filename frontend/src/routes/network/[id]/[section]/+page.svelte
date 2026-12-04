@@ -11,21 +11,29 @@
 	} from '#lib/components/network/sections/network-sections.js';
 	import { getNetworkPage } from '#lib/components/network/sections/network-context.svelte.js';
 	import ErrorState from '$components/common/ErrorState.svelte';
-	import OverviewSection from '#lib/components/network/sections/OverviewSection.svelte';
-	import WifiSection from '#lib/components/network/sections/WifiSection.svelte';
-	import InternetSection from '#lib/components/network/sections/InternetSection.svelte';
-	import LanSection from '#lib/components/network/sections/LanSection.svelte';
-	import DnsSection from '#lib/components/network/sections/DnsSection.svelte';
-	import AccessSection from '#lib/components/network/sections/AccessSection.svelte';
-	import SystemSection from '#lib/components/network/sections/SystemSection.svelte';
-	import DiagnosticsSection from '#lib/components/network/sections/DiagnosticsSection.svelte';
-	import RoamingSection from '#lib/components/network/sections/RoamingSection.svelte';
+	import Skeleton from '$components/common/Skeleton.svelte';
 
 	const networkPage = getNetworkPage();
 
 	let section = $derived(findNetworkSection(page.params.section));
 	let network = $derived(networkPage.network);
 </script>
+
+{#snippet loading()}
+	<div class="stack" aria-busy="true">
+		<Skeleton variant="card" height="220px" />
+		<Skeleton variant="card" height="220px" />
+	</div>
+{/snippet}
+
+{#snippet loadFailed()}
+	<ErrorState
+		title="Section did not load"
+		message="The page code for this section could not be downloaded."
+		onRetry={() => location.reload()}
+		retryLabel="Reload"
+	/>
+{/snippet}
 
 {#if !section}
 	<div class="stack">
@@ -38,25 +46,80 @@
 		</p>
 	</div>
 {:else if network}
+	<!-- Each section is its own chunk, loaded when opened: one section never pulls in the others. -->
 	{#key section.id}
 		{#if section.id === 'overview'}
-			<OverviewSection {network} />
+			{#await import('#lib/components/network/sections/OverviewSection.svelte')}
+				{@render loading()}
+			{:then { default: OverviewSection }}
+				<OverviewSection {network} />
+			{:catch}
+				{@render loadFailed()}
+			{/await}
 		{:else if section.id === 'wifi'}
-			<WifiSection page={networkPage} />
+			{#await import('#lib/components/network/sections/WifiSection.svelte')}
+				{@render loading()}
+			{:then { default: WifiSection }}
+				<WifiSection page={networkPage} />
+			{:catch}
+				{@render loadFailed()}
+			{/await}
 		{:else if section.id === 'internet'}
-			<InternetSection {network} />
+			{#await import('#lib/components/network/sections/InternetSection.svelte')}
+				{@render loading()}
+			{:then { default: InternetSection }}
+				<InternetSection {network} />
+			{:catch}
+				{@render loadFailed()}
+			{/await}
 		{:else if section.id === 'lan'}
-			<LanSection {network} />
+			{#await import('#lib/components/network/sections/LanSection.svelte')}
+				{@render loading()}
+			{:then { default: LanSection }}
+				<LanSection {network} />
+			{:catch}
+				{@render loadFailed()}
+			{/await}
 		{:else if section.id === 'dns'}
-			<DnsSection {network} />
+			{#await import('#lib/components/network/sections/DnsSection.svelte')}
+				{@render loading()}
+			{:then { default: DnsSection }}
+				<DnsSection {network} />
+			{:catch}
+				{@render loadFailed()}
+			{/await}
 		{:else if section.id === 'access'}
-			<AccessSection networkId={network.id} />
+			{#await import('#lib/components/network/sections/AccessSection.svelte')}
+				{@render loading()}
+			{:then { default: AccessSection }}
+				<AccessSection networkId={network.id} />
+			{:catch}
+				{@render loadFailed()}
+			{/await}
 		{:else if section.id === 'system'}
-			<SystemSection {network} />
+			{#await import('#lib/components/network/sections/SystemSection.svelte')}
+				{@render loading()}
+			{:then { default: SystemSection }}
+				<SystemSection {network} />
+			{:catch}
+				{@render loadFailed()}
+			{/await}
 		{:else if section.id === 'diagnostics'}
-			<DiagnosticsSection page={networkPage} />
+			{#await import('#lib/components/network/sections/DiagnosticsSection.svelte')}
+				{@render loading()}
+			{:then { default: DiagnosticsSection }}
+				<DiagnosticsSection page={networkPage} />
+			{:catch}
+				{@render loadFailed()}
+			{/await}
 		{:else if section.id === 'roaming'}
-			<RoamingSection networkId={network.id} />
+			{#await import('#lib/components/network/sections/RoamingSection.svelte')}
+				{@render loading()}
+			{:then { default: RoamingSection }}
+				<RoamingSection networkId={network.id} />
+			{:catch}
+				{@render loadFailed()}
+			{/await}
 		{/if}
 	{/key}
 {/if}

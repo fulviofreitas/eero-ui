@@ -105,7 +105,13 @@
 		</div>
 
 		{#if timeSeries}
-			<TimeSeriesChart datasets={chartDatasets} loading={cardState.loading} />
+			<TimeSeriesChart
+				title="Download and upload in bytes, last {cardState.range}"
+				showTitle={false}
+				yAxisLabel="bytes"
+				datasets={chartDatasets}
+				loading={cardState.loading}
+			/>
 		{:else if cardState.data && cardState.data.values.length > 0}
 			<GenericRecordList
 				records={cardState.data.values}

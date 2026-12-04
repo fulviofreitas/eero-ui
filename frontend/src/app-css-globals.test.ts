@@ -1,6 +1,6 @@
 /**
  * Guards for global classes promoted into app.css, so pages stop carrying local copies:
- * - the section rail's `.nav-item` anatomy lives next to `.with-rail` / `.rail`;
+ * - the `.nav-item` anatomy (settings rail and app sidebar) lives next to `.with-rail` / `.rail`;
  * - `.segmented` scrolls inside itself on narrow screens instead of widening the page.
  */
 
@@ -18,10 +18,16 @@ function rule(selector: string): string {
 }
 
 describe('app.css global classes', () => {
-	it('styles the rail nav items, including hover and the current page', () => {
-		expect(rule('.rail .nav-item')).toMatch(/display: flex/);
-		expect(rule('.rail .nav-item:hover')).toMatch(/background/);
-		expect(rule(".rail .nav-item[aria-current='page']")).toMatch(/--color-accent-subtle/);
+	it('styles nav items (settings rail and sidebar), including hover and the current page', () => {
+		expect(rule('.nav-item')).toMatch(/display: flex/);
+		expect(rule('.nav-item:hover')).toMatch(/background/);
+		expect(rule(".nav-item[aria-current='page']")).toMatch(/--color-accent-subtle/);
+	});
+
+	it('keeps only the taller row height in the sidebar, not a second copy of .nav-item', () => {
+		const sidebar = read('./lib/components/shell/Sidebar.svelte');
+		expect(sidebar).not.toMatch(/\.nav-item:hover/);
+		expect(sidebar).not.toMatch(/\.nav-item\[aria-current='page'\] \{/);
 	});
 
 	it('keeps no scoped .nav-item copy in the network settings layout', () => {

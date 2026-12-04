@@ -496,6 +496,7 @@
 <style>
 	.ap-header-actions {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
 

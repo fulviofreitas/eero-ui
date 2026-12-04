@@ -23,14 +23,21 @@
 		warning: 'alert-triangle',
 		info: 'help-circle'
 	};
+
+	// One persistent polite region announces the newest non-error toast. A live region that is
+	// inserted together with its text is often not read, so the toasts themselves are not live;
+	// error toasts use role="alert", which is announced on insertion, and are left out here so
+	// nothing is read twice.
+	const politeMessage = $derived($toasts.filter((t) => t.type !== 'error').at(-1)?.message ?? '');
 </script>
+
+<div class="sr-only" role="status" aria-live="polite">{politeMessage}</div>
 
 <div class="toast-container">
 	{#each $toasts as toast (toast.id)}
 		<div
 			class="toast {toast.type} {TOAST_TONES[toast.type] ?? 'toast-info'}"
-			role={toast.type === 'error' ? 'alert' : 'status'}
-			aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
+			role={toast.type === 'error' ? 'alert' : undefined}
 			transition:fly={{ x: 100, duration: 200 }}
 			onmouseenter={() => uiStore.pauseToast(toast.id)}
 			onmouseleave={() => uiStore.resumeToast(toast.id)}

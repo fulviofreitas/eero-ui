@@ -32,8 +32,8 @@ export const NETWORK_SECTIONS: NetworkSection[] = [
 	{ id: 'dns', title: 'DNS & filtering', icon: 'lock' },
 	{ id: 'access', title: 'Members & notifications', icon: 'person' },
 	{ id: 'system', title: 'Updates & hardware', icon: 'router' },
-	{ id: 'diagnostics', title: 'Diagnostics', icon: 'bar-chart', monitor: true },
-	{ id: 'roaming', title: 'Roaming', icon: 'arrow-up', monitor: true }
+	{ id: 'diagnostics', title: 'Diagnostics', icon: 'activity', monitor: true },
+	{ id: 'roaming', title: 'Roaming', icon: 'shuffle', monitor: true }
 ];
 
 /** The section for a URL segment; `undefined` (no segment) is Overview, unknown ids are null. */

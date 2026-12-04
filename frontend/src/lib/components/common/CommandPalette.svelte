@@ -28,11 +28,11 @@
 	import {
 		NAV_GROUPS,
 		NETWORK_SECTIONS,
-		SETTINGS_INDEX,
 		navHref,
 		networkPath,
 		sectionTitle
 	} from '#lib/components/shell/nav.js';
+	import { SETTINGS_INDEX } from '#lib/components/shell/settings-index.js';
 	import { GO_SHORTCUTS } from '#lib/shortcuts.js';
 
 	type PaletteGroupName = 'Devices' | 'Eeros' | 'Profiles' | 'Networks' | 'Pages' | 'Settings';
@@ -297,6 +297,14 @@
 
 	const flatItems = $derived(groups.flatMap((g) => g.items));
 
+	// Polite result count for screen readers, only once the user has typed something.
+	const resultStatus = $derived.by(() => {
+		if (!query.trim() || loadingExtra) return '';
+		const n = flatItems.length;
+		if (n === 0) return 'No matches';
+		return n === 1 ? '1 result' : `${n} results`;
+	});
+
 	// A4: keep the highlighted row in view as arrow keys move it past the visible scroll window.
 	// `scrollIntoView` doesn't exist in jsdom (test environment), so guard its presence.
 	$effect(() => {
@@ -369,6 +377,8 @@
 				onkeydown={handleInputKeydown}
 			/>
 		</div>
+
+		<div class="sr-only" role="status" aria-live="polite">{resultStatus}</div>
 
 		<div id="cp-listbox" role="listbox" aria-label="Search results" class="cp-results">
 			{#if flatItems.length === 0}

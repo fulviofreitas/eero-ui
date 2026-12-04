@@ -159,6 +159,11 @@
 		overflow: hidden;
 	}
 
+	/* The crumbs clip to ellipsis, so their focus ring is drawn inside the link. */
+	.topbar :global(.topbar-crumbs a:focus-visible) {
+		outline-offset: -2px;
+	}
+
 	.network-switcher {
 		position: relative;
 		display: inline-flex;

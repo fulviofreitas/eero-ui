@@ -244,12 +244,13 @@
 	}
 
 	.device-tile.dimmed {
-		opacity: 0.75;
+		color: var(--color-text-secondary);
 	}
 
-	/* Dim the row's other cells, never the status cell, so its label keeps full contrast. */
+	/* Paused and offline rows use secondary text (no opacity, still 4.5:1); the status cell keeps
+	   its own colours and its label says why. */
 	:global(.profile-device-row.paused td:not(:has(.status))),
 	:global(.profile-device-row.offline td:not(:has(.status))) {
-		opacity: 0.7;
+		color: var(--color-text-secondary);
 	}
 </style>

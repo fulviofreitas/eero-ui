@@ -152,3 +152,29 @@ describe('seriesToken', () => {
 		document.documentElement.style.removeProperty('--series-download');
 	});
 });
+
+describe('reduced motion', () => {
+	function mockReducedMotion(reduce: boolean) {
+		return vi.spyOn(window, 'matchMedia').mockImplementation(
+			(query: string) =>
+				({
+					matches: reduce && query.includes('prefers-reduced-motion'),
+					media: query,
+					addEventListener: () => {},
+					removeEventListener: () => {}
+				}) as unknown as MediaQueryList
+		);
+	}
+
+	it('turns chart animation off when the user prefers reduced motion', () => {
+		const spy = mockReducedMotion(true);
+		expect(lineChartOptions().animation).toBe(false);
+		spy.mockRestore();
+	});
+
+	it('keeps the Chart.js default animation otherwise', () => {
+		const spy = mockReducedMotion(false);
+		expect(lineChartOptions()).not.toHaveProperty('animation');
+		spy.mockRestore();
+	});
+});

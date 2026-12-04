@@ -14,6 +14,7 @@
 		registerCharts,
 		lineChartOptions,
 		onThemeChange,
+		axisFormatterFor,
 		type AxisFormatter
 	} from '#lib/charts/defaults.js';
 	import Skeleton from '$components/common/Skeleton.svelte';
@@ -34,7 +35,8 @@
 	}
 
 	interface Props {
-		title?: string;
+		/** Accessible name of the chart, with its unit ("WAN throughput, in Mbps"). Required. */
+		title: string;
 		datasets?: Dataset[];
 		yAxisLabel?: string;
 		loading?: boolean;
@@ -50,7 +52,7 @@
 	}
 
 	let {
-		title = '',
+		title,
 		datasets = [],
 		yAxisLabel = '',
 		loading = false,
@@ -88,7 +90,9 @@
 		const latest = getLatestPoint(datasets);
 		if (!latest) return `${title}: no data`;
 		const time = new Date(latest.x).toLocaleTimeString();
-		return `${title}: latest ${latest.y} at ${time}`;
+		const format = yTickFormat ?? axisFormatterFor(yAxisLabel);
+		const value = format?.(latest.y) || String(latest.y);
+		return `${title}: latest ${value} at ${time}`;
 	});
 
 	// Deep clone datasets to avoid Svelte 5 reactivity conflicts with Chart.js

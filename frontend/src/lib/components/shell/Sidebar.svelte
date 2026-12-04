@@ -155,30 +155,13 @@
 		padding: 0 var(--space-2) var(--space-1);
 	}
 
+	/* Base look comes from the global .nav-item (app.css); the sidebar rows are taller. */
 	.nav-item {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
 		min-height: var(--control-md);
-		padding: 0 var(--space-2);
-		border-radius: var(--radius-md);
-		color: var(--color-text-secondary);
-		font-weight: var(--weight-medium);
 	}
 
-	.nav-item:hover {
-		background: var(--color-bg-muted);
+	.nav-item[aria-current='page'] .nav-count {
 		color: var(--color-text-primary);
-		text-decoration: none;
-	}
-
-	.nav-item[aria-current='page'] {
-		background: var(--color-accent-subtle);
-		color: var(--color-text-primary);
-	}
-
-	.nav-item[aria-current='page'] :global(.icon) {
-		color: var(--color-accent);
 	}
 
 	.nav-count {
@@ -196,7 +179,9 @@
 
 	.sidebar-footer a {
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
+		min-height: 24px;
 		color: var(--color-text-muted);
 	}
 
@@ -212,14 +197,19 @@
 			transform: translateX(-100%);
 			visibility: hidden;
 			box-shadow: var(--shadow-lg);
+			/* Closing: stay visible until the slide-out ends. */
 			transition:
 				transform var(--transition-normal),
-				visibility var(--transition-normal);
+				visibility 0s linear var(--duration-normal);
 		}
 
+		/* Opening: visible at once, so focus can move into the drawer on the same frame. */
 		.sidebar.open {
 			transform: none;
 			visibility: visible;
+			transition:
+				transform var(--transition-normal),
+				visibility 0s;
 		}
 	}
 </style>

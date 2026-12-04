@@ -800,15 +800,10 @@
 	}
 
 	/* Rows rendered by DataTable's `<tr class={rowClass(row)}>`: :global() because DataTable
-	   owns the element. Offline and blocked rows are dimmed per cell, but the status cell stays
-	   at full strength so the status reads at a glance. */
-	:global(.device-row.blocked td),
-	:global(.device-row.disconnected td) {
-		opacity: 0.7;
-	}
-
-	:global(.device-row.blocked td[data-col='status']),
-	:global(.device-row.disconnected td[data-col='status']) {
-		opacity: 1;
+	   owns the element. Offline and blocked rows use secondary text (still 4.5:1, no opacity);
+	   the status cell keeps its own colours and its text label says why. */
+	:global(.device-row.blocked td:not([data-col='status'])),
+	:global(.device-row.disconnected td:not([data-col='status'])) {
+		color: var(--color-text-secondary);
 	}
 </style>
