@@ -14,6 +14,28 @@ describe('Button', () => {
 		expect(container.querySelector('.btn-secondary')).not.toBeNull();
 	});
 
+	it('falls back to secondary for an empty or unknown variant', () => {
+		for (const variant of ['', 'outline', undefined]) {
+			const { container, unmount } = render(Button, {
+				props: { variant: variant as never, children: label('Save') }
+			});
+			const button = container.querySelector('button')!;
+			expect(button).toHaveClass('btn', 'btn-secondary');
+			expect(button.className).not.toMatch(/btn-(outline|undefined)\b|btn- /);
+			unmount();
+		}
+	});
+
+	it('keeps every explicit variant unchanged', () => {
+		for (const variant of ['primary', 'secondary', 'danger', 'danger-outline', 'ghost'] as const) {
+			const { container, unmount } = render(Button, {
+				props: { variant, children: label('Go') }
+			});
+			expect(container.querySelector('button')).toHaveClass(`btn-${variant}`);
+			unmount();
+		}
+	});
+
 	it('applies the requested variant class', () => {
 		const { container } = render(Button, {
 			props: { variant: 'danger', children: label('Delete') }
