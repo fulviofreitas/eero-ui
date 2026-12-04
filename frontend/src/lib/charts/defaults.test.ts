@@ -6,7 +6,18 @@
  * `applyTheme()`) changes what the palette resolves to.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readThemeColors, seriesColor, withAlpha, onThemeChange } from './defaults';
+import {
+	readThemeColors,
+	seriesColor,
+	seriesToken,
+	withAlpha,
+	onThemeChange,
+	lineChartOptions,
+	formatAxisMbps,
+	formatAxisBytes,
+	formatAxisCount,
+	axisFormatterFor
+} from './defaults';
 import { uiStore } from '$stores';
 
 function setThemeTokens(theme: 'dark' | 'light') {
@@ -84,5 +95,57 @@ describe('onThemeChange', () => {
 		unsubscribe();
 		uiStore.setTheme('dark');
 		expect(callback).toHaveBeenCalledOnce();
+	});
+});
+
+describe('humanised axes', () => {
+	it('formats rates with the Mbps unit', () => {
+		expect(formatAxisMbps(948.4)).toBe('948 Mbps');
+		expect(formatAxisMbps(12.34)).toBe('12.3 Mbps');
+	});
+
+	it('formats bytes with binary units', () => {
+		expect(formatAxisBytes(0)).toBe('0 B');
+		expect(formatAxisBytes(1536 * 1024 ** 3)).toBe('1.5 TB');
+		expect(formatAxisBytes(5 * 1024 ** 2)).toBe('5 MB');
+	});
+
+	it('drops fractional ticks from count axes', () => {
+		expect(formatAxisCount(4)).toBe('4');
+		expect(formatAxisCount(2.5)).toBe('');
+	});
+
+	it('picks a formatter from the unit label and leaves unknown units bare', () => {
+		expect(axisFormatterFor('Mbps')).toBe(formatAxisMbps);
+		expect(axisFormatterFor('Devices')).toBe(formatAxisCount);
+		expect(axisFormatterFor('')).toBeUndefined();
+	});
+
+	it('puts the unit on the ticks and drops the axis title for a known unit', () => {
+		const options = lineChartOptions({ yAxisLabel: 'Mbps' });
+		const y = options.scales?.y as {
+			title: { display: boolean };
+			ticks: { callback: (v: number) => string };
+		};
+		expect(y.title.display).toBe(false);
+		expect(y.ticks.callback(900)).toBe('900 Mbps');
+	});
+
+	it('can hide the built-in legend when the card draws its own', () => {
+		expect(lineChartOptions({ showLegend: false }).plugins?.legend?.display).toBe(false);
+	});
+});
+
+describe('seriesToken', () => {
+	it('resolves download and upload to the first two series colours by default', () => {
+		const colors = readThemeColors();
+		expect(seriesToken('download', colors)).toBe(colors.series[0]);
+		expect(seriesToken('upload', colors)).toBe(colors.series[1]);
+	});
+
+	it('reads the --series-download token when it is set', () => {
+		document.documentElement.style.setProperty('--series-download', '#123456');
+		expect(seriesToken('download')).toBe('#123456');
+		document.documentElement.style.removeProperty('--series-download');
 	});
 });

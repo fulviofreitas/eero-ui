@@ -1,258 +1,91 @@
 <!--
   EeroHealthSection
 
-  Dashboard "Eero Health" section (status summary / clients per eero / mesh quality).
-  Extracted from routes/+page.svelte (WP5 decomposition).
+  Dashboard "Eero health": one row per eero (status, model, clients, mesh quality, uplink) in
+  the shared DataTable, so it gets Detailed / Compact / List like every other table (List is
+  the default on narrow screens).
 -->
 <script lang="ts">
 	import type { EeroSummary } from '$api/types';
-	import PieChart from '#lib/components/charts/PieChart.svelte';
-	import BarGauge from '#lib/components/charts/BarGauge.svelte';
-
-	interface ChartDatum {
-		label: string;
-		value: number;
-		color: string;
-	}
-
-	interface BarItem {
-		label: string;
-		value: number;
-		maxValue: number;
-	}
+	import Card from '$components/common/Card.svelte';
+	import DataTable, { type DataTableColumn } from '$components/common/DataTable.svelte';
+	import TableViewSwitch, {
+		loadTableView,
+		type TableView
+	} from '$components/common/TableViewSwitch.svelte';
+	import StatusBadge from '$components/common/StatusBadge.svelte';
+	import Icon from '$components/common/Icon.svelte';
+	import MeshQuality from '$components/eero/MeshQuality.svelte';
+	import { eeroRole, eeroStatusKey } from '$components/eero/mesh-quality';
 
 	interface Props {
 		eeros: EeroSummary[];
-		statusCounts: { online: number; warning: number; offline: number };
-		clientsPerEeroData: ChartDatum[];
-		meshQualityItems: BarItem[];
 	}
 
-	let { eeros, statusCounts, clientsPerEeroData, meshQualityItems }: Props = $props();
+	let { eeros }: Props = $props();
+
+	const TABLE_ID = 'dashboard-eero-health';
+	let view: TableView = $state(loadTableView(TABLE_ID));
+
+	// Gateway first, then by location (the app's alphabetical convention).
+	let rows = $derived(
+		[...eeros].sort(
+			(a, b) =>
+				Number(b.is_gateway) - Number(a.is_gateway) ||
+				(a.location ?? a.model).localeCompare(b.location ?? b.model)
+		)
+	);
+
+	const columns: DataTableColumn<EeroSummary>[] = [
+		{ key: 'name', header: 'Eero', primary: true, required: true, render: nameCell },
+		{ key: 'status', header: 'Status', render: statusCell },
+		{ key: 'model', header: 'Model', accessor: (e) => e.model || '—' },
+		{
+			key: 'clients',
+			header: 'Clients',
+			align: 'right',
+			accessor: (e) => e.connected_clients_count
+		},
+		{ key: 'mesh', header: 'Mesh quality', render: meshCell },
+		{ key: 'uplink', header: 'Uplink', accessor: (e) => (e.wired ? 'Wired' : 'Wireless') }
+	];
 </script>
 
-<section class="dashboard-section">
-	<h2 class="section-title">Eero Health</h2>
-	<div class="eero-health-grid">
-		<div class="card stat-card eero-status-summary">
-			<div class="stat-header">
-				<span class="stat-label">Eero Status</span>
-			</div>
-			<div class="eero-status-grid">
-				<div class="status-item online">
-					<span class="status-count">{statusCounts.online}</span>
-					<span class="status-label">Online</span>
-				</div>
-				{#if statusCounts.warning > 0}
-					<div class="status-item warning">
-						<span class="status-count">{statusCounts.warning}</span>
-						<span class="status-label">Warning</span>
-					</div>
-				{/if}
-				{#if statusCounts.offline > 0}
-					<div class="status-item offline">
-						<span class="status-count">{statusCounts.offline}</span>
-						<span class="status-label">Offline</span>
-					</div>
-				{/if}
-			</div>
-			<div class="eero-list-compact">
-				{#each eeros as eero}
-					<a href="/eeros/{eero.id}" class="eero-item-compact">
-						<span
-							class="status-dot small"
-							class:online={eero.status === 'online' || eero.status === 'green'}
-							class:warning={eero.status === 'warning' || eero.status === 'yellow'}
-							class:offline={eero.status === 'offline' || eero.status === 'red'}
-						></span>
-						<span class="eero-name">{eero.location || eero.model}</span>
-						{#if eero.is_gateway}
-							<span class="badge badge-info badge-sm">GW</span>
-						{/if}
-						<span class="eero-clients mono">{eero.connected_clients_count}</span>
-					</a>
-				{/each}
-			</div>
-		</div>
+{#snippet nameCell(eero: EeroSummary)}
+	<div class="cell-primary">
+		<a href="/eeros/{eero.id}">{eero.location || eero.model}</a>
+		<span class="sub">{eeroRole(eero)}</span>
+	</div>
+{/snippet}
 
-		<div class="card chart-card">
-			<PieChart title="Clients per Eero" data={clientsPerEeroData} cutout="50%" />
-		</div>
+{#snippet statusCell(eero: EeroSummary)}
+	<StatusBadge variant="status" status={eeroStatusKey(eero.status)} />
+{/snippet}
 
-		<div class="card chart-card mesh-quality-card">
-			<BarGauge
-				title="Mesh Quality"
-				items={meshQualityItems}
-				maxValue={5}
-				showValue={true}
-				unit=" bars"
-				thresholds={[
-					{ value: 0, color: 'var(--color-danger)' },
-					{ value: 40, color: 'var(--color-warning)' },
-					{ value: 70, color: 'var(--color-success)' }
-				]}
-			/>
+{#snippet meshCell(eero: EeroSummary)}
+	<MeshQuality bars={eero.mesh_quality_bars} />
+{/snippet}
+
+<section class="section" aria-labelledby="eero-health">
+	<div class="section-header">
+		<h2 class="t-section-title" id="eero-health">Eero health</h2>
+		<div class="row">
+			<TableViewSwitch bind:view tableId={TABLE_ID} label="View for Eero health" />
+			<a href="/eeros" class="t-meta row">All eeros<Icon name="chevron-right" size={14} /></a>
 		</div>
 	</div>
+	<Card flush>
+		<DataTable
+			id={TABLE_ID}
+			label="Eero health"
+			bind:view
+			showViewSwitch={false}
+			showColumnToggle={false}
+			stickyHeader={false}
+			{columns}
+			{rows}
+			getRowId={(e) => e.id}
+			emptyTitle="No eeros found"
+		/>
+	</Card>
 </section>
-
-<style>
-	.dashboard-section {
-		margin-bottom: var(--space-8);
-	}
-
-	.section-title {
-		font-size: 1.125rem;
-		font-weight: 600;
-		margin-bottom: var(--space-4);
-		color: var(--color-text);
-	}
-
-	.stat-card {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.stat-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-
-	.stat-label {
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-	}
-
-	.chart-card {
-		padding: var(--space-4);
-		min-height: 280px;
-	}
-
-	.eero-health-grid {
-		display: grid;
-		grid-template-columns: 1fr 1fr 1fr;
-		gap: var(--space-4);
-	}
-
-	.eero-status-summary {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-
-	.eero-status-grid {
-		display: flex;
-		gap: var(--space-4);
-		padding: var(--space-3);
-		background: var(--color-surface-elevated);
-		border-radius: var(--radius-md);
-	}
-
-	.status-item {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--space-1);
-	}
-
-	.status-count {
-		font-size: 1.5rem;
-		font-weight: 700;
-		font-family: var(--font-mono);
-	}
-
-	.status-item.online .status-count {
-		color: var(--color-success);
-	}
-
-	.status-item.warning .status-count {
-		color: var(--color-warning);
-	}
-
-	.status-item.offline .status-count {
-		color: var(--color-danger);
-	}
-
-	.status-label {
-		font-size: 0.75rem;
-		color: var(--color-text-secondary);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-	}
-
-	.eero-list-compact {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		margin-top: var(--space-2);
-	}
-
-	.eero-item-compact {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		padding: var(--space-2);
-		background: var(--color-surface-elevated);
-		border-radius: var(--radius-sm);
-		font-size: 0.8125rem;
-		text-decoration: none;
-		color: inherit;
-		transition: background var(--transition-fast);
-	}
-
-	.eero-item-compact:hover {
-		background: var(--color-bg-tertiary);
-	}
-
-	.eero-name {
-		flex: 1;
-		font-weight: 500;
-	}
-
-	.eero-clients {
-		font-size: 0.75rem;
-		color: var(--color-text-secondary);
-	}
-
-	.status-dot.small {
-		width: 6px;
-		height: 6px;
-	}
-
-	.status-dot.warning {
-		background-color: var(--color-warning);
-	}
-
-	.status-dot.offline {
-		background-color: var(--color-danger);
-	}
-
-	.badge-sm {
-		font-size: 0.625rem;
-		padding: 1px 6px;
-	}
-
-	.mesh-quality-card {
-		min-height: 280px;
-	}
-
-	@media (max-width: 1024px) {
-		.eero-health-grid {
-			grid-template-columns: 1fr 1fr;
-		}
-
-		.eero-health-grid .eero-status-summary {
-			grid-column: 1 / -1;
-		}
-	}
-
-	@media (max-width: 768px) {
-		.eero-health-grid {
-			grid-template-columns: 1fr;
-		}
-	}
-</style>
