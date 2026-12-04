@@ -160,7 +160,9 @@
 <PageHeader title="Eeros" meta={eeros.length > 0 ? headerMeta : undefined}>
 	{#snippet actions()}
 		<ExportMenu data={eeros} filename="eeros" disabled={loading} />
-		<Button icon="refresh" onclick={() => fetchEeros(true)} {loading}>Refresh</Button>
+		<Button variant="secondary" icon="refresh" onclick={() => fetchEeros(true)} {loading}>
+			Refresh
+		</Button>
 	{/snippet}
 </PageHeader>
 

@@ -218,7 +218,9 @@
 			<StatusBadge status={profile!.paused ? 'paused' : 'active'} />
 		{/snippet}
 		{#snippet actions()}
-			<Button icon="edit" onclick={openRenameModal} disabled={actionLoading}>Rename</Button>
+			<Button variant="secondary" icon="edit" onclick={openRenameModal} disabled={actionLoading}>
+				Rename
+			</Button>
 			<Button
 				variant="primary"
 				icon={profile!.paused ? 'play' : 'pause'}

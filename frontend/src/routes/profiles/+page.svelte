@@ -196,7 +196,9 @@
 <PageHeader title="Profiles" meta={profiles.length > 0 ? headerMeta : undefined}>
 	{#snippet actions()}
 		<ExportMenu data={profiles} filename="profiles" disabled={loading} />
-		<Button icon="refresh" onclick={() => fetchProfiles(true)} {loading}>Refresh</Button>
+		<Button variant="secondary" icon="refresh" onclick={() => fetchProfiles(true)} {loading}>
+			Refresh
+		</Button>
 		<Button variant="primary" icon="profiles" onclick={() => (showCreateModal = true)}>
 			New profile
 		</Button>
@@ -299,7 +301,12 @@
 		</div>
 		<div class="row form-actions">
 			<div class="row">
-				<Button type="button" onclick={() => (showCreateModal = false)} disabled={creating}>
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={() => (showCreateModal = false)}
+					disabled={creating}
+				>
 					Cancel
 				</Button>
 				<Button

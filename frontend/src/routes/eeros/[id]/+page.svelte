@@ -265,11 +265,17 @@
 		{/snippet}
 		{#snippet actions()}
 			{#if $experimentalWrites}
-				<Button icon="edit" onclick={() => (showRenameModal = true)} disabled={actionLoading}>
+				<Button
+					variant="secondary"
+					icon="edit"
+					onclick={() => (showRenameModal = true)}
+					disabled={actionLoading}
+				>
 					Rename
 				</Button>
 			{:else}
 				<Button
+					variant="secondary"
 					icon="edit"
 					disabled
 					aria-describedby="eero-rename-reason"

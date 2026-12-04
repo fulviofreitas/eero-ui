@@ -176,7 +176,13 @@
 		>
 			Clear all
 		</Button>
-		<Button size="sm" icon="clock" onclick={requestBedtime} disabled={scheduleState.applying}>
+		<Button
+			variant="secondary"
+			size="sm"
+			icon="clock"
+			onclick={requestBedtime}
+			disabled={scheduleState.applying}
+		>
 			Add bedtime
 		</Button>
 		<Button size="sm" variant="primary" onclick={openCreateModal} disabled={scheduleState.applying}>
