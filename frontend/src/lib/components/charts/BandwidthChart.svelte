@@ -110,7 +110,7 @@
 
 <Card
 	title="Signal strength history"
-	meta="From the built-in metrics store · higher is better"
+	meta="Signal strength in dBm over the selected range; higher is better"
 	class={className}
 >
 	{#snippet actions()}
@@ -123,7 +123,6 @@
 	{/snippet}
 	<TimeSeriesChart
 		title="Signal strength, last {timeRange}"
-		showTitle={false}
 		showLegend={false}
 		height="220px"
 		{datasets}

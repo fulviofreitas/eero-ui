@@ -130,7 +130,6 @@
 			{/if}
 			<TimeSeriesChart
 				title="{activeTabLabel} requests, last {cardState.range}"
-				showTitle={false}
 				datasets={chartDatasets}
 				loading={cardState.loading}
 			/>

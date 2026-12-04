@@ -107,7 +107,6 @@
 		{#if timeSeries}
 			<TimeSeriesChart
 				title="Download and upload in bytes, last {cardState.range}"
-				showTitle={false}
 				yAxisLabel="bytes"
 				datasets={chartDatasets}
 				loading={cardState.loading}
