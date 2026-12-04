@@ -135,14 +135,16 @@
 <Card title="Guest password" meta="Wi-Fi password for the guest network">
 	{#snippet footer()}
 		{#if status}
+			<!-- Same variant and label as the Wi-Fi password's Clear: the confirm dialog carries the
+			     danger, not the button. -->
 			<Button
 				type="button"
-				variant="danger-outline"
+				variant="secondary"
 				onclick={requestClearPassword}
 				disabled={!status.has_password}
 				loading={guestState.applying}
 			>
-				Clear
+				Clear password
 			</Button>
 			<Button
 				type="button"
