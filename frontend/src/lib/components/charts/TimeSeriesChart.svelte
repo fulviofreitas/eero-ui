@@ -15,6 +15,7 @@
 		lineChartOptions,
 		onThemeChange,
 		axisFormatterFor,
+		dataSpanMs,
 		type AxisFormatter
 	} from '#lib/charts/defaults.js';
 	import Skeleton from '$components/common/Skeleton.svelte';
@@ -47,7 +48,10 @@
 		yTickFormat?: AxisFormatter;
 		/** Plot height (CSS length). */
 		height?: string;
-		/** Draw `title` inside the chart (default). Off keeps it as the accessible name only. */
+		/**
+		 * Draw `title` inside the chart. Off by default: the card header already names the chart,
+		 * so `title` stays the accessible name only.
+		 */
 		showTitle?: boolean;
 	}
 
@@ -60,11 +64,18 @@
 		showLegend = true,
 		yTickFormat,
 		height = '300px',
-		showTitle = true
+		showTitle = false
 	}: Props = $props();
 
+	// The x span picks the axis unit: day labels ("Nov 27") past 24 h, times of day below.
 	const options = () =>
-		lineChartOptions({ title: showTitle ? title : '', yAxisLabel, showLegend, yTickFormat });
+		lineChartOptions({
+			title: showTitle ? title : '',
+			yAxisLabel,
+			showLegend,
+			yTickFormat,
+			xSpanMs: dataSpanMs(datasets)
+		});
 
 	let canvasElement: HTMLCanvasElement | null = null;
 	let chart: ChartJS | null = null;

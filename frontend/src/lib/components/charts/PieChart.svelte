@@ -35,7 +35,10 @@
 		loading?: boolean;
 		showLegend?: boolean;
 		cutout?: string;
-		/** Show `title` above the chart (default). Off keeps it as the accessible name only. */
+		/**
+		 * Show `title` above the chart. Off by default: the card header already names the chart,
+		 * so `title` stays the accessible name only.
+		 */
 		showTitle?: boolean;
 		/** Text in the middle of the ring, e.g. the total and its unit. */
 		centerValue?: string | number;
@@ -50,7 +53,7 @@
 		loading = false,
 		showLegend = true,
 		cutout = '60%',
-		showTitle = true,
+		showTitle = false,
 		centerValue,
 		centerUnit,
 		height = '200px'
@@ -80,6 +83,8 @@
 
 		const colors = readThemeColors();
 
+		const base = doughnutChartOptions({ cutout, showLegend, colors });
+
 		chart = new ChartJS(ctx, {
 			type: 'doughnut',
 			data: {
@@ -95,10 +100,11 @@
 				]
 			},
 			options: {
-				...doughnutChartOptions({ cutout, showLegend, colors }),
+				...base,
 				plugins: {
-					...doughnutChartOptions({ cutout, showLegend, colors }).plugins,
+					...base.plugins,
 					tooltip: {
+						...base.plugins?.tooltip,
 						callbacks: {
 							label: (context) => {
 								const value = context.raw as number;

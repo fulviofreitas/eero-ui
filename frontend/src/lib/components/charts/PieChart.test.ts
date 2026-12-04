@@ -53,4 +53,15 @@ describe('PieChart', () => {
 			screen.getByRole('img', { name: 'Connection Type: Wireless 10, Wired 5' })
 		).toBeInTheDocument();
 	});
+
+	it('keeps the title as the accessible name only by default (the card header names it)', () => {
+		const { container } = render(PieChart, { props: { title: 'Connection type', data } });
+		expect(container.querySelector('.chart-title')).toBeNull();
+		expect(screen.getByRole('img', { name: /^Connection type:/ })).toBeInTheDocument();
+	});
+
+	it('draws the title when asked to', () => {
+		render(PieChart, { props: { title: 'Connection type', data, showTitle: true } });
+		expect(screen.getByText('Connection type')).toHaveClass('chart-title');
+	});
 });
