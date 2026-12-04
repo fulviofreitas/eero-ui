@@ -6,9 +6,9 @@
   network settings sections by `section`:
   - `wifi`: the "Wi-Fi security" card (WPA3 and per band, band steering, fast transition, MLO,
     hide 5 GHz, Passpoint, proxied nodes).
-  - `internet`: "Internet settings" (WAN type and WAN IP, read-only; IPv6, SQM, UPnP, NAT port
-    randomisation, dynamic DNS), "Multi-static IP" (WanControls renders that card) and
-    "Secondary WAN access".
+  - `internet`: "Internet settings" (WAN type, disabled until eero-api can write it; WAN IP;
+    IPv6, SQM, UPnP, NAT port randomisation, dynamic DNS), "Multi-static IP" (WanControls
+    renders that card) and "Secondary WAN access".
   - `lan`: "DHCP & NAT" (Automatic / Manual IP / Bridge, the eero app's LAN-side setting, with the
     address range and lease) and "Subnets".
   - `system`: "Firmware" (the one source for firmware state), "Power saving" and "Thread".
@@ -35,7 +35,7 @@
   - WPA3 on 6 GHz stays read-only: there is no write endpoint for that band.
   - DHCP & NAT is one form with one Save (`#lib/utils/dhcp-form.js`): the mode and the range sit
     in one card under LAN & DHCP. It is not the WAN type (DHCP / Static IP / PPPoE), which is the
-    ISP side and is shown read-only under Internet & WAN.
+    ISP side, under Internet & WAN.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -60,6 +60,7 @@
 	import type { AdvancedNetworkSettings, SecurityEnvelopeField, Wpa3BandMode } from '$api/types';
 	import type { NetworkDetail } from '$api/types';
 	import Card from '$components/common/Card.svelte';
+	import SegmentedControl from '$components/common/SegmentedControl.svelte';
 	import DataTable from '$components/common/DataTable.svelte';
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
@@ -481,12 +482,26 @@
 		return typeof value === 'string' && value.trim() !== '' ? value : '—';
 	}
 
-	/** eero's own WAN type names (ISP Settings); an unknown value shows as the API reports it. */
-	function wanTypeLabel(value: string | null | undefined): string {
-		if (!value) return 'Unknown';
-		const known: Record<string, string> = { dhcp: 'DHCP', static: 'Static IP', pppoe: 'PPPoE' };
-		return known[value.trim().toLowerCase()] ?? value;
-	}
+	// WAN type is an editable setting in the eero app (ISP Settings: DHCP, Static IP, PPPoE), but
+	// eero-api has no write for it, so the control renders disabled with that reason instead of
+	// being marked read-only.
+	const WAN_TYPES: { id: string; label: string }[] = [
+		{ id: 'dhcp', label: 'DHCP' },
+		{ id: 'static', label: 'Static IP' },
+		{ id: 'pppoe', label: 'PPPoE' }
+	];
+	const WAN_TYPE_REASON =
+		'eero-api has no write for the WAN type yet. Change it in the eero app under ISP Settings.';
+	let wanType = $derived(network?.wan_type ? network.wan_type.trim().toLowerCase() : null);
+	/** A value outside the three known types still shows, as the API reports it. */
+	let wanTypeItems = $derived(
+		[
+			...WAN_TYPES,
+			...(wanType && !WAN_TYPES.some((t) => t.id === wanType)
+				? [{ id: wanType, label: network?.wan_type ?? wanType }]
+				: [])
+		].map((t) => ({ ...t, disabled: true }))
+	);
 
 	function modeLabel(mode: DhcpTriState): string {
 		return { automatic: 'Automatic', manual: 'Manual IP', bridge: 'Bridge' }[mode];
@@ -1360,15 +1375,22 @@
 			<div class="setting-list" id="internet-settings">
 				<SettingRow
 					label="WAN type"
-					help="How your ISP gives the gateway eero its address: DHCP, Static IP or PPPoE. Change it in the eero app under ISP Settings."
-					readonly
-					value={wanTypeLabel(network?.wan_type)}
-				/>
+					help="How the gateway eero gets its internet address from your ISP."
+					disabledReason={WAN_TYPE_REASON}
+				>
+					{#snippet control()}
+						<SegmentedControl
+							label="WAN type"
+							items={wanTypeItems}
+							value={wanType ?? ''}
+							onChange={() => {}}
+						/>
+					{/snippet}
+				</SettingRow>
 
 				<SettingRow
 					label="WAN IP address"
-					help="The address your modem or ISP gives the gateway eero."
-					readonly
+					help="The address the gateway eero has on the internet side."
 				>
 					{#snippet value()}<span class="mono">{network?.public_ip ?? '—'}</span>{/snippet}
 				</SettingRow>
