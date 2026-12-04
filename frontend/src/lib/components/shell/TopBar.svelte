@@ -8,12 +8,15 @@
 
   The network switcher is a native `<select>` laid over the pill, so it keeps the platform picker
   and keyboard behaviour; the pill shows the name and a text status, never a colour-only dot.
+  While a settings-class write (rename, DNS, ...) is applying to the selected network, the status
+  reads "Restarting…" (warning) instead of Online/Offline: the mesh is rebooting.
 -->
 <script lang="ts">
 	import Icon from '$components/common/Icon.svelte';
 	import Breadcrumbs from '$components/common/Breadcrumbs.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import UserMenu from './UserMenu.svelte';
+	import { applyingNetworks } from '#lib/stores/settingsLock.js';
 	import type { Crumb } from './breadcrumbs';
 	import type { NetworkSummary } from '$api/types';
 
@@ -60,6 +63,7 @@
 		onSignOut
 	}: Props = $props();
 
+	const restarting = $derived(!!selectedNetwork && $applyingNetworks.has(selectedNetwork.id));
 	const themeLabel = $derived(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
 </script>
 
@@ -85,7 +89,11 @@
 	{#if networks.length > 0 && selectedNetwork}
 		<div class="network-switcher">
 			<span class="switcher-name" aria-hidden="true">{selectedNetwork.name}</span>
-			<StatusBadge status={selectedNetwork.status} showDot={false} />
+			{#if restarting}
+				<StatusBadge status="restarting" label="Restarting…" tone="warning" showDot={false} />
+			{:else}
+				<StatusBadge status={selectedNetwork.status} showDot={false} />
+			{/if}
 			<Icon name="chevron-down" size={14} />
 			<select
 				class="switcher-select"

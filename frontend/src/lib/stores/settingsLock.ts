@@ -15,10 +15,17 @@
  * living inside just one of the two stores.
  */
 
-import { writable } from 'svelte/store';
+import { readonly, writable, type Readable } from 'svelte/store';
 
 /** Network ids currently applying a settings-class write. */
 const applyingNetworkIds = writable<Set<string>>(new Set());
+
+/**
+ * Read-only view of the network ids currently applying a settings-class
+ * write, for status surfaces (the top bar's "Restarting…" badge). The lock
+ * itself is only ever taken and released by `withSettingsLock`.
+ */
+export const applyingNetworks: Readable<ReadonlySet<string>> = readonly(applyingNetworkIds);
 
 /**
  * Run `fn` under the per-network settings lock, throwing if a settings-class

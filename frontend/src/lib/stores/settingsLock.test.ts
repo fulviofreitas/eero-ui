@@ -7,7 +7,8 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { withSettingsLock, resetSettingsLock } from './settingsLock';
+import { get } from 'svelte/store';
+import { withSettingsLock, resetSettingsLock, applyingNetworks } from './settingsLock';
 
 describe('settingsLock', () => {
 	beforeEach(() => {
@@ -92,5 +93,24 @@ describe('settingsLock', () => {
 
 		resolveFirst!();
 		await dangling;
+	});
+
+	it('exposes the applying network ids while a write is in flight', async () => {
+		let release!: () => void;
+		const pending = withSettingsLock(
+			'network-1',
+			() => new Promise<void>((resolve) => (release = resolve))
+		);
+
+		expect([...get(applyingNetworks)]).toEqual(['network-1']);
+
+		release();
+		await pending;
+		expect(get(applyingNetworks).size).toBe(0);
+	});
+
+	it('exposes a read-only store', () => {
+		expect('set' in applyingNetworks).toBe(false);
+		expect('update' in applyingNetworks).toBe(false);
 	});
 });
