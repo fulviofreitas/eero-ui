@@ -76,8 +76,8 @@ describe('ForwardsReservationsCard', () => {
 		render(ForwardsReservationsCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() => expect(screen.getByText('Web server')).toBeInTheDocument());
-		expect(screen.queryByRole('button', { name: 'Add Forward' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Add Reservation' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add forward' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add reservation' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
 		expect(screen.getAllByRole('note').length).toBeGreaterThan(0);
@@ -156,9 +156,9 @@ describe('ForwardsReservationsCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Add Forward' }));
-		await fireEvent.input(screen.getByLabelText('Client Port'), { target: { value: '9000' } });
-		await fireEvent.input(screen.getByLabelText('Gateway Port'), { target: { value: '90' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add forward' }));
+		await fireEvent.input(screen.getByLabelText('Client port'), { target: { value: '9000' } });
+		await fireEvent.input(screen.getByLabelText('Gateway port'), { target: { value: '90' } });
 		await fireEvent.input(screen.getByLabelText('IP (private IPv4)'), {
 			target: { value: '192.168.1.70' }
 		});
@@ -183,11 +183,11 @@ describe('ForwardsReservationsCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Add Reservation' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Add reservation' }));
 		await fireEvent.input(screen.getByLabelText('IP (private IPv4)'), {
 			target: { value: '192.168.1.80' }
 		});
-		await fireEvent.input(screen.getByLabelText('MAC Address'), {
+		await fireEvent.input(screen.getByLabelText('MAC address'), {
 			target: { value: 'aa:bb:cc:dd:ee:11' }
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));

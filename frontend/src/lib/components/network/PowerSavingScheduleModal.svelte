@@ -71,21 +71,21 @@
 
 <Modal
 	{open}
-	title={schedule ? 'Edit Power-Saving Schedule' : 'Add Power-Saving Schedule'}
+	title={schedule ? 'Edit power-saving schedule' : 'Add power-saving schedule'}
 	{onClose}
 >
 	<form onsubmit={handleSubmit}>
-		<label class="modal-label" for="power-saving-schedule-name-input">Name</label>
+		<label class="field-label modal-label" for="power-saving-schedule-name-input">Name</label>
 		<input
 			id="power-saving-schedule-name-input"
-			class="modal-input"
+			class="input modal-input"
 			type="text"
 			bind:value={name}
 			disabled={submitting}
 		/>
 
 		<fieldset class="days-fieldset">
-			<legend class="modal-label">Days</legend>
+			<legend class="field-label modal-label">Days</legend>
 			<div class="days-grid">
 				{#each SCHEDULE_DAYS as day (day)}
 					<label class="day-checkbox">
@@ -103,20 +103,20 @@
 
 		<div class="time-row">
 			<div>
-				<label class="modal-label" for="power-saving-schedule-start-input">Start</label>
+				<label class="field-label modal-label" for="power-saving-schedule-start-input">Start</label>
 				<input
 					id="power-saving-schedule-start-input"
-					class="modal-input"
+					class="input modal-input"
 					type="time"
 					bind:value={startTime}
 					disabled={submitting}
 				/>
 			</div>
 			<div>
-				<label class="modal-label" for="power-saving-schedule-end-input">End</label>
+				<label class="field-label modal-label" for="power-saving-schedule-end-input">End</label>
 				<input
 					id="power-saving-schedule-end-input"
-					class="modal-input"
+					class="input modal-input"
 					type="time"
 					bind:value={endTime}
 					disabled={submitting}
@@ -139,29 +139,11 @@
 <style>
 	.modal-label {
 		display: block;
-		font-size: 0.875rem;
-		color: var(--color-text-secondary);
 		margin-bottom: var(--space-2);
 	}
 
 	.modal-input {
-		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-		box-sizing: border-box;
 		margin-bottom: var(--space-4);
-	}
-
-	.modal-input:focus {
-		border-color: var(--color-accent);
-	}
-
-	.modal-input:focus-visible {
-		box-shadow: var(--focus-ring);
 	}
 
 	.days-fieldset {

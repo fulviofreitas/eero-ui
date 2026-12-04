@@ -28,6 +28,8 @@
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
+	import { formatDay, humanize, humanizePermission } from './overview-format';
 
 	interface Props {
 		networkId: string;
@@ -47,17 +49,39 @@
 	let enabledPermissions = $derived(
 		Object.entries(cardState.permissions)
 			.filter(([, enabled]) => enabled)
-			.map(([key]) => key)
+			.map(([key]) => humanizePermission(key))
 	);
+
+	let hasInvites = $derived(cardState.invites.length > 0);
 
 	let partial = $derived(
 		cardState.permissionsPartial || cardState.membersPartial || cardState.invitesPartial
 	);
 
 	const memberColumns: DataTableColumn<NetworkMember>[] = [
-		{ key: 'name', header: 'Name', required: true, accessor: (row) => row.name ?? '—' },
-		{ key: 'role', header: 'Role', accessor: (row) => row.role ?? '—' },
-		{ key: 'status', header: 'Status', accessor: (row) => row.status ?? '—' }
+		{
+			key: 'name',
+			header: 'Name',
+			required: true,
+			primary: true,
+			accessor: (row) => row.name ?? '—'
+		},
+		{ key: 'role', header: 'Role', accessor: (row) => humanize(row.role) },
+		{ key: 'status', header: 'Status', accessor: (row) => humanize(row.status) }
+	];
+
+	const inviteColumns: DataTableColumn<NetworkInvite>[] = [
+		{
+			key: 'role',
+			header: 'Role',
+			required: true,
+			primary: true,
+			accessor: (row) => humanize(row.role)
+		},
+		{ key: 'status', header: 'Status', accessor: (row) => humanize(row.status) },
+		{ key: 'created', header: 'Created', accessor: (row) => formatDay(row.created) },
+		{ key: 'expires', header: 'Expires', accessor: (row) => formatDay(row.expires) },
+		{ key: 'actions', header: 'Actions', actions: true, render: inviteActionsCell }
 	];
 
 	function getMemberRowId(row: NetworkMember): string {
@@ -82,8 +106,8 @@
 	function requestCreateInvite() {
 		const role = inviteRole;
 		uiStore.confirm({
-			title: 'Create Invite',
-			message: `Create an invite for the "${role}" role?`,
+			title: 'Create invite',
+			message: `Create an invite for the ${humanize(role)} role?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: 'Create',
 			onConfirm: async () => {
@@ -114,7 +138,7 @@
 		const nickname = renameValue.trim();
 		if (!nickname) return;
 		uiStore.confirm({
-			title: 'Rename Invite',
+			title: 'Rename invite',
 			message: `Rename this invite to "${nickname}"?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: 'Rename',
@@ -134,10 +158,10 @@
 		if (!invite.id) return;
 		const inviteId = invite.id;
 		uiStore.confirm({
-			title: 'Cancel Invite',
+			title: 'Cancel invite',
 			message: 'Cancel this pending invite?',
 			details: [NOT_VERIFIED_DETAIL],
-			confirmText: 'Cancel Invite',
+			confirmText: 'Cancel invite',
 			danger: true,
 			onConfirm: async () => {
 				try {
@@ -152,10 +176,10 @@
 
 	function requestCancelPendingAdmin() {
 		uiStore.confirm({
-			title: 'Cancel Pending Admin Invites',
+			title: 'Cancel pending admin invites',
 			message: 'Cancel every pending admin-promotion invite for this network?',
 			details: [NOT_VERIFIED_DETAIL],
-			confirmText: 'Cancel All',
+			confirmText: 'Cancel all',
 			danger: true,
 			onConfirm: async () => {
 				try {
@@ -169,94 +193,114 @@
 	}
 </script>
 
-<Card title="Members & Permissions" {actions}>
+<Card title="Members & permissions" meta="Who can manage this network" {actions}>
 	{#if cardState.loading && !cardState.role && cardState.members.length === 0}
 		<Skeleton variant="table-rows" rows={3} columns={3} />
 	{:else if cardState.error}
 		<ErrorState message={cardState.error} onRetry={load} />
 	{:else}
-		{#if partial}
-			<p class="partial-note text-muted text-sm" role="note">
-				Some data unavailable for this account.
-			</p>
-		{/if}
-
-		<section class="member-section">
-			<h4>Your Role</h4>
-			<span class="badge badge-neutral">{cardState.role ?? 'Unknown'}</span>
-		</section>
-
-		<section class="member-section">
-			<h4>Permissions</h4>
-			{#if enabledPermissions.length === 0}
-				<p class="text-muted text-sm">No permissions granted.</p>
-			{:else}
-				<ul class="permission-list">
-					{#each enabledPermissions as key (key)}
-						<li class="badge badge-success">{key}</li>
-					{/each}
-				</ul>
+		<div class="stack">
+			{#if partial}
+				<p class="text-muted text-sm" role="note">Some data unavailable for this account.</p>
 			{/if}
-		</section>
 
-		<section class="member-section">
-			<h4>Members</h4>
-			<DataTable
-				id="network-members"
-				columns={memberColumns}
-				rows={cardState.members}
-				getRowId={getMemberRowId}
-				emptyTitle="No members"
-				showColumnToggle={false}
-			/>
-		</section>
+			<dl class="kv">
+				<div>
+					<dt>Your role</dt>
+					<dd>{cardState.role ? humanize(cardState.role) : 'Unknown'}</dd>
+				</div>
+				<div>
+					<dt>Permissions</dt>
+					<dd>
+						{#if enabledPermissions.length === 0}
+							No permissions granted
+						{:else}
+							<details class="disclosure">
+								<summary>
+									{enabledPermissions.length}
+									{enabledPermissions.length === 1 ? 'permission' : 'permissions'}
+								</summary>
+								<ul class="permission-list">
+									{#each enabledPermissions as label (label)}
+										<li>{label}</li>
+									{/each}
+								</ul>
+							</details>
+						{/if}
+					</dd>
+				</div>
+			</dl>
 
-		<section class="member-section">
-			<div class="badge-row">
-				<h4>Pending Invites</h4>
+			<section class="stack-sm" aria-labelledby="members-heading">
+				<h3 id="members-heading" class="t-eyebrow">Members</h3>
+				<DataTable
+					id="network-members"
+					label="Network members"
+					columns={memberColumns}
+					rows={cardState.members}
+					getRowId={getMemberRowId}
+					emptyTitle="No members"
+					showColumnToggle={false}
+				/>
+			</section>
+
+			<section class="stack-sm" aria-labelledby="invites-heading">
+				<div class="row-between">
+					<h3 id="invites-heading" class="t-eyebrow">Pending invites</h3>
+					<SafetyTag kind="unverified" />
+				</div>
+
 				<ExperimentalGate>
-					<Button onclick={requestCancelPendingAdmin} disabled={cardState.applying}>
-						Cancel Pending Admin Invites
-					</Button>
+					<form class="row invite-form" onsubmit={handleInviteFormSubmit}>
+						<div class="field">
+							<label class="field-label" for="invite-role">Invite role</label>
+							<select
+								id="invite-role"
+								class="select select-auto"
+								bind:value={inviteRole}
+								disabled={cardState.applying}
+							>
+								<option value="admin">Admin</option>
+								<option value="owner">Owner</option>
+							</select>
+						</div>
+						<Button type="submit" variant="primary" disabled={cardState.applying}>
+							Send invite
+						</Button>
+						{#if hasInvites}
+							<Button
+								variant="danger-outline"
+								onclick={requestCancelPendingAdmin}
+								disabled={cardState.applying}
+							>
+								Cancel pending admin invites
+							</Button>
+						{/if}
+					</form>
 				</ExperimentalGate>
-			</div>
 
-			<ExperimentalGate>
-				<form class="invite-form" onsubmit={handleInviteFormSubmit}>
-					<label class="invite-form-label" for="invite-role">Role</label>
-					<select id="invite-role" bind:value={inviteRole} disabled={cardState.applying}>
-						<option value="admin">Admin</option>
-						<option value="owner">Owner</option>
-					</select>
-					<Button type="submit" variant="primary" disabled={cardState.applying}>Send Invite</Button>
-				</form>
-			</ExperimentalGate>
-
-			<DataTable
-				id="network-invites"
-				columns={[
-					{ key: 'role', header: 'Role', required: true, accessor: (row) => row.role ?? '—' },
-					{ key: 'status', header: 'Status', accessor: (row) => row.status ?? '—' },
-					{ key: 'created', header: 'Created', accessor: (row) => row.created ?? '—' },
-					{ key: 'expires', header: 'Expires', accessor: (row) => row.expires ?? '—' },
-					{ key: 'actions', header: 'Actions', align: 'right', render: inviteActionsCell }
-				] as DataTableColumn<NetworkInvite>[]}
-				rows={cardState.invites}
-				getRowId={getInviteRowId}
-				emptyTitle="No pending invites"
-				showColumnToggle={false}
-			/>
-		</section>
+				<DataTable
+					id="network-invites"
+					label="Pending invites"
+					columns={inviteColumns}
+					rows={cardState.invites}
+					getRowId={getInviteRowId}
+					emptyTitle="No pending invites"
+					showColumnToggle={false}
+				/>
+			</section>
+		</div>
 	{/if}
 </Card>
 
 {#snippet inviteActionsCell(row: NetworkInvite)}
 	<ExperimentalGate>
 		{#if renamingInviteId === row.id}
-			<div class="row-actions">
+			<span class="row row-actions">
 				<input
-					class="rename-input"
+					class="input"
 					type="text"
+					aria-label="Invite nickname"
 					bind:value={renameValue}
 					placeholder="New nickname"
 				/>
@@ -268,92 +312,39 @@
 				>
 					Save
 				</Button>
-				<Button size="sm" onclick={cancelRenameInvite}>Cancel</Button>
-			</div>
+				<Button size="sm" variant="ghost" onclick={cancelRenameInvite}>Cancel</Button>
+			</span>
 		{:else}
-			<div class="row-actions">
+			<span class="row row-actions">
 				<Button size="sm" onclick={() => startRenameInvite(row)} disabled={cardState.applying}>
 					Rename
 				</Button>
 				<Button
 					size="sm"
-					variant="danger"
+					variant="danger-outline"
 					onclick={() => requestDeleteInvite(row)}
 					disabled={cardState.applying}
 				>
 					Cancel
 				</Button>
-			</div>
+			</span>
 		{/if}
 	</ExperimentalGate>
 {/snippet}
 
 <style>
-	.partial-note {
-		margin: 0 0 var(--space-4);
-	}
-
-	.member-section {
-		margin-bottom: var(--space-6);
-	}
-
-	.member-section:last-child {
-		margin-bottom: 0;
-	}
-
-	.member-section h4 {
-		font-size: var(--text-sm);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin: 0 0 var(--space-2);
-	}
-
 	.permission-list {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-2);
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-
-	.permission-list li {
-		width: 100%;
-	}
-
-	.badge-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		margin-bottom: var(--space-2);
+		margin: var(--space-2) 0 0;
+		padding-left: var(--space-4);
 	}
 
 	.invite-form {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		margin-bottom: var(--space-3);
-	}
-
-	.invite-form-label {
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
+		align-items: flex-end;
+		flex-wrap: wrap;
 	}
 
 	.row-actions {
-		display: flex;
 		justify-content: flex-end;
-		gap: var(--space-2);
-	}
-
-	.rename-input {
-		padding: var(--space-1) var(--space-2);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: var(--text-sm);
+		flex-wrap: nowrap;
 	}
 </style>

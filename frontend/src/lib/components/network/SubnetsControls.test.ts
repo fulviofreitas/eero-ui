@@ -105,7 +105,7 @@ describe('SubnetsControls', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Save Subnet' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save subnet' }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -148,7 +148,7 @@ describe('SubnetsControls', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Save Subnet' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save subnet' }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
@@ -165,7 +165,7 @@ describe('SubnetsControls', () => {
 		const input = screen.getByLabelText(/new password/i) as HTMLInputElement;
 		await fireEvent.input(input, { target: { value: 'super-secret-1' } });
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Save Subnet' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save subnet' }));
 		const dialog = get(confirmDialog);
 		dialog!.onCancel?.();
 
@@ -190,7 +190,7 @@ describe('SubnetsControls', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Save Subnet' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save subnet' }));
 		const dialog = get(confirmDialog);
 		const infoSpy = vi.spyOn(uiStore, 'info');
 		const successSpy = vi.spyOn(uiStore, 'success');
@@ -224,7 +224,7 @@ describe('SubnetsControls', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete Subnet' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete subnet' }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();

@@ -3,7 +3,7 @@
  * family 8: power-saving enable/schedule_enabled toggles).
  *
  * Coverage:
- * - gate-off hides every control
+ * - gate-off shows both switches disabled with the reason "Disabled by operator"
  * - gate-on: toggling goes through ConfirmDialog naming the mesh reboot and
  *   own disconnection
  * - a backend changed:false shows an info toast, not a success toast
@@ -43,14 +43,16 @@ describe('PowerSavingControls', () => {
 		await securityWanStore.fetch('network-123');
 	});
 
-	it('hides every control when the experimental-writes gate is off', async () => {
+	it('disables both switches with a visible reason when the experimental-writes gate is off', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 
 		render(PowerSavingControls, { props: { networkId: 'network-123' } });
 
-		expect(screen.queryByRole('button', { name: 'Enable Power Saving' })).not.toBeInTheDocument();
-		expect(screen.getByText(/EERO_DASHBOARD_EXPERIMENTAL_WRITES/i)).toBeInTheDocument();
+		expect(screen.getByRole('switch', { name: 'Power saving' })).toBeDisabled();
+		expect(screen.getByRole('switch', { name: 'Power-saving schedule' })).toBeDisabled();
+		expect(screen.getAllByText('Disabled by operator')).toHaveLength(2);
+		expect(screen.getAllByText('Restarts network')).toHaveLength(2);
 	});
 
 	it('gate-on: toggling Power Saving goes through ConfirmDialog naming the reboot and own disconnection', async () => {
@@ -73,7 +75,7 @@ describe('PowerSavingControls', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Enable Power Saving' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Power saving' }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -105,7 +107,7 @@ describe('PowerSavingControls', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Enable Power Saving' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Power saving' }));
 		const dialog = get(confirmDialog);
 		const infoSpy = vi.spyOn(uiStore, 'info');
 		const successSpy = vi.spyOn(uiStore, 'success');
@@ -131,7 +133,7 @@ describe('PowerSavingControls', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Enable Power Saving' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Power saving' }));
 		const dialog = get(confirmDialog);
 		const errorSpy = vi.spyOn(uiStore, 'error');
 

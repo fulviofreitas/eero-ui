@@ -17,6 +17,7 @@
 	import TimeSeriesChart from '#lib/components/charts/TimeSeriesChart.svelte';
 	import { seriesColor, withAlpha } from '#lib/charts/defaults.js';
 	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
+	import EmptyState from '$components/common/EmptyState.svelte';
 
 	interface Props {
 		networkId: string;
@@ -137,7 +138,7 @@
 	{row.latency_ms !== null ? `${row.latency_ms.toFixed(0)} ms` : '—'}
 {/snippet}
 
-<Card title="Speed Test History">
+<Card title="Speed test history">
 	{#snippet actions()}
 		<TimeRangeSelector
 			options={limitOptions}
@@ -150,7 +151,7 @@
 	{#if cardState.error && results.length === 0}
 		<ErrorState message={cardState.error} onRetry={() => load()} />
 	{:else if results.length > 0 && !hasAnyMeasurement && !cardState.loading}
-		<p class="text-muted text-sm no-measurements">No speed-test measurements in these entries.</p>
+		<EmptyState compact title="No speed-test measurements in these entries" />
 	{:else}
 		{#if hasAnyMeasurement || cardState.loading}
 			<TimeSeriesChart
@@ -162,6 +163,7 @@
 		<div class="speedtest-history-table">
 			<DataTable
 				id="speedtest-history"
+				label="Speed test history"
 				{columns}
 				rows={results}
 				{getRowId}
@@ -185,9 +187,5 @@
 	   off, leaving only ", 11:45:38 AM"). */
 	.speedtest-history-table :global(.data-table) {
 		min-width: 480px;
-	}
-
-	.no-measurements {
-		margin: var(--space-4) 0 0;
 	}
 </style>

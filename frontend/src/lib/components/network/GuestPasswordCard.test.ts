@@ -52,13 +52,13 @@ describe('GuestPasswordCard', () => {
 		await renderLoaded(false);
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
 
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		expect(input.value).toHaveLength(16);
 	});
 
 	it('S3: input is type=password by default and auto-reveals after Generate', async () => {
 		await renderLoaded(false);
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		expect(input.type).toBe('password');
 		expect(input.autocomplete).toBe('new-password');
 
@@ -73,10 +73,10 @@ describe('GuestPasswordCard', () => {
 	it('S3: clears the password field when the Set confirmation is cancelled', async () => {
 		await renderLoaded(false);
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		expect(input.value).toHaveLength(16);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 		const dialog = get(confirmDialog);
 		dialog!.onCancel?.();
 
@@ -98,7 +98,7 @@ describe('GuestPasswordCard', () => {
 		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 
 		expect(get(confirmDialog)).not.toBeNull();
 		expect(putCalls).toBe(0);
@@ -116,10 +116,10 @@ describe('GuestPasswordCard', () => {
 		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		const generated = input.value;
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 

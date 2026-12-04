@@ -78,7 +78,7 @@ describe('DataUsageCard', () => {
 		render(DataUsageCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() =>
-			expect(screen.getByText('Data usage requires eero Plus/Secure')).toBeInTheDocument()
+			expect(screen.getByText(/data usage requires eero plus or eero secure/i)).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});
