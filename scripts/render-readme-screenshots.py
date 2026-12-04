@@ -944,6 +944,35 @@ def _fixed(status: int, payload: Any) -> Handler:
     return handler
 
 
+# The owner's permission keys as eero returns them (dotted areas, snake_case capabilities).
+_SUBNETS = ("guest", "business", "iot", "main", "generic", "passpoint")
+_PERMISSION_KEYS = (
+    "network",
+    "eeros",
+    "amazon.account",
+    "user.conversations",
+    "user.conversations_token",
+    *(f"network.subnets.{s}.multi_ssid" for s in (*_SUBNETS, "management", "kids")),
+    *(f"network.subnets.{s}.name" for s in _SUBNETS),
+    *(f"network.subnets.{s}.password" for s in _SUBNETS),
+    *(
+        f"network.subnets.{s}.bandwidth_limit"
+        for s in ("guest", "generic", "business", "iot")
+    ),
+    "network.subnets.guest.captive_portal",
+    "network.admin_invites",
+    "network.standard_admins",
+    "network.ownership_transfer",
+    "network.alexa_skill",
+    "network.homekit",
+    "network.simple_setup",
+    "network.smart_home_hub",
+    "network.push_notifications",
+    "network.radio_settings",
+    "network.static_ip_reservation",
+    "network.multistatic_ip.nat_with_portfwd",
+)
+
 ROUTES: list[tuple[str, str, Handler]] = [
     (
         "GET",
@@ -1158,7 +1187,7 @@ ROUTES: list[tuple[str, str, Handler]] = [
         _fixed(
             200,
             {
-                "permissions": {"can_manage_devices": True, "can_manage_members": True},
+                "permissions": dict.fromkeys(_PERMISSION_KEYS, True),
                 "role": "owner",
                 "partial": False,
             },
