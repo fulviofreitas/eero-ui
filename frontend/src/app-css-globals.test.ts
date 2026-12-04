@@ -40,4 +40,17 @@ describe('app.css global classes', () => {
 		expect(segmented).toMatch(/overflow-x: auto/);
 		expect(segmented).toMatch(/scrollbar-width: thin/);
 	});
+
+	it('keeps tabs from drawing a stray vertical scrollbar while still scrolling sideways', () => {
+		const tabs = rule('.tabs');
+		expect(tabs).toMatch(/overflow-x: auto/);
+		expect(tabs).toMatch(/overflow-y: hidden/);
+		// The baseline and the selected bar stay inside the box: nothing hangs below it.
+		expect(tabs).not.toMatch(/border-bottom/);
+		expect(rule(".tab[aria-selected='true']::after")).toMatch(/bottom: 0;/);
+	});
+
+	it('gives the default (secondary) button its own rule next to the base .btn look', () => {
+		expect(rule('.btn,\n.btn-secondary')).toMatch(/background: var\(--color-bg-muted\)/);
+	});
 });
