@@ -24,11 +24,14 @@
 
 	let wanState = $derived($securityWanStore);
 
+	// Both switches restart the network and are not live-verified: the rows carry only the
+	// "Restarts network" tag, and the confirm dialog carries the "not verified" note.
 	const REBOOT_DETAILS = [
 		'Every eero on this network will restart, and all connected devices will lose internet ' +
 			'access for a short time.',
 		'If you are connected to this network right now, you will lose your own connection while ' +
-			'it restarts.'
+			'it restarts.',
+		'This action is not verified end-to-end against the eero cloud.'
 	];
 
 	let powerSaving = $derived(
@@ -97,7 +100,7 @@
 <SettingRow
 	label="Power saving"
 	help="Lowers eero power use when the network is quiet."
-	safety={['restarts', 'unverified']}
+	safety={['restarts']}
 	disabledReason={reason}
 	value={onOff(enabled)}
 >
@@ -117,7 +120,7 @@
 <SettingRow
 	label="Power-saving schedule"
 	help="Follows the schedules below."
-	safety={['restarts', 'unverified']}
+	safety={['restarts']}
 	disabledReason={reason}
 	value={onOff(scheduleEnabled)}
 >

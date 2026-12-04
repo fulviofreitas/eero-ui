@@ -2,7 +2,8 @@
   WifiSection
 
   `/network/:id/wifi`: the main Wi-Fi password and the guest network side by side, then the
-  Wi-Fi security rows (every one restarts the network, so the section carries the banner).
+  Wi-Fi security rows (most restart the network, so the section carries the banner; each of
+  those rows carries the one "Restarts network" tag).
 -->
 <script lang="ts">
 	import { api } from '$api/client';

@@ -5,9 +5,12 @@
  * - loads and renders status and access points on mount
  * - a 402 renders the premium upsell note, not an error
  * - a 5xx renders ErrorState with a working retry
- * - gate-off hides the enable/disable toggle button
+ * - the status is one SettingRow: an On/Off value and a switch, no separate badge + button;
+ *   gate-off disables the switch with "Disabled by operator"
  * - gate-on: the toggle goes through ConfirmDialog naming "not verified
- *   end-to-end" before any PUT fires
+ *   end-to-end" before any PUT fires; a cancelled confirm snaps the switch back
+ * - "Not verified" sits on the switch row and the access-point actions, never the card header
+ * - each access point's reorder/edit/delete live in its row actions menu
  * - a successful toggle confirmation re-fetches
  * - a backend `changed:false` renders an informational message, not a
  *   success toast
@@ -20,7 +23,8 @@
  * - a failed add surfaces an error toast
  * - cellular usage renders humanised byte values as InfoRows, never raw JSON,
  *   and a "no usage" message when the usage-items array is empty
- * - a recognised connectivity shape renders a status badge (never raw JSON)
+ * - a recognised connectivity shape renders a dot + text status (never raw JSON); "success"
+ *   reads as a success tone
  * - an unrecognised connectivity shape falls back to NestedValue, not JSON.stringify
  */
 
@@ -58,7 +62,9 @@ describe('BackupInternetCard', () => {
 		render(BackupInternetCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() => expect(screen.getByText('Backup-5G')).toBeInTheDocument());
-		expect(screen.getByText('Enabled', { selector: '.badge' })).toBeInTheDocument();
+		const row = screen.getByText('Backup internet', { selector: '.setting-label > span' });
+		expect(row.closest('.setting-row')!.querySelector('.setting-value')).toHaveTextContent('On');
+		expect(screen.queryByText('Enabled', { selector: '.badge' })).not.toBeInTheDocument();
 	});
 
 	it('renders the premium upsell note — not an error — on a 402', async () => {
@@ -94,17 +100,66 @@ describe('BackupInternetCard', () => {
 		);
 		await fireEvent.click(screen.getByRole('button', { name: /retry/i }));
 
-		await waitFor(() => expect(screen.getByText('Disabled')).toBeInTheDocument());
+		await waitFor(() =>
+			expect(screen.getByText('Off', { selector: '.setting-value' })).toBeInTheDocument()
+		);
 	});
 
-	it('hides the enable/disable button when the experimental-writes gate is off', async () => {
+	it('disables the backup-internet switch with its reason when the gate is off', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 
 		render(BackupInternetCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() => expect(screen.getByText('Backup-5G')).toBeInTheDocument());
+		const toggle = screen.getByRole('switch', { name: 'Backup internet' });
+		expect(toggle).toBeDisabled();
+		expect(toggle).toHaveAccessibleDescription(/Disabled by operator/);
 		expect(screen.queryByRole('button', { name: 'Disable' })).not.toBeInTheDocument();
+	});
+
+	it('tags the controls "Not verified", not the card header, and snaps back on cancel', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		const { container } = render(BackupInternetCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Backup-5G')).toBeInTheDocument());
+
+		expect(container.querySelector('.card-header .tag-safety')).toBeNull();
+		const toggle = screen.getByRole('switch', { name: 'Backup internet' }) as HTMLInputElement;
+		expect(toggle.closest('.setting-row')!.textContent).toContain('Not verified');
+		expect(screen.getByRole('button', { name: 'Discover' }).parentElement!.textContent).toContain(
+			'Not verified'
+		);
+
+		await fireEvent.click(toggle);
+		expect(get(confirmDialog)).not.toBeNull();
+		get(confirmDialog)!.onCancel?.();
+		expect(toggle.checked).toBe(true);
+	});
+
+	it('puts reorder, edit and delete in each access point row menu', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		render(BackupInternetCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Backup-5G')).toBeInTheDocument());
+
+		expect(screen.queryByRole('button', { name: 'Up' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Backup-5G' }));
+		const items = screen.getAllByRole('menuitem');
+		expect(items.map((item) => item.textContent?.trim())).toEqual([
+			'Move up',
+			'Move down',
+			'Edit',
+			'Delete…'
+		]);
+		// One access point: nowhere to move it.
+		expect(screen.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+		expect(screen.getByRole('menuitem', { name: 'Move down' })).toBeDisabled();
+		expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeEnabled();
 	});
 
 	it('gate-on: the toggle goes through ConfirmDialog naming "not verified end-to-end"', async () => {
@@ -122,7 +177,7 @@ describe('BackupInternetCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Backup internet' }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -148,11 +203,13 @@ describe('BackupInternetCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Backup internet' }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
-		await waitFor(() => expect(screen.getByRole('button', { name: 'Enable' })).toBeInTheDocument());
+		await waitFor(() =>
+			expect(screen.getByRole('switch', { name: 'Backup internet' })).not.toBeChecked()
+		);
 	});
 
 	it('shows an informational message, not a success toast, when the backend reports changed:false', async () => {
@@ -168,7 +225,7 @@ describe('BackupInternetCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Backup internet' }));
 		const dialog = get(confirmDialog);
 		const infoSpy = vi.spyOn(uiStore, 'info');
 		const successSpy = vi.spyOn(uiStore, 'success');
@@ -195,7 +252,7 @@ describe('BackupInternetCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Backup internet' }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
@@ -212,8 +269,9 @@ describe('BackupInternetCard', () => {
 		expect(screen.queryByRole('button', { name: 'Add access point' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Discover' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Check Connectivity' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Actions for Backup-5G' })).not.toBeInTheDocument();
+		// One operator note for the section, not one per row.
+		expect(screen.getAllByText(/EERO_DASHBOARD_EXPERIMENTAL_WRITES/)).toHaveLength(1);
 	});
 
 	it('gate-on: deleting an access point goes through ConfirmDialog naming "not verified end-to-end"', async () => {
@@ -231,7 +289,8 @@ describe('BackupInternetCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Backup-5G' }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -388,7 +447,7 @@ describe('BackupInternetCard', () => {
 
 		await waitFor(() => expect(screen.getByText('Backup-5G')).toBeInTheDocument());
 
-		expect(screen.getByText('Online', { selector: '.badge' })).toBeInTheDocument();
+		expect(screen.getByText('Online', { selector: '.status' })).toBeInTheDocument();
 		expect(screen.queryByText(/{"connected":true/)).not.toBeInTheDocument();
 	});
 
@@ -400,5 +459,32 @@ describe('BackupInternetCard', () => {
 		// Default fixture connectivity is `{ signal: 'good' }` - no recognised status key.
 		expect(screen.queryByText(/{"signal":"good"}/)).not.toBeInTheDocument();
 		expect(screen.getByText('good')).toBeInTheDocument();
+	});
+
+	it('renders a "success" connectivity state as a success-toned dot + text status', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/backup-access-points', () =>
+				HttpResponse.json({
+					access_points: [
+						{
+							id: 'ap-1',
+							ssid: 'Backup-5G',
+							uuid: 'uuid-1',
+							priority: 1,
+							enabled: true,
+							status: 'active',
+							connectivity: { status: 'success' }
+						}
+					]
+				})
+			)
+		);
+
+		render(BackupInternetCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Backup-5G')).toBeInTheDocument());
+
+		const status = screen.getByText('Success', { selector: '.status' });
+		expect(status).toHaveClass('status-success');
+		expect(status).not.toHaveClass('badge');
 	});
 });

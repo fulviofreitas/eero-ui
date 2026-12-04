@@ -31,6 +31,7 @@
 	const PASSWORD_MIN = 8;
 	const PASSWORD_MAX = 63;
 	const GENERATED_LENGTH = 16;
+	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
 	// Printable ASCII, excluding characters easily confused when read aloud/copied.
 	const GENERATOR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
 
@@ -77,7 +78,8 @@
 			message: 'This disconnects every client on this network while the change applies.',
 			details: [
 				'Every device currently connected to this network will be disconnected.',
-				'They will need the new password to reconnect. The network itself will not restart.'
+				'They will need the new password to reconnect. The network itself will not restart.',
+				NOT_VERIFIED_DETAIL
 			],
 			confirmText: 'Set Password',
 			danger: true,
@@ -101,7 +103,8 @@
 			details: [
 				'The network becomes OPEN - anyone in range can connect without a password.',
 				'Every device currently connected to this network will be disconnected and will need ' +
-					'to reconnect.'
+					'to reconnect.',
+				NOT_VERIFIED_DETAIL
 			],
 			confirmText: 'Clear Password',
 			danger: true,
@@ -146,14 +149,15 @@
 </script>
 
 <Card title="Wi-Fi password" meta="Main network">
-	{#snippet actions()}
-		<SafetyTag kind="unverified" />
-	{/snippet}
 	{#snippet footer()}
+		<!-- Both writes here are not verified end-to-end: one tag beside the two buttons, none on
+		     the card header. Clear is secondary like the guest network's; the dialog carries the
+		     danger. -->
+		<SafetyTag kind="unverified" />
 		<span class="row">
 			<Button
 				type="button"
-				variant="danger-outline"
+				variant="secondary"
 				onclick={requestClearPassword}
 				disabled={!canClear}
 				loading={passwordState.applying}
@@ -191,6 +195,7 @@
 					aria-describedby="network-password-help"
 				/>
 				<Button
+					variant="secondary"
 					type="button"
 					aria-pressed={showPassword}
 					label={showPassword ? 'Hide password' : 'Show password'}
@@ -198,7 +203,12 @@
 				>
 					{showPassword ? 'Hide' : 'Show'}
 				</Button>
-				<Button type="button" onclick={handleGenerate} disabled={passwordState.applying}>
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={handleGenerate}
+					disabled={passwordState.applying}
+				>
 					Generate
 				</Button>
 			</div>

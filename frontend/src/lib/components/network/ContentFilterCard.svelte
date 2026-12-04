@@ -9,7 +9,8 @@
 
   Add/remove on either list is an unverified, non-settings write:
   pessimistic, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write
-  goes through a `ConfirmDialog` naming "not verified end-to-end". List
+  goes through a `ConfirmDialog` naming "not verified end-to-end", and each list's add form
+  carries the "Not verified" tag (the card header carries none). List
   element shapes are undocumented upstream and rendered defensively.
 -->
 <script lang="ts">
@@ -176,6 +177,7 @@
 					{kind === 'allow' ? 'Allow' : 'Block'}
 				</Button>
 			</form>
+			<SafetyTag kind="unverified" />
 		</ExperimentalGate>
 		{#if entries.length === 0}
 			<p class="text-muted text-sm">
@@ -204,9 +206,6 @@
 {/snippet}
 
 <Card title="Content filter" meta="Domains allowed or blocked for every device">
-	{#snippet actions()}
-		<SafetyTag kind="unverified" />
-	{/snippet}
 	{#if cardState.premiumRequired}
 		<div class="locked" role="note">
 			<span class="icon"><Icon name="lock" size={20} /></span>

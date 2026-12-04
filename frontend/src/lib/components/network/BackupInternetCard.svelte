@@ -10,12 +10,14 @@
   unfixtured upstream and rendered defensively - usage as InfoRows plus an
   itemised list (never `JSON.stringify`), events via the shared `EventsTable`.
 
-  Write controls: the
-  enable/disable toggle on the Status section, and add/edit/delete/reorder/
-  discover/check on the Backup Access Points section, are all unverified,
-  non-settings writes - pessimistic, gated on
-  `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write goes through a
-  `ConfirmDialog` naming "not verified end-to-end".
+  Write controls: the backup-internet switch (a standard SettingRow: one On/Off value and the
+  switch), and add/edit/delete/reorder/discover/check on the Backup Access Points section
+  (reorder, edit and delete in each row's actions menu, like the app's other tables), are all
+  unverified, non-settings writes - pessimistic, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`
+  (the switch shows disabled with "Disabled by operator" and its handler returns early), every
+  write goes through a `ConfirmDialog` naming "not verified end-to-end". The "Not verified"
+  tag sits on those controls, never on the card header. Connectivity states render through
+  `StatusBadge` as dot + text, like other table status columns.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -34,6 +36,11 @@
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
 	import SafetyTag from '$components/common/SafetyTag.svelte';
+	import SettingRow from '$components/common/SettingRow.svelte';
+	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
+	import type { StatusTone } from '$components/common/StatusBadge.svelte';
+	import { statusTone } from '$components/common/StatusBadge.svelte';
+	import { experimentalWrites } from '#lib/stores/entitlements.js';
 	import BackupAccessPointModal from './BackupAccessPointModal.svelte';
 	import { formatBytes } from '#lib/utils/format-bytes.js';
 	import { formatRelativeTime } from '#lib/utils/format-datetime.js';
@@ -45,6 +52,15 @@
 	let { networkId }: Props = $props();
 
 	let cardState = $derived($backupInternetStore);
+	let backupEnabled = $derived(Boolean(cardState.status?.enabled));
+	/** Why the backup-internet switch is disabled, under its label. */
+	let toggleReason = $derived(
+		!$experimentalWrites
+			? 'Disabled by operator'
+			: cardState.applying
+				? 'Another change is being applied'
+				: undefined
+	);
 
 	let showApModal = $state(false);
 	let editingAp = $state<BackupAccessPoint | null>(null);
@@ -128,6 +144,17 @@
 		return { status, checkedAt };
 	}
 
+	const SUCCESS_STATES = new Set(['online', 'connected', 'success', 'ok', 'reachable', 'up']);
+	const FAILURE_STATES = new Set(['failed', 'failure', 'error', 'unreachable', 'down']);
+
+	/** Tone for a connectivity state: "success" is good news, not a neutral unknown word. */
+	function connectivityTone(status: string): StatusTone {
+		const key = status.trim().toLowerCase();
+		if (SUCCESS_STATES.has(key)) return 'success';
+		if (FAILURE_STATES.has(key)) return 'danger';
+		return statusTone(key);
+	}
+
 	const apColumns: DataTableColumn<BackupAccessPoint>[] = [
 		{ key: 'ssid', header: 'SSID', required: true, width: '160px', render: ssidCell },
 		{
@@ -142,7 +169,7 @@
 			header: 'Connectivity',
 			render: connectivityCell
 		},
-		{ key: 'actions', header: 'Actions', align: 'right', render: apActionsCell }
+		{ key: 'actions', header: 'Actions', align: 'right', actions: true, render: apActionsCell }
 	];
 
 	function getApRowId(row: BackupAccessPoint): string {
@@ -224,6 +251,37 @@
 		});
 	}
 
+	/** The row's actions menu: reorder, edit and delete, like the app's other tables. */
+	function apMenuItems(ap: BackupAccessPoint): DropdownItem[] {
+		const ids = cardState.accessPoints.map((a) => a.id).filter((id): id is string => !!id);
+		const index = ap.id ? ids.indexOf(ap.id) : -1;
+		return [
+			{
+				id: 'up',
+				label: 'Move up',
+				icon: 'arrow-up',
+				disabled: index <= 0,
+				onSelect: () => moveAp(ap, -1)
+			},
+			{
+				id: 'down',
+				label: 'Move down',
+				icon: 'chevron-down',
+				disabled: index < 0 || index >= ids.length - 1,
+				onSelect: () => moveAp(ap, 1)
+			},
+			{ id: 'edit', label: 'Edit', icon: 'edit', onSelect: () => openEditApModal(ap) },
+			{
+				id: 'delete',
+				label: 'Delete…',
+				icon: 'trash',
+				danger: true,
+				disabled: !ap.id,
+				onSelect: () => requestDeleteAp(ap)
+			}
+		];
+	}
+
 	function moveAp(ap: BackupAccessPoint, direction: -1 | 1) {
 		const ids = cardState.accessPoints.map((a) => a.id).filter((id): id is string => !!id);
 		const index = ap.id ? ids.indexOf(ap.id) : -1;
@@ -281,22 +339,34 @@
 		});
 	}
 
-	function requestToggleEnabled() {
-		const nextEnabled = !cardState.status?.enabled;
+	function requestToggleEnabled(inputEl: HTMLInputElement) {
+		const previous = backupEnabled;
+		const revert = () => {
+			inputEl.checked = previous;
+		};
+		// Handler-side guard: no write while the experimental-writes flag is off.
+		if (!$experimentalWrites) {
+			revert();
+			return;
+		}
+		const nextEnabled = !previous;
 		uiStore.confirm({
 			title: 'Update Backup Internet',
 			message: `${nextEnabled ? 'Enable' : 'Disable'} backup internet (cellular failover)?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: nextEnabled ? 'Enable' : 'Disable',
+			onCancel: revert,
 			onConfirm: async () => {
 				try {
 					const changed = await backupInternetStore.updateEnabled(networkId, nextEnabled);
 					if (!changed) {
+						revert();
 						uiStore.info('No changes to apply.');
 						return;
 					}
 					uiStore.success('Backup internet setting updated');
 				} catch (err) {
+					revert();
 					uiStore.error(err instanceof Error ? err.message : 'Failed to update backup internet');
 				}
 			}
@@ -305,9 +375,6 @@
 </script>
 
 <Card title="Backup internet" meta="Cellular or hotspot failover · eero Plus">
-	{#snippet actions()}
-		<SafetyTag kind="unverified" />
-	{/snippet}
 	{#if cardState.premiumRequired}
 		<div class="premium-note" role="note">
 			<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
@@ -324,17 +391,26 @@
 		<ErrorState message={cardState.error} onRetry={load} />
 	{:else}
 		<section class="backup-section">
-			<h3 class="t-eyebrow">Status</h3>
-			<div class="badge-row-actions">
-				<span class="badge {cardState.status?.enabled ? 'badge-success' : 'badge-neutral'}">
-					{cardState.status?.enabled ? 'Enabled' : 'Disabled'}
-				</span>
-				<ExperimentalGate>
-					<Button onclick={requestToggleEnabled} disabled={cardState.applying}>
-						{cardState.status?.enabled ? 'Disable' : 'Enable'}
-					</Button>
-				</ExperimentalGate>
-			</div>
+			<SettingRow
+				label="Backup internet"
+				help="Fails over to cellular or a hotspot when the main connection drops."
+				safety={['unverified']}
+				disabledReason={toggleReason}
+				value={backupEnabled ? 'On' : 'Off'}
+			>
+				{#snippet control(ctx)}
+					<input
+						class="switch"
+						type="checkbox"
+						role="switch"
+						aria-label="Backup internet"
+						aria-describedby={ctx.describedBy}
+						checked={backupEnabled}
+						disabled={ctx.disabled}
+						onchange={(e) => requestToggleEnabled(e.currentTarget)}
+					/>
+				{/snippet}
+			</SettingRow>
 		</section>
 
 		<section class="backup-section">
@@ -375,8 +451,13 @@
 				<h3 class="t-eyebrow">Backup access points</h3>
 				<ExperimentalGate>
 					<div class="ap-header-actions">
-						<Button onclick={requestDiscover} disabled={cardState.applying}>Discover</Button>
-						<Button onclick={requestCheck} disabled={cardState.applying}>Check connectivity</Button>
+						<SafetyTag kind="unverified" />
+						<Button variant="secondary" onclick={requestDiscover} disabled={cardState.applying}>
+							Discover
+						</Button>
+						<Button variant="secondary" onclick={requestCheck} disabled={cardState.applying}>
+							Check connectivity
+						</Button>
 						<Button
 							variant="primary"
 							onclick={() => openAddApModal()}
@@ -395,7 +476,11 @@
 				<p class="text-muted text-sm last-check">
 					Last check: {cardState.checkResult.ssid ?? '—'} —
 					{#if checkInfo.status}
-						<StatusBadge status={checkInfo.status} size="sm" />
+						<StatusBadge
+							variant="status"
+							status={checkInfo.status}
+							tone={connectivityTone(checkInfo.status)}
+						/>
 					{:else}
 						<NestedValue
 							value={cardState.checkResult.connectivity ?? cardState.checkResult.status}
@@ -411,6 +496,7 @@
 							<li>
 								<span>{ssid.ssid ?? 'Unknown SSID'}</span>
 								<Button
+									variant="secondary"
 									size="sm"
 									onclick={() => openAddApModal(ssid)}
 									disabled={cardState.applying}
@@ -460,7 +546,7 @@
 	{@const info = connectivityInfo(row.connectivity)}
 	{#if info.status}
 		<span class="connectivity-cell">
-			<StatusBadge status={info.status} size="sm" />
+			<StatusBadge variant="status" status={info.status} tone={connectivityTone(info.status)} />
 			{#if info.checkedAt}
 				{@const relative = formatRelativeTime(info.checkedAt)}
 				{#if relative}
@@ -474,28 +560,25 @@
 {/snippet}
 
 {#snippet apActionsCell(row: BackupAccessPoint)}
-	<ExperimentalGate>
-		<div class="row-actions">
-			<Button size="sm" onclick={() => moveAp(row, -1)} disabled={cardState.applying}>Up</Button>
-			<Button size="sm" onclick={() => moveAp(row, 1)} disabled={cardState.applying}>Down</Button>
-			<Button size="sm" onclick={() => openEditApModal(row)} disabled={cardState.applying}>
-				Edit
-			</Button>
-			<Button
-				size="sm"
-				variant="danger-outline"
-				onclick={() => requestDeleteAp(row)}
-				disabled={cardState.applying}
-			>
-				Delete
-			</Button>
-		</div>
+	<!-- Silent: the section header already shows the one "Disabled by operator" note. -->
+	<ExperimentalGate silent>
+		<Dropdown
+			label="Actions for {row.ssid ?? 'access point'}"
+			items={apMenuItems(row)}
+			disabled={cardState.applying}
+			triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
+		>
+			{#snippet trigger()}
+				<Icon name="more-vertical" />
+			{/snippet}
+		</Dropdown>
 	</ExperimentalGate>
 {/snippet}
 
 <style>
 	.ap-header-actions {
 		display: flex;
+		align-items: center;
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
@@ -566,12 +649,6 @@
 		border-radius: var(--radius-md);
 	}
 
-	.row-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-2);
-	}
-
 	.backup-section {
 		margin-bottom: var(--space-6);
 	}
@@ -582,12 +659,6 @@
 
 	.backup-section h3 {
 		margin: 0 0 var(--space-2);
-	}
-
-	.badge-row-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
 	}
 
 	.badge-row {

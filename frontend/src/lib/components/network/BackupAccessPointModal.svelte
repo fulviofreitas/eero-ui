@@ -102,7 +102,9 @@
 		{/if}
 
 		<div class="modal-actions">
-			<Button type="button" onclick={onClose} disabled={submitting}>Cancel</Button>
+			<Button type="button" variant="secondary" onclick={onClose} disabled={submitting}>
+				Cancel
+			</Button>
 			<Button type="submit" variant="primary" disabled={!valid} loading={submitting}>Save</Button>
 		</div>
 	</form>

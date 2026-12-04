@@ -136,7 +136,12 @@
 
 {#snippet scheduleActions(schedule: PowerSavingSchedule)}
 	<span class="row row-actions">
-		<Button size="sm" onclick={() => openEditModal(schedule)} disabled={scheduleState.applying}>
+		<Button
+			variant="secondary"
+			size="sm"
+			onclick={() => openEditModal(schedule)}
+			disabled={scheduleState.applying}
+		>
 			Edit
 		</Button>
 		<Button
@@ -156,7 +161,12 @@
 	flush={scheduleState.schedules.length > 0}
 >
 	{#snippet actions()}
-		<Button size="sm" onclick={openCreateModal} disabled={scheduleState.applying}>
+		<Button
+			variant="secondary"
+			size="sm"
+			onclick={openCreateModal}
+			disabled={scheduleState.applying}
+		>
 			Add schedule
 		</Button>
 	{/snippet}
