@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [7.0.3](https://github.com/fulviofreitas/eero-ui/compare/v7.0.2...v7.0.3) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* **network:** show WAN type as a setting, not a read-only value ([#533](https://github.com/fulviofreitas/eero-ui/issues/533)) ([60da79d](https://github.com/fulviofreitas/eero-ui/commit/60da79d4fc49fa310dca1115c92e0b08a2f084a8))
+
 ## [7.0.2](https://github.com/fulviofreitas/eero-ui/compare/v7.0.1...v7.0.2) (2026-12-04)
 
 ### 🐛 Bug Fixes
