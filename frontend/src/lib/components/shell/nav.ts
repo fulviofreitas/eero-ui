@@ -39,8 +39,8 @@ export const NAV_GROUPS: NavGroup[] = [
 		items: [
 			{ id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
 			{ id: 'topology', label: 'Topology', icon: 'topology' },
-			{ id: 'diagnostics', label: 'Diagnostics', icon: 'bar-chart' },
-			{ id: 'roaming', label: 'Roaming', icon: 'wifi' }
+			{ id: 'diagnostics', label: 'Diagnostics', icon: 'activity' },
+			{ id: 'roaming', label: 'Roaming', icon: 'shuffle' }
 		]
 	},
 	{

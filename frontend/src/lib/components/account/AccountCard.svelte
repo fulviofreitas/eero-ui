@@ -206,9 +206,6 @@
   Two cards: Profile (read-only facts) and Account details (the write rows). Write controls
   render only when the experimental-writes gate is open; otherwise one operator note explains why.
 -->
-<!-- SettingRow prints "—" for a missing value; these rows show their control only. -->
-{#snippet noValue()}{/snippet}
-
 <div class="grid">
 	<Card title="Profile" class="span-6">
 		<dl class="kv">
@@ -264,7 +261,7 @@
 			<SafetyTag kind="unverified" />
 		{/snippet}
 		<div class="setting-list">
-			<SettingRow label="Name" value={noValue} help="Shown to other members of your networks.">
+			<SettingRow label="Name" help="Shown to other members of your networks.">
 				{#snippet control()}
 					{#if $experimentalWrites}
 						<form
@@ -305,7 +302,6 @@
 
 			<SettingRow
 				label="Change e-mail"
-				value={noValue}
 				help="A code is sent to the new address to confirm the change."
 			>
 				{#snippet control()}
@@ -360,11 +356,7 @@
 				{/snippet}
 			</SettingRow>
 
-			<SettingRow
-				label="Change phone"
-				value={noValue}
-				help="A code is sent by SMS to confirm the change."
-			>
+			<SettingRow label="Change phone" help="A code is sent by SMS to confirm the change.">
 				{#snippet control()}
 					{#if $experimentalWrites}
 						{#if writeState.phoneChangePending}
@@ -438,7 +430,7 @@
 				{#if identityDisabledNote}
 					<p class="callout callout-warning" role="note">{identityDisabledNote}</p>
 				{/if}
-				<ExperimentalGate>{null}</ExperimentalGate>
+				<ExperimentalGate />
 			</div>
 		{/if}
 	</Card>

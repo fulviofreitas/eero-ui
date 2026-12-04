@@ -7,11 +7,25 @@
   same dialog. The field is local state, reset to `initialValue` each time the dialog opens;
   the caller only sees the trimmed value on submit and owns what happens next (a confirm
   dialog, an optimistic store write, closing the modal).
+
+  `notes` renders safety callouts under the field (a SafetyTag naming the kind, then the text),
+  for a rename whose consequences must be read before Save - the network rename, which is
+  unverified and restarts every eero. The notes describe the input via aria-describedby.
 -->
+<script module lang="ts">
+	import type { SafetyKind } from '$components/common/SafetyTag.svelte';
+
+	export interface RenameNote {
+		kind: SafetyKind;
+		text: string;
+	}
+</script>
+
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import Modal from '$components/common/Modal.svelte';
 	import Button from '$components/common/Button.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
 
 	interface Props {
 		open: boolean;
@@ -20,6 +34,8 @@
 		label?: string;
 		initialValue: string;
 		submitting?: boolean;
+		/** Safety callouts rendered under the field; none by default. */
+		notes?: RenameNote[];
 		onClose: () => void;
 		/** Fired with the trimmed value; never fired for a blank one. */
 		onSubmit: (name: string) => void;
@@ -31,11 +47,14 @@
 		label = 'New name',
 		initialValue,
 		submitting = false,
+		notes = [],
 		onClose,
 		onSubmit
 	}: Props = $props();
 
 	const inputId = `rename-input-${Math.random().toString(36).slice(2)}`;
+
+	const notesId = `${inputId}-notes`;
 
 	let value = $state('');
 
@@ -57,8 +76,30 @@
 	<form class="stack" onsubmit={handleSubmit}>
 		<div class="field">
 			<label class="field-label" for={inputId}>{label}</label>
-			<input id={inputId} class="input" type="text" bind:value disabled={submitting} />
+			<input
+				id={inputId}
+				class="input"
+				type="text"
+				bind:value
+				disabled={submitting}
+				aria-describedby={notes.length ? notesId : undefined}
+			/>
 		</div>
+		{#if notes.length}
+			<div class="stack-sm" id={notesId}>
+				{#each notes as note (note.kind + note.text)}
+					<div
+						class={['callout', note.kind === 'restarts' ? 'callout-warning' : 'callout-info']}
+						role="note"
+					>
+						<div>
+							<p class="callout-title"><SafetyTag kind={note.kind} /></p>
+							<p>{note.text}</p>
+						</div>
+					</div>
+				{/each}
+			</div>
+		{/if}
 		<div class="modal-actions">
 			<Button type="button" onclick={onClose} disabled={submitting}>Cancel</Button>
 			<Button type="submit" variant="primary" disabled={!value.trim()} loading={submitting}>

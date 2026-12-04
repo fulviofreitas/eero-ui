@@ -13,6 +13,10 @@
   stacked in one section. `silent` suppresses the note entirely (children
   still hidden when the gate is off) so a card can render ONE summary note
   itself when any of its gated controls is hidden.
+
+  Note-only usage: without `children` it renders just the operator note when the gate is off,
+  and nothing when it is on - for a card that hides its write controls elsewhere and only needs
+  the explanation: `<ExperimentalGate />`.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -20,7 +24,8 @@
 	import { experimentalWrites } from '#lib/stores/entitlements.js';
 
 	interface Props {
-		children: Snippet;
+		/** The gated controls. Left out, the gate is note-only. */
+		children?: Snippet;
 		/** Hide children when the gate is off, but render no note - the caller renders its own. */
 		silent?: boolean;
 	}
@@ -29,7 +34,7 @@
 </script>
 
 {#if $experimentalWrites}
-	{@render children()}
+	{@render children?.()}
 {:else if !silent}
 	<div class="experimental-gate" role="note">
 		<span class="experimental-gate-icon"><Icon name="lock" size={16} /></span>

@@ -35,8 +35,6 @@
 
 <style>
 	.provider-picker {
-		flex-wrap: wrap;
 		align-self: flex-start;
-		max-width: 100%;
 	}
 </style>

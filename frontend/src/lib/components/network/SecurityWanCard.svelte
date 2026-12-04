@@ -887,9 +887,6 @@
 	/>
 {/snippet}
 
-<!-- Select rows show the current value in the select itself, so the value slot stays empty. -->
-{#snippet noValue()}{/snippet}
-
 {#snippet rangeFields()}
 	<div class="form-grid">
 		<div class="field">
@@ -1009,7 +1006,6 @@
 						label="WPA3 on {item.name}"
 						safety={RESTARTS_UNVERIFIED}
 						disabledReason={gatedReason}
-						value={noValue}
 					>
 						{#snippet control(ctx)}
 							<select
@@ -1080,7 +1076,6 @@
 					help="Wi-Fi 7 devices can use several bands at once."
 					safety={RESTARTS_UNVERIFIED}
 					disabledReason={gatedReason}
-					value={noValue}
 				>
 					{#snippet control(ctx)}
 						<select

@@ -175,7 +175,7 @@
 						</li>
 					{/each}
 				</ul>
-				<div class="notice"><ExperimentalGate>{null}</ExperimentalGate></div>
+				<div class="notice"><ExperimentalGate /></div>
 			{/if}
 		{:else if policies.capable === true}
 			<p class="callout callout-info" role="note">

@@ -8,6 +8,8 @@
  * Coverage:
  * - gate-off hides the Rename button entirely
  * - gate-on shows it
+ * - maintainer decision 3: the rename dialog shows the "Not verified" and "restarts every
+ *   eero" notes inline, and Save performs the write directly (no second confirm dialog)
  * - a 403 `experimental_disabled` response (gate flipped off server-side
  *   after the client already believed it was on) surfaces as an error toast,
  *   not a thrown crash
@@ -19,7 +21,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { http, HttpResponse } from 'msw';
 import { entitlementsStore, uiStore, networksStore, confirmDialog } from '$stores';
@@ -95,6 +97,62 @@ describe('network detail page - rename gate', () => {
 		expect(screen.getByRole('button', { name: /rename/i })).toBeInTheDocument();
 	}, 20000);
 
+	it('shows the unverified and restart notes inside the rename dialog', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		const { Harness, Page } = await importPage();
+		render(Harness, { props: { Page } });
+		await waitForHeading();
+
+		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
+		const dialog = screen.getByRole('dialog', { name: 'Rename Network' });
+		const notes = within(dialog).getAllByRole('note');
+		expect(notes).toHaveLength(2);
+		expect(notes[0]).toHaveTextContent('Not verified');
+		expect(notes[0]).toHaveTextContent('check the name after the restart');
+		expect(notes[1]).toHaveTextContent('Restarts network');
+		expect(notes[1]).toHaveTextContent('Renaming restarts every eero');
+		expect(notes[1]).toHaveTextContent('disconnected for a short time');
+		expect(screen.getByLabelText('New name')).toHaveAccessibleDescription(
+			/Not verified.*Restarts network/s
+		);
+	}, 20000);
+
+	it('renames on Save without a second confirm, then shows the new name', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+		let putCount = 0;
+		server.use(
+			http.put('/api/networks/:networkId/name', async ({ params, request }) => {
+				putCount += 1;
+				const body = (await request.json()) as { name: string };
+				return HttpResponse.json({
+					success: true,
+					changed: true,
+					network_id: params.networkId,
+					name: body.name
+				});
+			})
+		);
+
+		const { Harness, Page } = await importPage();
+		render(Harness, { props: { Page } });
+		await waitForHeading();
+
+		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
+		await fireEvent.input(screen.getByLabelText('New name'), { target: { value: 'Cabin' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+		expect(get(confirmDialog)).toBeNull();
+		await waitFor(
+			() => expect(screen.getByRole('heading', { level: 1, name: 'Cabin' })).toBeInTheDocument(),
+			{ timeout: 15000 }
+		);
+		expect(putCount).toBe(1);
+		expect(get(uiStore).toasts.some((t) => t.type === 'success')).toBe(true);
+	}, 20000);
+
 	it('toasts a 403 experimental_disabled response rather than crashing', async () => {
 		mockEntitlements(true);
 		await entitlementsStore.fetch('network-123');
@@ -115,10 +173,7 @@ describe('network detail page - rename gate', () => {
 		await fireEvent.input(screen.getByLabelText('New name'), { target: { value: 'New Name' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-		const dialog = get(confirmDialog);
-		expect(dialog).not.toBeNull();
-		await dialog!.onConfirm();
-
+		expect(get(confirmDialog)).toBeNull();
 		await waitFor(() => expect(get(uiStore).toasts.some((t) => t.type === 'error')).toBe(true), {
 			timeout: 15000
 		});
