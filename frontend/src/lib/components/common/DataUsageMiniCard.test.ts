@@ -110,7 +110,7 @@ describe('DataUsageMiniCard', () => {
 		});
 
 		await waitFor(() =>
-			expect(screen.getByText('Data usage requires eero Plus/Secure')).toBeInTheDocument()
+			expect(screen.getByText('Data usage needs an eero Plus subscription.')).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});

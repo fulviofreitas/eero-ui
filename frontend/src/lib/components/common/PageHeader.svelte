@@ -1,64 +1,46 @@
 <!--
   PageHeader
 
-  Replaces the `<header class="page-header">` block redefined in 9 route files (see
-  .claude/rules/lessons-learned.md "UI Consistency Patterns"). Title + optional description,
-  with an `actions` snippet for page-level buttons (refresh, export, etc.).
+  The one page header (app.css section 5): an H1 `.t-page-title`, an optional status snippet next
+  to it, a `.t-meta` line under it, and page actions on the right (stacked full width on mobile).
+  Every page renders exactly one. Breadcrumbs, not "Back to ..." links, show where the page sits.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
 	interface Props {
 		title: string;
+		/** One line under the title (string or snippet). */
+		meta?: string | Snippet;
+		/** @deprecated older name of a string `meta`. */
 		description?: string;
+		/** Shown next to the title, e.g. a StatusBadge. */
+		status?: Snippet;
 		actions?: Snippet;
 	}
 
-	let { title, description, actions }: Props = $props();
+	let { title, meta, description, status, actions }: Props = $props();
+
+	const metaContent = $derived(meta ?? description);
 </script>
 
 <header class="page-header">
 	<div class="page-header-text">
-		<h1>{title}</h1>
-		{#if description}
-			<p class="text-muted">{description}</p>
+		<div class="page-title-row">
+			<h1 class="t-page-title">{title}</h1>
+			{#if status}
+				{@render status()}
+			{/if}
+		</div>
+		{#if metaContent}
+			<p class="t-meta">
+				{#if typeof metaContent === 'string'}{metaContent}{:else}{@render metaContent()}{/if}
+			</p>
 		{/if}
 	</div>
 	{#if actions}
-		<div class="page-header-actions">
+		<div class="page-actions">
 			{@render actions()}
 		</div>
 	{/if}
 </header>
-
-<style>
-	.page-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--space-4);
-		margin-bottom: var(--space-6);
-	}
-
-	.page-header-text h1 {
-		margin: 0;
-	}
-
-	.page-header-text p {
-		margin: var(--space-1) 0 0;
-	}
-
-	.page-header-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		flex-shrink: 0;
-	}
-
-	@media (max-width: 768px) {
-		.page-header {
-			flex-direction: column;
-			align-items: stretch;
-		}
-	}
-</style>

@@ -888,7 +888,8 @@ code {
 	font-size: var(--text-sm);
 	gap: var(--space-1);
 }
-.btn-sm svg {
+.btn-sm svg,
+.btn-sm .spinner {
 	width: var(--icon-sm);
 	height: var(--icon-sm);
 }

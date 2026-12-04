@@ -185,7 +185,7 @@
 	</button>
 	{#if open}
 		<div
-			class="dropdown-menu align-{align}"
+			class="menu dropdown-menu align-{align}"
 			role="menu"
 			tabindex="-1"
 			aria-label={label}
@@ -196,7 +196,7 @@
 					bind:this={itemRefs[index]}
 					type="button"
 					role="menuitem"
-					class="dropdown-item"
+					class="menu-item dropdown-item"
 					class:danger={item.danger}
 					tabindex={activeIndex === index ? 0 : -1}
 					disabled={item.disabled}
@@ -218,23 +218,10 @@
 		display: inline-block;
 	}
 
-	.dropdown-trigger {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
 	.dropdown-menu {
 		position: absolute;
-		top: 100%;
-		margin-top: var(--space-1);
-		background: var(--color-bg-secondary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-lg);
-		min-width: 180px;
+		top: calc(100% + var(--space-1));
 		z-index: var(--z-dropdown);
-		padding: var(--space-1) 0;
 	}
 
 	.dropdown-menu.align-right {
@@ -245,31 +232,9 @@
 		left: 0;
 	}
 
-	.dropdown-item {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		text-align: left;
-		background: none;
-		border: none;
-		cursor: pointer;
-		color: var(--color-text-primary);
-		font-size: var(--text-base);
-	}
-
-	.dropdown-item:hover:not(:disabled),
-	.dropdown-item:focus-visible {
-		background-color: var(--color-bg-tertiary);
-	}
-
 	.dropdown-item:disabled {
-		opacity: 0.5;
+		color: var(--color-text-disabled);
+		background: none;
 		cursor: not-allowed;
-	}
-
-	.dropdown-item.danger {
-		color: var(--color-danger);
 	}
 </style>

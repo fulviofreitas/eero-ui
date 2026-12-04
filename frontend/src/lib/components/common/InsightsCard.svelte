@@ -105,14 +105,10 @@
 		aria-labelledby="tab-{cardState.insightType}"
 	>
 		{#if cardState.premiumRequired}
-			<div class="premium-note" role="note">
-				<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
-				<div>
-					<p class="premium-note-title">Insights requires eero Plus/Secure</p>
-					<p class="premium-note-description text-muted">
-						Upgrade the network's subscription to unlock this card.
-					</p>
-				</div>
+			<div class="locked" role="note">
+				<Icon name="lock" />
+				<span class="locked-text">Insights needs an eero Plus subscription.</span>
+				<span class="badge badge-premium">eero Plus</span>
 			</div>
 		{:else if cardState.error}
 			<ErrorState message={cardState.error} onRetry={() => load()} />
@@ -145,28 +141,8 @@
 		font-size: var(--text-sm);
 	}
 
-	.premium-note {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		border: 1px dashed var(--color-border);
-		border-radius: var(--radius-md);
-		background-color: var(--color-bg-secondary);
-	}
-
-	.premium-note-icon {
-		color: var(--color-text-muted);
-		flex-shrink: 0;
-	}
-
-	.premium-note-title {
-		margin: 0 0 var(--space-1);
-		font-weight: 500;
-	}
-
-	.premium-note-description {
-		margin: 0;
-		font-size: var(--text-sm);
+	.locked-text {
+		flex: 1;
+		min-width: 0;
 	}
 </style>

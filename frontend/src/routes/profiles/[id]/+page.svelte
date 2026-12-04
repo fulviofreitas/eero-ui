@@ -224,7 +224,7 @@
 				</Button>
 
 				<Button
-					variant={profile!.paused ? 'primary' : 'warning'}
+					variant={profile!.paused ? 'primary' : 'secondary'}
 					icon={profile!.paused ? 'play' : 'pause'}
 					onclick={handleTogglePause}
 					loading={actionLoading}

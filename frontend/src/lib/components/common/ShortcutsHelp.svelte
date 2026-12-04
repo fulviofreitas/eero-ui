@@ -32,7 +32,7 @@
 				<span class="shortcut-keys">
 					{#each shortcut.keys as key, i (key)}
 						{#if i > 0}<span class="shortcut-plus">+</span>{/if}
-						<kbd>{keyLabel(key)}</kbd>
+						<kbd class="kbd">{keyLabel(key)}</kbd>
 					{/each}
 				</span>
 			</li>
@@ -70,19 +70,5 @@
 
 	.shortcut-plus {
 		color: var(--color-text-muted);
-	}
-
-	kbd {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 1.5rem;
-		padding: 2px 6px;
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		background: var(--color-bg-tertiary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
-		color: var(--color-text-primary);
 	}
 </style>

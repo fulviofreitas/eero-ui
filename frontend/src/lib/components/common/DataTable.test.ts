@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import DataTable, { type DataTableColumn } from './DataTable.svelte';
 
@@ -367,5 +367,92 @@ describe('DataTable', () => {
 		const bravoRow = screen.getByText('Bravo').closest('tr')!;
 		expect(bravoRow).not.toHaveAttribute('role');
 		expect(bravoRow).not.toHaveAttribute('tabindex');
+	});
+
+	describe('table views', () => {
+		const originalWidth = window.innerWidth;
+		const setWidth = (width: number) =>
+			Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+
+		afterEach(() => setWidth(originalWidth));
+
+		const wrap = () => document.querySelector('.table-wrap') as HTMLElement;
+
+		it('defaults to the Detailed view on a wide viewport and offers the view switch', () => {
+			setWidth(1280);
+			render(DataTable, { props: { id: 'v-wide', label: 'Devices', columns, rows, getRowId } });
+			expect(wrap()).toHaveAttribute('data-view', 'detailed');
+			expect(screen.getByRole('group', { name: 'View for Devices' })).toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Detailed view' })).toHaveAttribute(
+				'aria-pressed',
+				'true'
+			);
+		});
+
+		it('defaults to the List view below 768 px', () => {
+			setWidth(390);
+			render(DataTable, { props: { id: 'v-narrow', columns, rows, getRowId } });
+			expect(wrap()).toHaveAttribute('data-view', 'list');
+		});
+
+		it('switches view, persists it per table, and restores it on the next mount', async () => {
+			setWidth(1280);
+			const first = render(DataTable, { props: { id: 'v-persist', columns, rows, getRowId } });
+			await fireEvent.click(screen.getByRole('button', { name: 'Compact view' }));
+			expect(wrap()).toHaveAttribute('data-view', 'compact');
+			expect(localStorage.getItem('datatable:v-persist:view')).toBe('compact');
+			first.unmount();
+
+			render(DataTable, { props: { id: 'v-persist', columns, rows, getRowId } });
+			expect(wrap()).toHaveAttribute('data-view', 'compact');
+		});
+
+		it('labels every cell with its column and marks the primary cell for the List view', () => {
+			render(DataTable, {
+				props: { id: 'v-labels', columns, rows, getRowId, selectable: true }
+			});
+			const firstRow = within(screen.getByRole('table')).getAllByRole('row')[1];
+			const cells = firstRow.querySelectorAll('td');
+			expect(cells[0]).toHaveClass('is-check');
+			expect(cells[1]).toHaveAttribute('data-l', 'Name');
+			expect(cells[1]).toHaveClass('is-primary');
+			expect(cells[2]).toHaveAttribute('data-l', 'IP');
+			expect(cells[2]).not.toHaveClass('is-primary');
+		});
+
+		it('keeps the header row in the DOM and sort working through a select in List view', async () => {
+			setWidth(390);
+			render(DataTable, { props: { id: 'v-list-sort', columns, rows, getRowId } });
+			expect(screen.getByRole('columnheader', { name: /^Name/ })).toBeInTheDocument();
+
+			const select = screen.getByRole('combobox', { name: 'Sort by' });
+			await fireEvent.change(select, { target: { value: 'name:ascending' } });
+			expect(bodyRowNames()).toEqual(['Alpha', 'Bravo']);
+			expect(screen.getByRole('columnheader', { name: /^Name/ })).toHaveAttribute(
+				'aria-sort',
+				'ascending'
+			);
+
+			await fireEvent.change(select, { target: { value: 'name:descending' } });
+			expect(bodyRowNames()).toEqual(['Bravo', 'Alpha']);
+		});
+
+		it('keeps selection working in the List view', async () => {
+			setWidth(390);
+			const onSelectionChange = vi.fn();
+			render(DataTable, {
+				props: { id: 'v-list-select', columns, rows, getRowId, selectable: true, onSelectionChange }
+			});
+			await fireEvent.click(screen.getByRole('checkbox', { name: 'Select row 1' }));
+			expect([...onSelectionChange.mock.lastCall![0]]).toEqual(['1']);
+		});
+
+		it('hides the switch when showViewSwitch is false but still honours a given view', () => {
+			render(DataTable, {
+				props: { id: 'v-external', columns, rows, getRowId, showViewSwitch: false, view: 'list' }
+			});
+			expect(screen.queryByRole('button', { name: 'List view' })).toBeNull();
+			expect(wrap()).toHaveAttribute('data-view', 'list');
+		});
 	});
 });

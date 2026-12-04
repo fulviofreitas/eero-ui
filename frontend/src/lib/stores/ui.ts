@@ -25,8 +25,13 @@ const MAX_TOASTS = 5;
 interface ConfirmDialog {
 	title: string;
 	message: string;
-	/** Optional bullet points rendered under the message (e.g. multiple distinct warnings). */
+	/** Optional bullet points rendered under the message: the consequences of confirming. */
 	details?: string[];
+	/**
+	 * Optional current/new table for settings-class reviews, one row per changed setting.
+	 * Empty values render as an em dash.
+	 */
+	changes?: { label: string; current: string; next: string }[];
 	confirmText?: string;
 	cancelText?: string;
 	danger?: boolean;

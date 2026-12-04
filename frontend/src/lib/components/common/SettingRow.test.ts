@@ -53,4 +53,38 @@ describe('SettingRow', () => {
 
 		expect(screen.getByText('Derived from subnet IP')).toBeInTheDocument();
 	});
+
+	it('shows safety tags next to the label', () => {
+		render(SettingRow, {
+			props: { label: 'DNS mode', value: 'Automatic', safety: ['restarts', 'unverified'] }
+		});
+		expect(screen.getByText('Restarts network')).toBeInTheDocument();
+		expect(screen.getByText('Not verified')).toBeInTheDocument();
+	});
+
+	it('accepts help as the name for the line under the label', () => {
+		render(SettingRow, { props: { label: 'Band steering', help: 'Moves devices to 5 GHz' } });
+		expect(screen.getByText('Moves devices to 5 GHz')).toHaveClass('setting-help');
+	});
+
+	it('shows a disabled reason visibly and passes it to the control as aria-describedby', () => {
+		const control = createRawSnippet((ctx: () => { describedBy: string | undefined }) => ({
+			render: () =>
+				`<input type="checkbox" role="switch" aria-label="UPnP" aria-describedby="${ctx().describedBy ?? ''}" disabled />`
+		}));
+		render(SettingRow, {
+			props: {
+				label: 'UPnP',
+				help: 'Lets apps open ports',
+				value: 'Off',
+				control,
+				disabledReason: 'Disabled by operator'
+			}
+		});
+		const reason = screen.getByText('Disabled by operator');
+		expect(reason).toHaveClass('disabled-reason');
+		expect(screen.getByRole('switch', { name: 'UPnP' })).toHaveAccessibleDescription(
+			'Lets apps open ports Disabled by operator'
+		);
+	});
 });

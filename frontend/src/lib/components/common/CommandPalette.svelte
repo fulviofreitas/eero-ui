@@ -376,7 +376,12 @@
 
 	.cp-input:focus {
 		outline: none;
-		box-shadow: none;
+	}
+
+	.cp-input-wrapper:focus-within {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 0;
+		border-color: var(--color-focus);
 	}
 
 	.cp-results {

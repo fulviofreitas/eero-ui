@@ -91,7 +91,7 @@
 {#snippet deviceActionsCell(device: ProfileDevice)}
 	<Button
 		size="sm"
-		variant={device.paused ? 'primary' : 'warning'}
+		variant={device.paused ? 'primary' : 'secondary'}
 		onclick={(e) => {
 			e.stopPropagation();
 			onPauseDevice(device);
@@ -199,7 +199,7 @@
 					<div class="device-actions">
 						<Button
 							size="sm"
-							variant={device.paused ? 'primary' : 'warning'}
+							variant={device.paused ? 'primary' : 'secondary'}
 							icon={device.paused ? 'play' : 'pause'}
 							onclick={(e) => {
 								e.preventDefault();

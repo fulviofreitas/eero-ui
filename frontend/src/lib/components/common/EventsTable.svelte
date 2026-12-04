@@ -29,9 +29,18 @@
 		loading?: boolean;
 		emptyTitle?: string;
 		emptyDescription?: string;
+		/** Accessible name of the table and its view switch. */
+		label?: string;
 	}
 
-	let { id, events, loading = false, emptyTitle = 'No events', emptyDescription }: Props = $props();
+	let {
+		id,
+		events,
+		loading = false,
+		emptyTitle = 'No events',
+		emptyDescription,
+		label = 'Events'
+	}: Props = $props();
 
 	const TIME_KEYS = ['timestamp', 'time', 'created_at', 'occurred_at', 'date'];
 	const TYPE_KEYS = ['type', 'category', 'event_type', 'kind'];
@@ -101,6 +110,7 @@
 			cols.push({
 				key: 'message',
 				header: 'Message',
+				primary: true,
 				accessor: ({ event }) => (event[mKey] != null ? String(event[mKey]) : '—')
 			});
 		}
@@ -128,6 +138,7 @@
 
 <DataTable
 	id="events-{id}"
+	{label}
 	{columns}
 	rows={rowsWithIndex}
 	{getRowId}
@@ -144,6 +155,7 @@
 
 	.event-details summary {
 		cursor: pointer;
+		min-height: 24px;
 		color: var(--color-text-secondary);
 		font-size: var(--text-sm);
 	}

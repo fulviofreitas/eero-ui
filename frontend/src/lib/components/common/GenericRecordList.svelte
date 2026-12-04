@@ -46,10 +46,10 @@
 {#if records.length === 0}
 	<EmptyState title={emptyTitle} description={emptyDescription} />
 {:else}
-	<div class="record-list">
+	<div class="stack">
 		{#each records as record, index (index)}
-			<section class="record">
-				<h4 class="record-heading">{recordLabel(record, index)}</h4>
+			<section class="tile">
+				<h4 class="t-label">{recordLabel(record, index)}</h4>
 				{#each fieldsOf(record) as [key, value] (key)}
 					<InfoRow label={key} value={summarize(value)} mono={typeof value !== 'object'} />
 				{/each}
@@ -59,22 +59,7 @@
 {/if}
 
 <style>
-	.record-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-	}
-
-	.record {
-		padding: var(--space-3);
-		border: 1px solid var(--color-border-muted);
-		border-radius: var(--radius-md);
-	}
-
-	.record-heading {
-		margin: 0 0 var(--space-2);
-		font-size: var(--text-sm);
-		font-weight: 600;
-		color: var(--color-text-secondary);
+	.tile h4 {
+		margin: 0;
 	}
 </style>

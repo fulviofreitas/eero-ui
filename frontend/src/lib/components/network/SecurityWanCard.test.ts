@@ -311,7 +311,7 @@ describe('SecurityWanCard', () => {
 		expect(row6).not.toBeNull();
 		expect(row24!.querySelector('.badge')?.textContent?.trim()).toBe('WPA3');
 		expect(row6!.querySelector('.badge')?.textContent?.trim()).toBe('WPA2');
-		expect(row6).toHaveClass('readonly');
+		expect(row6).toHaveClass('is-readonly');
 	});
 
 	it('renders the fast transition badge as Disabled from {fast_transition: false}', async () => {
@@ -361,7 +361,7 @@ describe('SecurityWanCard', () => {
 
 		const row = screen.getByText('IPv6 name servers').closest('.setting-row');
 		expect(row).not.toBeNull();
-		expect(row).toHaveClass('readonly');
+		expect(row).toHaveClass('is-readonly');
 		expect(screen.getByText('1.1.1.1, 8.8.8.8')).toBeInTheDocument();
 	});
 

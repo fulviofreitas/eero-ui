@@ -1,28 +1,71 @@
 <!--
   Card
 
-  Generic surface container, extracted from the `.card`/`.card-header` rules duplicated ad hoc
-  across route files. Padding variants and an optional `actions` snippet next to the title.
+  The one card: `.card` with an optional `.card-header` (title, meta line, actions), a
+  `.card-body` and an optional `.card-footer` (app.css section 7).
+
+  - `level` picks the heading element (H2 by default, H3 for a card nested under an H2 section),
+    so the page outline never skips a level. The section is labelled by its heading.
+  - `meta` is a short secondary line under the title (string or snippet).
+  - `flush` removes the body padding (tables, list rows, setting lists that carry their own).
+  - `danger` is the "Danger zone" variant.
+  - `padding` is kept for older call sites: `'none'` means `flush`; other values are ignored.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
 	interface Props {
 		title?: string;
-		padding?: 'none' | 'sm' | 'md' | 'lg';
+		/** Heading element for the title: 2 (default) or 3. */
+		level?: 2 | 3;
+		meta?: string | Snippet;
 		actions?: Snippet;
+		footer?: Snippet;
+		/** Body without padding, for tables and lists that bring their own. */
+		flush?: boolean;
+		danger?: boolean;
+		/** @deprecated use `flush`. `'none'` maps to `flush`. */
+		padding?: 'none' | 'sm' | 'md' | 'lg';
+		class?: string;
 		children: Snippet;
 	}
 
-	let { title, padding = 'md', actions, children }: Props = $props();
+	let {
+		title,
+		level = 2,
+		meta,
+		actions,
+		footer,
+		flush = false,
+		danger = false,
+		padding,
+		class: className,
+		children
+	}: Props = $props();
+
+	const uid = $props.id();
+	const titleId = `card-title-${uid}`;
+	const isFlush = $derived(flush || padding === 'none');
 </script>
 
-<section class="card card-padding-{padding}">
-	{#if title || actions}
+<section
+	class={['card', danger && 'card-danger', className].filter(Boolean).join(' ')}
+	aria-labelledby={title ? titleId : undefined}
+>
+	{#if title || actions || meta}
 		<div class="card-header">
-			{#if title}
-				<h3 class="card-title">{title}</h3>
-			{/if}
+			<div class="card-header-text">
+				{#if title}
+					<svelte:element this={`h${level}`} id={titleId} class="t-card-title">
+						{title}
+					</svelte:element>
+				{/if}
+				{#if meta}
+					<p class="t-meta">
+						{#if typeof meta === 'string'}{meta}{:else}{@render meta()}{/if}
+					</p>
+				{/if}
+			</div>
 			{#if actions}
 				<div class="card-actions">
 					{@render actions()}
@@ -30,62 +73,12 @@
 			{/if}
 		</div>
 	{/if}
-	<div class="card-body">
+	<div class={['card-body', isFlush && 'flush'].filter(Boolean).join(' ')}>
 		{@render children()}
 	</div>
+	{#if footer}
+		<div class="card-footer">
+			{@render footer()}
+		</div>
+	{/if}
 </section>
-
-<style>
-	.card {
-		background-color: var(--color-bg-secondary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-	}
-
-	.card-padding-none {
-		padding: 0;
-	}
-	.card-padding-none .card-header {
-		padding: var(--space-3) var(--space-4);
-	}
-
-	.card-padding-sm {
-		padding: var(--space-3);
-	}
-
-	.card-padding-md {
-		padding: var(--space-4);
-	}
-
-	.card-padding-lg {
-		padding: var(--space-6);
-	}
-
-	.card-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-3);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.card-padding-none .card-header {
-		margin-bottom: 0;
-	}
-
-	.card-title {
-		margin: 0;
-		font-size: var(--text-lg);
-	}
-
-	.card-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.card-padding-none .card-body {
-		padding: var(--space-4);
-	}
-</style>

@@ -104,7 +104,13 @@ export const ICON_PATHS: Record<string, string> = {
 	search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
 	// A9 (WP9 a11y fix): replaces bare ▶/⏸ glyphs inside button labels.
 	play: 'M6 4l14 8-14 8z',
-	pause: 'M6 4h4v16H6zM14 4h4v16h-4z'
+	pause: 'M6 4h4v16H6zM14 4h4v16h-4z',
+
+	// Table views (TableViewSwitch) and breadcrumbs
+	'view-detailed': 'M3 4h18v7H3zM3 13h18v7H3zM6 7h8M6 16h8',
+	'view-compact': 'M3 4h18M3 9h18M3 14h18M3 19h18',
+	'view-list': 'M3 5h4v4H3zM3 15h4v4H3zM10 6h11M10 9h7M10 16h11M10 19h7',
+	'chevron-right': 'M9 18l6-6-6-6'
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

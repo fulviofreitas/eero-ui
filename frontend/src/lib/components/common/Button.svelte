@@ -1,19 +1,21 @@
 <!--
   Button
 
-  The canonical button for every page/card/form/dialog action in this app. Wraps the shared
-  `.btn`/`.btn-*` utility classes (app.css, "Button" section) so loading state (spinner +
-  `aria-busy`, auto-disabled), the leading icon, and attribute forwarding don't have to be
-  hand-rolled at every call site.
+  The one button for every page, card, form and dialog action. Renders the global `.btn` classes
+  (app.css section 8).
 
-  Size policy (enforced visually by app.css's `.btn`/`.btn-sm` min-height, not just by convention):
-  - `md` (default) - every page/card/form/dialog action, including DetailHeader action rows and
-    card header/body actions. This is the right default for almost everything.
-  - `sm` - ONLY for dense in-row actions inside tables/lists (DataTable rows, record lists,
-    schedule rows, chip-like inline actions). Never mix `sm` and `md` buttons in the same row.
+  Variants:
+  - `secondary` (default): most actions.
+  - `primary`: the one main action of a view.
+  - `danger`: red fill, only for an irreversible or network-restarting action inside a dialog.
+  - `danger-outline`: destructive actions outside dialogs (danger zone, row actions).
+  - `ghost`: low-emphasis actions in dense places (toolbars, row kebabs).
 
-  Icon-only buttons (no visible text) MUST pass `label` so the rendered `aria-label` describes
-  the action to assistive tech; `children` is optional for exactly that case.
+  Sizes: `md` (36 px, default) and `sm` (28 px, dense rows and toolbars).
+
+  Icon-only buttons (no `children`) must pass `label`: it becomes the accessible name and the
+  hover title. While `loading`, the button shows a spinner in place of the icon, keeps its
+  label, and is disabled with `aria-busy`.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -21,19 +23,23 @@
 	import Icon from './Icon.svelte';
 	import type { IconName } from '#lib/icons/paths.js';
 
-	interface Props extends Omit<HTMLButtonAttributes, 'type' | 'disabled' | 'class' | 'children'> {
-		variant?: 'primary' | 'secondary' | 'danger' | 'warning' | 'ghost';
+	export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'danger-outline' | 'ghost';
+
+	type BaseProps = Omit<HTMLButtonAttributes, 'type' | 'disabled' | 'class' | 'children'> & {
+		variant?: ButtonVariant;
 		size?: 'sm' | 'md';
 		type?: 'button' | 'submit';
 		disabled?: boolean;
 		loading?: boolean;
 		icon?: IconName;
 		class?: string;
-		/** Required for icon-only buttons (no `children`) - becomes the button's aria-label. */
-		label?: string;
 		onclick?: (event: MouseEvent) => void;
-		children?: Snippet;
-	}
+	};
+
+	/** With visible text, `label` is optional; an icon-only button must name itself with `label`. */
+	type Props =
+		| (BaseProps & { children: Snippet; label?: string })
+		| (BaseProps & { children?: undefined; label: string });
 
 	let {
 		variant = 'secondary',
@@ -50,19 +56,30 @@
 	}: Props = $props();
 
 	const isDisabled = $derived(disabled || loading);
+	const iconOnly = $derived(!children);
 </script>
 
 <button
 	{...rest}
 	{type}
-	class={['btn', `btn-${variant}`, size === 'sm' && 'btn-sm', className].filter(Boolean).join(' ')}
+	class={[
+		'btn',
+		`btn-${variant}`,
+		size === 'sm' && 'btn-sm',
+		iconOnly && 'btn-icon',
+		loading && 'is-loading',
+		className
+	]
+		.filter(Boolean)
+		.join(' ')}
 	disabled={isDisabled}
 	aria-busy={loading}
 	aria-label={label ?? rest['aria-label']}
+	title={rest.title ?? (iconOnly ? label : undefined)}
 	onclick={(e) => onclick?.(e)}
 >
 	{#if loading}
-		<span class="loading-spinner" aria-hidden="true"></span>
+		<span class="spinner" aria-hidden="true"></span>
 	{:else if icon}
 		<Icon name={icon} />
 	{/if}
@@ -70,11 +87,3 @@
 		{@render children()}
 	{/if}
 </button>
-
-<style>
-	button.btn-sm .loading-spinner {
-		width: 12px;
-		height: 12px;
-		border-width: 2px;
-	}
-</style>

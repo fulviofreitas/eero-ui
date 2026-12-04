@@ -54,9 +54,11 @@
 </script>
 
 <Modal {open} {title} {onClose}>
-	<form onsubmit={handleSubmit}>
-		<label class="modal-label" for={inputId}>{label}</label>
-		<input id={inputId} class="modal-input" type="text" bind:value disabled={submitting} />
+	<form class="stack" onsubmit={handleSubmit}>
+		<div class="field">
+			<label class="field-label" for={inputId}>{label}</label>
+			<input id={inputId} class="input" type="text" bind:value disabled={submitting} />
+		</div>
 		<div class="modal-actions">
 			<Button type="button" onclick={onClose} disabled={submitting}>Cancel</Button>
 			<Button type="submit" variant="primary" disabled={!value.trim()} loading={submitting}>
@@ -67,35 +69,9 @@
 </Modal>
 
 <style>
-	.modal-label {
-		display: block;
-		font-size: 0.875rem;
-		color: var(--color-text-secondary);
-		margin-bottom: var(--space-2);
-	}
-
-	.modal-input {
-		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-		box-sizing: border-box;
-	}
-
-	.modal-input:focus {
-		border-color: var(--color-accent);
-	}
-
-	.modal-input:focus-visible {
-		box-shadow: var(--focus-ring);
-	}
-
 	.modal-actions {
 		display: flex;
 		justify-content: flex-end;
-		gap: var(--space-3);
+		gap: var(--space-2);
 	}
 </style>
