@@ -6,11 +6,8 @@
 
   - Set: input + "Generate" (16 printable-ASCII characters), 8-63 chars,
     never displayed again after submit.
-  - Clear: requires an explicit "I understand this opens the network"
-    acknowledgement before the danger dialog can be opened (the shared
-    `ConfirmDialog` has no slot for embedded controls, so the checkbox
-    gates the dialog rather than living inside it) - the dialog itself
-    carries the "the network becomes OPEN" wording.
+  - Clear: opens a danger dialog that says the network becomes OPEN, the same
+    flow as the guest password card (no separate acknowledgement checkbox).
   - `reboot_expected: false` - this disconnects clients while it takes
     effect but does not reboot the mesh, so a static "clients will
     reconnect" note is shown instead of a settings-class applying state.
@@ -37,7 +34,6 @@
 
 	let password = $state('');
 	let showPassword = $state(false);
-	let openAcknowledged = $state(false);
 	let submitError: string | null = $state(null);
 	let lastNote: string | null = $state(null);
 
@@ -55,7 +51,7 @@
 	});
 
 	const canSet = $derived(password.length > 0 && !validationError && !passwordState.applying);
-	const canClear = $derived(openAcknowledged && !passwordState.applying);
+	const canClear = $derived(!passwordState.applying);
 
 	function generatePassword(): string {
 		const bytes = new Uint32Array(GENERATED_LENGTH);
@@ -137,7 +133,6 @@
 		lastNote = null;
 		try {
 			const result = await networkPasswordStore.clearPassword(networkId);
-			openAcknowledged = false;
 			lastNote = result.open_network
 				? 'The network is now open. Clients will reconnect automatically.'
 				: null;
@@ -154,21 +149,15 @@
 		     the card header. Clear is secondary like the guest network's; the dialog carries the
 		     danger. -->
 		<SafetyTag kind="unverified" />
-		<span class="row">
-			<Button
-				type="button"
-				variant="secondary"
-				onclick={requestClearPassword}
-				disabled={!canClear}
-				loading={passwordState.applying}
-				aria-describedby={canClear ? undefined : 'network-password-clear-reason'}
-			>
-				Clear password
-			</Button>
-			{#if !canClear && !passwordState.applying}
-				<span class="disabled-reason" id="network-password-clear-reason">Tick the box first</span>
-			{/if}
-		</span>
+		<Button
+			type="button"
+			variant="secondary"
+			onclick={requestClearPassword}
+			disabled={!canClear}
+			loading={passwordState.applying}
+		>
+			Clear password
+		</Button>
 		<Button
 			type="button"
 			variant="primary"
@@ -226,13 +215,5 @@
 		{#if lastNote}
 			<p class="t-meta" role="status">{lastNote}</p>
 		{/if}
-
-		<div class="subsection">
-			<h3 class="t-eyebrow">Remove password</h3>
-			<label class="check">
-				<input type="checkbox" bind:checked={openAcknowledged} disabled={passwordState.applying} />
-				I understand clearing the password opens this network to anyone in range.
-			</label>
-		</div>
 	</div>
 </Card>

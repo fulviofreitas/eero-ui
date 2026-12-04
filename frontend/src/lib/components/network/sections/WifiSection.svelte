@@ -2,8 +2,8 @@
   WifiSection
 
   `/network/:id/wifi`: the main Wi-Fi password and the guest network side by side, then the
-  Wi-Fi security rows (most restart the network, so the section carries the banner; each of
-  those rows carries the one "Restarts network" tag).
+  Wi-Fi security rows. The restart banner sits at the top, as in every other section; each
+  row that restarts the network carries the one "Restarts network" tag.
 -->
 <script lang="ts">
 	import { api } from '$api/client';
@@ -44,6 +44,7 @@
 	}
 </script>
 
+<RestartCallout eeroCount={network.eero_count} />
 <section class="grid" aria-label="Wi-Fi passwords">
 	<div class="span-6" id="wifi-password">
 		<NetworkPasswordCard networkId={network.id} />
@@ -57,5 +58,4 @@
 		<GuestPasswordCard networkId={network.id} />
 	</div>
 </section>
-<RestartCallout eeroCount={network.eero_count} />
 <SecurityWanCard networkId={network.id} section="wifi" {network} />

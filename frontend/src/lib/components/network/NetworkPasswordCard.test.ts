@@ -5,7 +5,7 @@
  * - Generate fills the password field with a 16-character value
  * - Set Password goes through ConfirmDialog before any PUT fires, and the
  *   submitted password is never rendered back
- * - Clear is disabled until the "opens the network" checkbox is acknowledged
+ * - Clear needs no checkbox: it is enabled and the danger dialog carries the warning
  * - Clear goes through ConfirmDialog carrying the "network becomes OPEN"
  *   wording
  * - a 422 response on Set surfaces inline, not as a toast
@@ -86,17 +86,14 @@ describe('NetworkPasswordCard', () => {
 		expect(screen.queryByText(generated)).not.toBeInTheDocument();
 	});
 
-	it('disables Clear until the open-network acknowledgement checkbox is checked', async () => {
+	it('offers Clear without a separate acknowledgement checkbox', () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
-		expect(screen.getByRole('button', { name: 'Clear password' })).toBeDisabled();
-
-		await fireEvent.click(screen.getByRole('checkbox'));
+		expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Clear password' })).not.toBeDisabled();
 	});
 
 	it('Clear goes through ConfirmDialog carrying "network becomes OPEN" wording', async () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
-		await fireEvent.click(screen.getByRole('checkbox'));
 
 		let deleteCalls = 0;
 		server.use(
