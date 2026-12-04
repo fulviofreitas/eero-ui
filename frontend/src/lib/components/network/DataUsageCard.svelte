@@ -33,6 +33,7 @@
 		downloadOf,
 		uploadOf,
 		usageDeviceIdentity,
+		usagePointLabel,
 		type UsageDeviceIdentity
 	} from '#lib/utils/data-usage.js';
 
@@ -291,7 +292,7 @@
 				<GenericRecordList
 					records={network.data.values}
 					emptyTitle="No usage data"
-					recordLabel={(_r, i) => `Entry ${i + 1}`}
+					recordLabel={usagePointLabel}
 				/>
 			{/if}
 		</div>

@@ -8,6 +8,7 @@
  *   `download_bytes`/`upload_bytes`/`values: [{time, download, upload}]` shape (consistency
  *   pass, 2026-10-07 - confirms this card needed no change once the backend started
  *   returning that shape)
+ * - fallback records are labelled by their date and time
  * - switching the range selector re-fetches with the new range
  * - a 402 renders the upsell notice, not an error
  * - a 5xx (after both GET retries) renders ErrorState with a working retry
@@ -72,6 +73,27 @@ describe('DataUsageMiniCard', () => {
 
 		await waitFor(() => expect(screen.getByText('1.0 GB')).toBeInTheDocument());
 		expect(screen.getByRole('img', { name: /latest/ })).toBeInTheDocument();
+	});
+
+	it('labels fallback records by their date and time, not "Entry N"', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/data-usage/profiles/:profileId', () =>
+				HttpResponse.json({
+					download_bytes: 0,
+					upload_bytes: 0,
+					values: [{ time: '2026-01-02T12:00:00Z', sessions: 3 }],
+					raw: {}
+				})
+			)
+		);
+
+		render(DataUsageMiniCard, {
+			props: { networkId: 'network-123', entity: 'profile', entityId: 'profile-1' }
+		});
+
+		const heading = await screen.findByRole('heading', { level: 4 });
+		expect(heading.textContent).not.toMatch(/entry/i);
+		expect(heading.textContent).toMatch(/Jan/);
 	});
 
 	it('re-fetches with the new range when the selector changes', async () => {

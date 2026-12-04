@@ -19,7 +19,7 @@
 	import TimeSeriesChart from '#lib/components/charts/TimeSeriesChart.svelte';
 	import { seriesToken, withAlpha } from '#lib/charts/defaults.js';
 	import { formatBytes } from '#lib/utils/format-bytes.js';
-	import { deriveTimeSeries } from '#lib/utils/data-usage.js';
+	import { deriveTimeSeries, usagePointLabel } from '#lib/utils/data-usage.js';
 
 	interface Props {
 		networkId: string;
@@ -115,7 +115,7 @@
 			<GenericRecordList
 				records={cardState.data.values}
 				emptyTitle="No usage data"
-				recordLabel={(_r, i) => `Entry ${i + 1}`}
+				recordLabel={usagePointLabel}
 			/>
 		{/if}
 	{/if}
