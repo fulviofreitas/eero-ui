@@ -53,7 +53,7 @@ Metrics are collected by eero-ui's **own collector** (a task inside the FastAPI 
 
 ## Write gates
 
-Every write that eero-ui has **not** verified end-to-end against a live network sits behind `EERO_DASHBOARD_EXPERIMENTAL_WRITES`. With the flag off the routes exist but answer `403 {"type": "experimental_disabled"}`, and the UI hides the controls (the flag is reported by `GET /api/health` as `experimental_writes`). The verified writes — LED on/off and brightness, device rename and type, block and unblock (block live-verified 2026-10-06), guest network enable/disable and password, speed test, reboot one eero, SQM (eero-api 8.4.3; still behind the reboot-warning confirmation), profile schedule create, delete, clear all and bedtime (eero-api 8.4.4), and profile create and delete, profile schedule update and power-saving schedule create, update and delete (eero-api 8.5.3) — are always available. Profile rename, assign devices, pause/unpause, blocked applications, per-profile content categories and the power-saving on/off toggle stay gated.
+Every write that eero-ui has **not** verified end-to-end against a live network sits behind `EERO_DASHBOARD_EXPERIMENTAL_WRITES`. With the flag off the routes exist but answer `403 {"type": "experimental_disabled"}`, and the UI either shows those controls disabled, marked "Disabled by operator", or replaces them with a short operator note (for example the backup-internet toggle and access-point actions) (the flag is reported by `GET /api/health` as `experimental_writes`). The verified writes — LED on/off and brightness, device rename and type, block and unblock (block live-verified 2026-10-06), guest network enable/disable and password, speed test, reboot one eero, SQM (eero-api 8.4.3; still behind the reboot-warning confirmation), profile schedule create, delete, clear all and bedtime (eero-api 8.4.4), and profile create and delete, profile schedule update and power-saving schedule create, update and delete (eero-api 8.5.3) — are always available. Profile rename, assign devices, pause/unpause, blocked applications, per-profile content categories and the power-saving on/off toggle stay gated.
 
 Account e-mail and phone changes additionally need `EERO_DASHBOARD_ACCOUNT_IDENTITY_WRITES=true`, because an eero-ui session is the whole eero account: whoever can reach the dashboard could otherwise re-home the account's recovery identity. See [[Security]].
 
@@ -61,7 +61,7 @@ Live WAN throughput (`EERO_DASHBOARD_WAN_LIVE_USAGE=true`) is opt-in for cost, n
 
 ## Upgrading to 6.0
 
-6.0 is a breaking major. Read [[Troubleshooting#backup-and-rollback]] before starting; the full operational runbook (backup, deploy, smoke test, history-continuity check, rollback) is `claude/docs/runbook-6.0-upgrade.md` in the context repo.
+6.0 is a breaking major. Read [[Troubleshooting#backup-and-rollback]] before starting; it covers the backup, the smoke test, the history-continuity check and rollback.
 
 What changes for an existing deployment:
 
@@ -79,7 +79,7 @@ What changes for an existing deployment:
 
 Steps:
 
-1. Back up the `eero-data` volume (session and VictoriaMetrics data) as described in the runbook.
+1. Back up the `eero-data` volume (session and VictoriaMetrics data) as described in [[Troubleshooting#backup-and-rollback]].
 2. Remove `EERO_EXPORTER_SESSION_PATH` and `EERO_DASHBOARD_METRICS_ENDPOINT_ENABLED` from your compose file or manifest. Decide whether you need `EERO_DASHBOARD_EXPERIMENTAL_WRITES` or `EERO_DASHBOARD_ACCOUNT_IDENTITY_WRITES`; leave both unset unless you do.
 3. Start the 6.0 image against the same volume. Existing metric history stays continuous because the metric names and label sets are unchanged ([[Metrics#history-continuity]]).
 4. Optionally run `scripts/check-history-continuity.sh` against the cutover timestamp.

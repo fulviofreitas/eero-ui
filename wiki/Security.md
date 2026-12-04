@@ -83,7 +83,7 @@ Closed gates answer `403` with `type: "experimental_disabled"` or `type: "accoun
 
 ## Passthrough Reads
 
-Some WP6 read routes return raw SDK payloads whose shape is not fully documented (insights, data usage, events, backup internet, and so on). Each passes through `strip_sensitive_keys`, which recursively removes any key matching a password/PSK/secret/token/credential/code/PIN pattern (with a short allowlist of known-safe names). Guest and network password writes never echo the password back; `POST /api/networks/{id}/invites` returns no invite identifier.
+Some read routes return raw SDK payloads whose shape is not fully documented (insights, data usage, events, backup internet, and so on). Each passes through `strip_sensitive_keys`, which recursively removes any key matching a password/PSK/secret/token/credential/code/PIN pattern (with a short allowlist of known-safe names). Guest and network password writes never echo the password back; `POST /api/networks/{id}/invites` returns no invite identifier.
 
 ## Reviewer Notes
 

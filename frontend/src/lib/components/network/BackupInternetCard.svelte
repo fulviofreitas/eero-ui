@@ -1,7 +1,7 @@
 <!--
   BackupInternetCard
 
-  Network Advanced tab card:
+  Network settings section card:
   backup-internet (cellular failover) status, cellular usage/events (`GET
   /networks/{id}/backup-internet`) and configured backup Wi-Fi access points
   (`/backup-access-points`). Plus-gated - wrapped in `<PremiumGate>` by the

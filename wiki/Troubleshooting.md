@@ -16,7 +16,7 @@ Expected. Since eero-api 8.0.2 the SDK logs one WARNING per call for every write
 
 ### `403` with `"type": "experimental_disabled"`
 
-The route is an unverified write and `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is not `true`. The UI hides these controls when `GET /api/health` reports `experimental_writes: false`; seeing the error means something called the route directly. Enable the flag only if you accept that the write has not been proven to apply end-to-end — see [[Roadmap]] for which ones those are.
+The route is an unverified write and `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is not `true`. The UI shows these controls disabled, marked "Disabled by operator", or replaces them with an operator note, when `GET /api/health` reports `experimental_writes: false`; seeing the error means something called the route directly. Enable the flag only if you accept that the write has not been proven to apply end-to-end — see [[Roadmap]] for which ones those are.
 
 ### `403` with `"type": "account_identity_disabled"`
 
@@ -73,7 +73,7 @@ Speed tests typically take 30–90 seconds. The UI polls the history endpoint ag
 
 ### A settings save says the network will restart
 
-That is accurate, not a bug. DNS changes are proven to reboot every eero a few minutes after the API answers `200`; network rename and the other settings-class writes are assumed to do the same and carry the same warning. Your own connection will drop mid-change. The UI stays in a static "applying" state and does not poll, because the API is unreachable while the mesh reboots. Refresh manually once Wi-Fi is back. `eero_network_last_reboot_timestamp_seconds` in the metrics store records when it happened.
+That is accurate, not a bug. DNS changes are proven to reboot every eero a few minutes after the API answers `200`; network rename and the other settings-class writes are assumed to do the same; each is tagged **Restarts network** before you apply it. Your own connection will drop mid-change. While the request is in flight the network switcher in the top bar reads **Applying…** and no second settings write can start for that network; afterwards the UI does not poll, because the API is unreachable while the mesh reboots. Refresh manually once Wi-Fi is back. `eero_network_last_reboot_timestamp_seconds` in the metrics store records when it happened.
 
 ### Device actions fail
 
@@ -129,4 +129,4 @@ docker run --rm -v eero-data:/data -v "$PWD":/backup alpine \
 
 Rollback is redeploying the previous image tag against the same, unmodified volumes. The schema-2 credential record 6.0 writes is still readable by the 7.x SDK, so a rolled-back container normally does not force a re-login; if it does, restore the session tarball. VictoriaMetrics data needs no rollback action because both versions write the same series.
 
-The complete procedure — backups, deploy, `scripts/smoke-test-image.sh`, `scripts/check-history-continuity.sh`, rollback, and the "charts empty" triage — is `claude/docs/runbook-6.0-upgrade.md` in the context repo.
+Before deploying, `scripts/smoke-test-image.sh --session-file <seeded-session.json> --image <tag>` starts a separate, throwaway container from the image and checks it; it does not inspect your running deployment. After deploying, confirm the running image with `docker inspect --format '{{.Config.Image}} {{.Image}}' <container>` (the tag and digest you deployed; `/api/health` reports a fixed API version, not the build), check it answers with `curl -fsS http://<host>:<port>/api/health` (`status` should be healthy), and run `scripts/check-history-continuity.sh` to check metric history across the cutover; if charts are empty, work through [Charts are empty after the upgrade to 6.0](#charts-are-empty-after-the-upgrade-to-60).

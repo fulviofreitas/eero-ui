@@ -1,7 +1,7 @@
 <!--
   ForwardsReservationsCard
 
-  Network Advanced tab card: the
+  Network settings section card: the
   network's configured port forwards and DHCP reservations (`GET/POST/PUT/
   DELETE /networks/{id}/forwards[/{id}]` and `/reservations[/{id}]`).
 

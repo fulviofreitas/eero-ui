@@ -88,7 +88,7 @@ Every `/api/metrics/*` route requires an authenticated dashboard session; there 
 
 ### Roaming events
 
-The roaming view (network page → Roaming tab, and the device page) is derived entirely from the existing `eero_device_connected` history. It adds no series, no labels and no storage. For each `device_id`, consecutive samples are compared:
+The roaming view (**Roaming** in the sidebar's Monitor group, `/network/<id>/roaming`, and the device page) is derived entirely from the existing `eero_device_connected` history. It adds no series, no labels and no storage. For each `device_id`, consecutive samples are compared:
 
 | Before → after | Event |
 |---|---|

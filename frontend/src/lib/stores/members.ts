@@ -4,7 +4,7 @@
  * The network's permissions, members and pending invites (`GET
  * /networks/{id}/{permissions,members,invites}`).
  * Single per-network store, same non-keyed pattern as `events.ts`/
- * `channelUtilization.ts` - the Advanced tab only ever mounts one network's
+ * `channelUtilization.ts` - a network settings page only ever mounts one network's
  * MembersCard at a time.
  *
  * Each of the three calls fails soft server-side to `partial: true` on a 403

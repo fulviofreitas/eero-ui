@@ -8,7 +8,9 @@
 - [ ] Making the embedded VictoriaMetrics optional when `EERO_DASHBOARD_VICTORIA_METRICS_URL` points elsewhere
 - [ ] Live verification of the settings-class write families, one at a time, so their gates can be opened individually
 
-Shipped in 6.0: Svelte 5 runes migration, CSV/JSON/YAML device export, shared component primitives and `DataTable`, themed Chart.js, SVG icon set, skeleton loading, native metrics collector, eero-api v8, the WP6 read families (entitlements, insights, data usage, events, channel utilisation, members and invites, backup internet, security, subnets, WAN, notifications), the account page, the gated write families below, and the WP9 shell: `⌘K` command palette, `?` shortcuts help, URL-encoded device filters, bulk block/unblock, a virtualized device table (`@tanstack/svelte-virtual`, MIT — the one new runtime dependency) and self-hosted fonts (OFL). Every route is captured before and after in `docs/screenshots/6.0/README.md`.
+Shipped in 7.0: one design system for every page (tokens and global classes in `frontend/src/app.css`, shared components in `frontend/src/lib/components/common/`), a new app shell (grouped Monitor / Inventory / Configure sidebar with counts, mobile drawer, top bar with breadcrumbs, network switcher and global search), `/` and `g` go-to shortcuts, network settings split into an Overview and on-demand section pages, Detailed / Compact / List table views remembered per table, a rebuilt dashboard (stat cards, eero health table, device insights), one-step network rename with inline safety notes, gated controls shown disabled rather than hidden, and accessibility work towards WCAG 2.2 AA.
+
+Shipped in 6.0: Svelte 5 runes migration, CSV/JSON/YAML device export, shared component primitives and `DataTable`, themed Chart.js, SVG icon set, skeleton loading, native metrics collector, eero-api v8, the read families (entitlements, insights, data usage, events, channel utilisation, members and invites, backup internet, security, subnets, WAN, notifications), the account page, the gated write families below, and a new shell: `⌘K` command palette, `?` shortcuts help, URL-encoded device filters, bulk block/unblock, a virtualized device table (`@tanstack/svelte-virtual`, MIT — the one new runtime dependency) and self-hosted fonts (OFL). Every route is captured before and after in `docs/screenshots/6.0/README.md`.
 
 ## Write verification status
 
@@ -58,7 +60,7 @@ Pessimistic UI, read-first with skip-when-unchanged, confirmation stating the ac
 
 ### Settings-class writes (gated, reboot warning)
 
-Every one of these is treated as rebooting every eero on the network (decision 5 of the 6.0 plan) and follows the DNS pattern: parsed-value no-op guard where a read source exists, blocking danger dialog, per-network `applying` lock, no polling. None has been live-verified except DNS and SQM (SQM is now verified and listed above); the "reboot observed" column in the context repo's ledger is empty for all of them.
+Every one of these is treated as rebooting every eero on the network and follows the DNS pattern: parsed-value no-op guard where a read source exists, a **Restarts network** tag on the control, blocking danger dialog (network rename states the restart inline in its dialog instead), per-network `applying` lock, no polling. None has been live-verified except DNS and SQM (SQM is now verified and listed above). DNS was observed to reboot every eero; for the others no reboot has yet been observed and recorded, so the reboot is assumed.
 
 | Family | Route | No-op guard |
 |---|---|---|
@@ -87,7 +89,7 @@ Every one of these is treated as rebooting every eero on the network (decision 5
 
 - Removed devices linger in instant metric queries for VictoriaMetrics' 5-minute lookback window.
 - Renaming a device starts a new metric series (the `name` label changes); charts key on `device_id` so this is cosmetic in the store only.
-- DNS and network rename predate the experimental-writes flag and are not behind it.
+- DNS predates the experimental-writes flag and is not behind it. Network rename is (`_NETWORK_NAME_GATE`).
 
 ## Contributing
 

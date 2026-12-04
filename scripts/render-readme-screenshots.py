@@ -858,6 +858,23 @@ def _route_client_count_history(params, query, body):
     )
 
 
+def _route_wan_throughput(params, query, body):
+    download = _series_over_window(query, random.Random(RNG_SEED + 13), 85, 40)
+    upload = _series_over_window(query, random.Random(RNG_SEED + 14), 18, 8)
+    return _json_response(
+        200,
+        {
+            "enabled": True,
+            "download": _metrics_response(
+                download, {"__name__": "eero_network_wan_download_mbps"}
+            ),
+            "upload": _metrics_response(
+                upload, {"__name__": "eero_network_wan_upload_mbps"}
+            ),
+        },
+    )
+
+
 def _route_speedtests(params, query, body):
     limit = int((query.get("limit") or ["1"])[0])
     return _json_response(200, SPEEDTESTS[:limit])
@@ -1466,6 +1483,7 @@ ROUTES: list[tuple[str, str, Handler]] = [
     ("GET", "/api/metrics/speedtest/history", _route_speedtest_history),
     ("GET", "/api/metrics/devices/{device_id}/signal", _route_device_signal_history),
     ("GET", "/api/metrics/network/client_count", _route_client_count_history),
+    ("GET", "/api/metrics/network/wan", _route_wan_throughput),
 ]
 
 # Generic fallback for write/action endpoints the screenshot flows don't
@@ -1557,20 +1575,17 @@ def start_static_server(build_dir: Path) -> tuple[http.server.ThreadingHTTPServe
 # Screenshot capture
 # ---------------------------------------------------------------------------
 
-# (name, path, tab_label_to_click_or_None, extra_action)
+# (name, path). Network settings are one page per section: `/network/<id>` is
+# Overview, `/network/<id>/<section>` the others (wifi, internet, lan, dns, ...).
 CAPTURES: list[dict[str, Any]] = [
     {"name": "dashboard", "path": "/"},
     {"name": "devices", "path": "/devices"},
     {"name": "device-detail", "path": "/devices/d01"},
     {"name": "eeros", "path": "/eeros"},
     {"name": "eero-detail", "path": "/eeros/e1"},
-    {"name": "network-overview", "path": f"/network/{NETWORK_ID}", "tab": "Overview"},
-    {"name": "network-advanced", "path": f"/network/{NETWORK_ID}", "tab": "Advanced"},
-    {
-        "name": "network-diagnostics",
-        "path": f"/network/{NETWORK_ID}",
-        "tab": "Diagnostics",
-    },
+    {"name": "network-overview", "path": f"/network/{NETWORK_ID}"},
+    {"name": "network-internet", "path": f"/network/{NETWORK_ID}/internet"},
+    {"name": "network-diagnostics", "path": f"/network/{NETWORK_ID}/diagnostics"},
     {"name": "topology", "path": "/topology"},
 ]
 
@@ -1680,11 +1695,6 @@ def _run_captures(base_url: str, out_dir: Path) -> list[Path]:
                         page.goto(
                             f"{base_url}{capture['path']}", wait_until="networkidle"
                         )
-                        if capture.get("tab"):
-                            page.get_by_role(
-                                "tab", name=capture["tab"], exact=True
-                            ).click()
-                            page.wait_for_load_state("networkidle")
                         page.wait_for_timeout(400)
                         filename = f"{capture['name']}--{theme}--{suffix}.png"
                         dest = out_dir / filename
