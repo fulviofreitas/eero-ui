@@ -282,7 +282,7 @@
 	>
 		<div class="stack">
 			<SettingRow
-				label="Multi-static IP"
+				label="Route static IPs"
 				help={configured
 					? 'A block of static public IPs is routed to this network.'
 					: 'Route a block of static public IPs from your provider.'}

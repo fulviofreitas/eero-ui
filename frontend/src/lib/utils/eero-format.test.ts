@@ -45,6 +45,9 @@ describe('eero-format', () => {
 
 	it('formatPortSpeed converts P-prefixed codes to Gbps/Mbps', () => {
 		expect(formatPortSpeed('P10000')).toBe('10 Gbps');
+		expect(formatPortSpeed('1Gbps')).toBe('1 Gbps');
+		expect(formatPortSpeed('100Mbps')).toBe('100 Mbps');
+		expect(formatPortSpeed('2.5 Gbps')).toBe('2.5 Gbps');
 		expect(formatPortSpeed('P100')).toBe('100 Mbps');
 		expect(formatPortSpeed(null)).toBe('');
 	});

@@ -163,7 +163,7 @@
 			align: 'center',
 			accessor: (row) => (row.enabled ? 'Yes' : 'No')
 		},
-		{ key: 'status', header: 'Status', accessor: (row) => row.status ?? '—' },
+		{ key: 'status', header: 'Status', accessor: (row) => row.status ?? '—', render: apStatusCell },
 		{
 			key: 'connectivity',
 			header: 'Connectivity',
@@ -374,81 +374,85 @@
 	}
 </script>
 
-<Card title="Backup internet" meta="Cellular or hotspot failover · eero Plus">
-	{#if cardState.premiumRequired}
-		<div class="premium-note" role="note">
-			<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
-			<div>
-				<p class="premium-note-title">Backup internet requires eero Plus/Secure</p>
-				<p class="premium-note-description text-muted">
-					Upgrade the network's subscription to unlock this card.
-				</p>
+<div class="stack">
+	<Card title="Backup internet" meta="Cellular or hotspot failover · eero Plus">
+		{#if cardState.premiumRequired}
+			<div class="premium-note" role="note">
+				<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
+				<div>
+					<p class="premium-note-title">Backup internet requires eero Plus/Secure</p>
+					<p class="premium-note-description text-muted">
+						Upgrade the network's subscription to unlock this card.
+					</p>
+				</div>
 			</div>
-		</div>
-	{:else if cardState.loading && !cardState.status}
-		<Skeleton variant="card" height="160px" />
-	{:else if cardState.error}
-		<ErrorState message={cardState.error} onRetry={load} />
-	{:else}
-		<section class="backup-section">
-			<SettingRow
-				label="Backup internet"
-				help="Fails over to cellular or a hotspot when the main connection drops."
-				safety={['unverified']}
-				disabledReason={toggleReason}
-				value={backupEnabled ? 'On' : 'Off'}
-			>
-				{#snippet control(ctx)}
-					<input
-						class="switch"
-						type="checkbox"
-						role="switch"
-						aria-label="Backup internet"
-						aria-describedby={ctx.describedBy}
-						checked={backupEnabled}
-						disabled={ctx.disabled}
-						onchange={(e) => requestToggleEnabled(e.currentTarget)}
-					/>
-				{/snippet}
-			</SettingRow>
-		</section>
+		{:else if cardState.loading && !cardState.status}
+			<Skeleton variant="card" height="160px" />
+		{:else if cardState.error}
+			<ErrorState message={cardState.error} onRetry={load} />
+		{:else}
+			<section class="backup-section">
+				<SettingRow
+					label="Backup internet"
+					help="Fails over to cellular or a hotspot when the main connection drops."
+					safety={['unverified']}
+					disabledReason={toggleReason}
+					value={backupEnabled ? 'On' : 'Off'}
+				>
+					{#snippet control(ctx)}
+						<input
+							class="switch"
+							type="checkbox"
+							role="switch"
+							aria-label="Backup internet"
+							aria-describedby={ctx.describedBy}
+							checked={backupEnabled}
+							disabled={ctx.disabled}
+							onchange={(e) => requestToggleEnabled(e.currentTarget)}
+						/>
+					{/snippet}
+				</SettingRow>
+			</section>
 
-		<section class="backup-section">
-			<h3 class="t-eyebrow">Cellular usage</h3>
-			{#if !cellularUsage}
-				<EmptyState title="No cellular usage data" />
-			{:else}
-				{#each cellularUsageScalars as [key, value] (key)}
-					<InfoRow label={humanizeKey(key)} value={formatUsageValue(key, value) ?? value} />
-				{/each}
-				{#if cellularUsageItems.length === 0}
-					<p class="text-muted text-sm">No usage in the current cycle.</p>
+			<section class="backup-section" aria-label="Cellular usage">
+				{#if !cellularUsage}
+					<EmptyState title="No cellular usage data" />
 				{:else}
-					<ul class="usage-items">
-						{#each cellularUsageItems as item, i (i)}
-							<li class="usage-item">
-								{#each Object.entries(item) as [key, value] (key)}
-									<InfoRow label={humanizeKey(key)} value={formatUsageValue(key, value) ?? value} />
-								{/each}
-							</li>
-						{/each}
-					</ul>
+					{#each cellularUsageScalars as [key, value] (key)}
+						<InfoRow label={humanizeKey(key)} value={formatUsageValue(key, value) ?? value} />
+					{/each}
+					{#if cellularUsageItems.length === 0 && cellularUsageScalars.length === 0}
+						<p class="text-muted text-sm">No usage in the current cycle.</p>
+					{:else}
+						<ul class="usage-items">
+							{#each cellularUsageItems as item, i (i)}
+								<li class="usage-item">
+									{#each Object.entries(item) as [key, value] (key)}
+										<InfoRow
+											label={humanizeKey(key)}
+											value={formatUsageValue(key, value) ?? value}
+										/>
+									{/each}
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				{/if}
-			{/if}
-		</section>
+			</section>
+		{/if}
+	</Card>
 
-		<section class="backup-section">
-			<h3 class="t-eyebrow">Cellular events</h3>
+	{#if !cardState.premiumRequired && !(cardState.loading && !cardState.status) && !cardState.error}
+		<Card title="Cellular events" meta="Failovers to and from backup internet" flush>
 			<EventsTable
 				id="backup-internet-cellular-events"
 				events={eventRecords}
 				emptyTitle="No cellular events"
 			/>
-		</section>
+		</Card>
 
-		<section class="backup-section">
-			<div class="badge-row">
-				<h3 class="t-eyebrow">Backup access points</h3>
+		<Card title="Backup access points" meta="Hotspots used when the main connection drops">
+			{#snippet actions()}
 				<ExperimentalGate>
 					<div class="ap-header-actions">
 						<SafetyTag kind="unverified" />
@@ -467,7 +471,7 @@
 						</Button>
 					</div>
 				</ExperimentalGate>
-			</div>
+			{/snippet}
 
 			{#if cardState.checkResult}
 				{@const checkInfo = connectivityInfo(
@@ -518,9 +522,9 @@
 				emptyTitle="No backup access points configured"
 				showColumnToggle={false}
 			/>
-		</section>
+		</Card>
 	{/if}
-</Card>
+</div>
 
 <BackupAccessPointModal
 	open={showApModal}
@@ -540,6 +544,14 @@
 			</span>
 		{/if}
 	</span>
+{/snippet}
+
+{#snippet apStatusCell(row: BackupAccessPoint)}
+	{#if row.status}
+		<StatusBadge variant="status" status={row.status} tone={connectivityTone(row.status)} />
+	{:else}
+		—
+	{/if}
 {/snippet}
 
 {#snippet connectivityCell(row: BackupAccessPoint)}

@@ -70,9 +70,12 @@ export function formatPortSpeed(speed: string | null | undefined): string {
 	// and Ethernet media names such as "1000BASE-T" or "2.5GBASE-T".
 	const code = speed.match(/^P(\d+)$/i);
 	const media = speed.match(/^(\d+(?:\.\d+)?)(G?)BASE/i);
+	// Already a rate ("1Gbps", "100 Mbps"): normalise the spacing so every rate reads "1 Gbps".
+	const rate = speed.match(/^(\d+(?:\.\d+)?)\s*([GM])bps$/i);
 	let mbps: number | null = null;
 	if (code) mbps = parseInt(code[1], 10);
 	else if (media) mbps = parseFloat(media[1]) * (media[2] ? 1000 : 1);
+	else if (rate) mbps = parseFloat(rate[1]) * (rate[2].toUpperCase() === 'G' ? 1000 : 1);
 	if (mbps !== null) {
 		if (mbps >= 1000) return `${mbps / 1000} Gbps`;
 		return `${mbps} Mbps`;

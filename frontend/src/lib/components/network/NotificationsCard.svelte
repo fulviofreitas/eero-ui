@@ -142,7 +142,14 @@
 		<ErrorState message={cardState.error} onRetry={load} />
 	</Card>
 {:else}
-	<Card title="Notifications" meta="What this network alerts you about">
+	<!-- flush: setting rows carry their own inset. Every toggle here is the same unverified write,
+	     so one tag beside the list stands for all of them instead of one per row. -->
+	<Card title="Notifications" meta="What this network alerts you about" flush>
+		{#snippet actions()}
+			{#if $experimentalWrites && settingsEntries.length > 0}
+				<SafetyTag kind="unverified" />
+			{/if}
+		{/snippet}
 		{#if settingsEntries.length === 0}
 			<EmptyState
 				compact
@@ -156,7 +163,6 @@
 					<SettingRow
 						label={text.label}
 						help={text.help}
-						safety={$experimentalWrites ? ['unverified'] : []}
 						disabledReason={settingsReason}
 						value={enabled ? 'On' : 'Off'}
 					>
@@ -178,7 +184,14 @@
 		{/if}
 	</Card>
 
-	<Card title="Notification history" meta="Alerts this network has sent, newest first">
+	<Card
+		title="Notification history"
+		meta="Alerts this network has sent, newest first"
+		flush
+		footer={!cardState.error && cardState.hasMore && cardState.history.length > 0
+			? loadOlder
+			: undefined}
+	>
 		{#snippet actions()}
 			<span class="badge {cardState.hasUnread ? 'badge-warning' : 'badge-neutral'}">
 				{cardState.hasUnread ? 'Unread notifications' : 'All caught up'}
@@ -218,16 +231,14 @@
 					onRetry={loadMore}
 					retryLabel="Try loading older again"
 				/>
-			{:else if cardState.hasMore && cardState.history.length > 0}
-				<div class="row">
-					<Button type="button" onclick={loadMore} loading={cardState.loadingMore}>
-						Load older
-					</Button>
-				</div>
 			{/if}
 		</div>
 	</Card>
 {/if}
+
+{#snippet loadOlder()}
+	<Button type="button" onclick={loadMore} loading={cardState.loadingMore}>Load older</Button>
+{/snippet}
 
 <style>
 	.history-list {

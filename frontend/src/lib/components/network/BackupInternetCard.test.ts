@@ -125,7 +125,8 @@ describe('BackupInternetCard', () => {
 		const { container } = render(BackupInternetCard, { props: { networkId: 'network-123' } });
 		await waitFor(() => expect(screen.getByText('Backup-5G')).toBeInTheDocument());
 
-		expect(container.querySelector('.card-header .tag-safety')).toBeNull();
+		// The Backup internet card header carries no tag; the access-point actions keep theirs.
+		expect(container.querySelector('.card-header')!.querySelector('.tag-safety')).toBeNull();
 		const toggle = screen.getByRole('switch', { name: 'Backup internet' }) as HTMLInputElement;
 		expect(toggle.closest('.setting-row')!.textContent).toContain('Not verified');
 		expect(screen.getByRole('button', { name: 'Discover' }).parentElement!.textContent).toContain(
@@ -398,7 +399,8 @@ describe('BackupInternetCard', () => {
 
 		expect(screen.getByText('1.0 KB')).toBeInTheDocument();
 		expect(screen.getByText('5.0 MB')).toBeInTheDocument();
-		expect(screen.getByText('No usage in the current cycle.')).toBeInTheDocument();
+		// Used and limit are the usage: no contradicting "no usage" line beside them.
+		expect(screen.queryByText('No usage in the current cycle.')).not.toBeInTheDocument();
 		expect(screen.queryByText(/"used_bytes":1024/)).not.toBeInTheDocument();
 	});
 
