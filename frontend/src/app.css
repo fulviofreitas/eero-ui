@@ -1807,9 +1807,7 @@ fieldset.fieldset-reset {
 	color: var(--color-text-secondary);
 	background: none;
 }
-.table-wrap[data-view='list']
-	.table
-	td[data-l]:not(.is-primary):not(.is-check):not(.actions)::before {
+.table-wrap[data-view='list'] .table td[data-l]:not(.is-primary, .is-check, .actions)::before {
 	content: attr(data-l);
 	color: var(--color-text-muted);
 	font-family: var(--font-sans);
