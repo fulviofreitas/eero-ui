@@ -42,7 +42,7 @@ describe('root layout - no external font requests', () => {
 
 		render(Layout);
 
-		await waitFor(() => expect(document.querySelector('.app-layout')).toBeInTheDocument());
+		await waitFor(() => expect(document.querySelector('.app')).toBeInTheDocument());
 
 		const fontLinks = Array.from(document.querySelectorAll('link')).filter((link) => {
 			const href = link.getAttribute('href') ?? '';

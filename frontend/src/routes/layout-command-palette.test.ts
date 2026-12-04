@@ -70,7 +70,7 @@ describe('root layout - command palette shortcut', () => {
 		await fireEvent.keyDown(window, { key: '?' });
 
 		await waitFor(() =>
-			expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument()
+			expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
 		);
 	});
 
@@ -83,7 +83,7 @@ describe('root layout - command palette shortcut', () => {
 
 		await fireEvent.keyDown(input, { key: '?' });
 
-		expect(screen.queryByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeNull();
+		expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
 		document.body.removeChild(input);
 	});
 

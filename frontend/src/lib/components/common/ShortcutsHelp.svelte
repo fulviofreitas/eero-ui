@@ -24,14 +24,16 @@
 	}
 </script>
 
-<Modal {open} title="Keyboard Shortcuts" onClose={close}>
+<Modal {open} title="Keyboard shortcuts" onClose={close}>
 	<ul class="shortcuts-list">
 		{#each shortcuts as shortcut (shortcut.id)}
 			<li class="shortcut-row">
 				<span class="shortcut-description">{shortcut.description}</span>
 				<span class="shortcut-keys">
-					{#each shortcut.keys as key, i (key)}
-						{#if i > 0}<span class="shortcut-plus">+</span>{/if}
+					{#each shortcut.keys as key, i (i)}
+						{#if i > 0}<span class="shortcut-join">
+								{shortcut.kind === 'sequence' ? 'then' : '+'}
+							</span>{/if}
 						<kbd class="kbd">{keyLabel(key)}</kbd>
 					{/each}
 				</span>
@@ -68,7 +70,8 @@
 		flex-shrink: 0;
 	}
 
-	.shortcut-plus {
+	.shortcut-join {
+		font-size: var(--text-xs);
 		color: var(--color-text-muted);
 	}
 </style>
