@@ -88,7 +88,11 @@ describe('network settings sections', () => {
 		['internet', 'Internet & WAN', ['Connection mode', 'Internet settings']],
 		['lan', 'LAN & DHCP', ['DHCP', 'DHCP reservations', 'Port forwards']],
 		['dns', 'DNS & filtering', ['DNS servers']],
-		['access', 'Members & notifications', ['Members & permissions', 'Notifications']],
+		[
+			'access',
+			'Members & notifications',
+			['Members', 'Pending invites', 'Notifications', 'Notification history']
+		],
 		['system', 'Updates & hardware', ['Firmware', 'Power-saving schedules']],
 		['diagnostics', 'Diagnostics', ['Speed test', 'Speed test history', 'Network scan']],
 		['roaming', 'Roaming', ['Roaming events']]
