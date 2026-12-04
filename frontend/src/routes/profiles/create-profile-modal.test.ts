@@ -1,5 +1,5 @@
 /**
- * Tests for the "New Profile" dialog on the profiles page (WP5 reviewer fix R4): it now renders
+ * Tests for the "New Profile" dialog on the profiles page: it now renders
  * through the Modal primitive instead of a hand-rolled backdrop/card, which gives it a real
  * role="dialog"/aria-modal/aria-labelledby, initial focus, a Tab focus trap, Escape-to-close and
  * focus restore to the trigger button for free (see Modal.svelte + focusTrap.ts).

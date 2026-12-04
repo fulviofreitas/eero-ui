@@ -1,6 +1,5 @@
 /**
- * Tests for the network events store (phase-6.0-revamp.md § 7 WP6,
- * deliverable 8).
+ * Tests for the network events store.
  *
  * Coverage:
  * - fetch loads the first page and records hasMore correctly

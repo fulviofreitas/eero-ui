@@ -1,5 +1,5 @@
 /**
- * Tests for DeviceList after the DataTable migration (phase-6.0-revamp.md § 6.2 Tier 2).
+ * Tests for DeviceList after the DataTable migration.
  *
  * Covers what the migration must preserve: field-scoped search, live filter counts,
  * keyboard-driven sort (DataTable's `<button aria-sort>`, not the old mouse-only `<th>`), the
@@ -231,7 +231,7 @@ describe('DeviceList', () => {
 		expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument();
 	});
 
-	// Skeleton-first loading (phase-6.0-revamp.md § 6.1/6.2 Tier 3, WP9): the table shows a
+	// Skeleton-first loading: the table shows a
 	// row-shaped skeleton only while there is no data yet, and keeps rendering existing rows
 	// (stale-while-revalidate) while a refresh is in flight.
 	it('shows a skeleton, not an empty table, before the first fetch resolves', async () => {

@@ -56,7 +56,7 @@ describe('EeroActionsCard (Danger zone)', () => {
 		expect(screen.getByText('This is the gateway')).toBeInTheDocument();
 	});
 
-	describe('node action (phase-6.0-revamp.md § 7 WP7, family 6)', () => {
+	describe('node action', () => {
 		it('disables the node action with a visible reason when the gate is off', async () => {
 			mockEntitlements(false);
 			await entitlementsStore.fetch('network-123');

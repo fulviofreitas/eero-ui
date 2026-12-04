@@ -1,5 +1,5 @@
 /**
- * Tests for the shared per-network settings-class write lock (plan § 5).
+ * Tests for the shared per-network settings-class write lock.
  *
  * Coverage: acquire/release, release-on-throw, re-entrancy on the same
  * network throws rather than queuing, different networks are independent,

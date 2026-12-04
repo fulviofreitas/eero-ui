@@ -1,6 +1,5 @@
 /**
- * Tests for the speed-test history store (phase-6.0-revamp.md § 7 WP6,
- * deliverable 1).
+ * Tests for the speed-test history store.
  *
  * Coverage:
  * - fetch loads results and records the requested limit

@@ -1,5 +1,5 @@
 /**
- * Tests for the data-usage store (phase-6.0-revamp.md § 7 WP6, deliverable 7).
+ * Tests for the data-usage store.
  *
  * Coverage:
  * - fetchNetwork loads totals/values at the requested range

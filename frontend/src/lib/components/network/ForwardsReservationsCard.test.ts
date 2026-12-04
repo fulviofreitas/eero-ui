@@ -1,5 +1,5 @@
 /**
- * Tests for ForwardsReservationsCard (phase-6.0-revamp.md § 7 WP7, family 8).
+ * Tests for ForwardsReservationsCard.
  *
  * Coverage:
  * - loads and renders both lists on mount

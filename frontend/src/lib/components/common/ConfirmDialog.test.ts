@@ -1,5 +1,5 @@
 /**
- * Tests for ConfirmDialog.svelte (plan § 8.2, WP5 A5).
+ * Tests for ConfirmDialog.svelte.
  *
  * `details[]` rendering, Escape-to-cancel, and focus trap/restore (via the shared
  * `trapFocus` action - see focusTrap.ts) are all covered as real assertions.

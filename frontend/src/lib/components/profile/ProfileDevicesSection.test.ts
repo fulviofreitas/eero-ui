@@ -1,5 +1,5 @@
 /**
- * Tests for ProfileDevicesSection.svelte (WP5 reviewer fix R2):
+ * Tests for ProfileDevicesSection.svelte:
  * - The list-view table must not have a nested <button> inside a `<tr role="button">` — the
  *   row itself carries no interactive role, and the device name is a real button instead.
  */

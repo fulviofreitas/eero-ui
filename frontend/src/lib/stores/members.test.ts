@@ -1,13 +1,13 @@
 /**
- * Tests for the members store (phase-6.0-revamp.md § 7 WP6, deliverable 10).
+ * Tests for the members store.
  *
  * Coverage:
  * - fetch loads permissions/members/invites together
  * - a partial:true on any one of the three surfaces as its own flag
  * - a transport failure records error
  * - clear resets to the initial state
- * - createInvite/updateInvite/deleteInvite/cancelPendingAdmin (phase-6.0-revamp.md
- *   § 7 WP7, family 2) re-list on success (pessimistic, no optimistic flip)
+ * - createInvite/updateInvite/deleteInvite/cancelPendingAdmin re-list on success (pessimistic, no
+ * optimistic flip)
  * - each write rolls back `applying` and rethrows on failure
  * - a 403 `experimental_disabled` response surfaces as a rejected promise
  */

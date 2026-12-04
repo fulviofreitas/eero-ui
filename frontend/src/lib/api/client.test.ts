@@ -1,5 +1,5 @@
 /**
- * Tests for the API client (plan § 8.2):
+ * Tests for the API client:
  * - `normalizeDetail`/error handling parses the backend's `{detail, type?}`
  *   error body, including `premium_required` (402), `feature_unavailable`
  *   (409), and the 429 rate-limit message.
@@ -114,8 +114,8 @@ describe('api client', () => {
 			}
 		});
 
-		it('passes an experimental_disabled type through unchanged (403, decision 6a)', async () => {
-			// No route wires `require_experimental_writes` yet (WP7/WP8 decide
+		it('passes an experimental_disabled type through unchanged (403)', async () => {
+			// No route wires `require_experimental_writes` yet (decided
 			// per route - backend/app/deps.py:78-91), but `parseError`'s
 			// generic `type: data.type` passthrough already covers whatever
 			// type string a future route sends. This locks that contract so a
@@ -285,8 +285,8 @@ describe('api client', () => {
 			expect(calls).toBe(1);
 		});
 
-		// Exhaustive per plan § 8.2 ("no retry on writes ... for every write
-		// method in client.ts") - the three tests above cover the shape of the
+		// Exhaustive: no retry on writes, for every write method in
+		// client.ts - the three tests above cover the shape of the
 		// assertion for POST/PUT/DELETE individually; this table covers every
 		// remaining write method by name so a newly-added write starts
 		// uncovered rather than silently inheriting a false sense of coverage.
@@ -433,7 +433,7 @@ describe('api client', () => {
 		});
 	});
 
-	// Coordinator directive (WP5): the backend now rejects every write under /api without this
+	// Coordinator directive: the backend now rejects every write under /api without this
 	// header (403, type "csrf") - asserted on both a GET and a write so a future change to the
 	// default-headers block can't silently scope it to one verb.
 	describe('X-Requested-With header', () => {

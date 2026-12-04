@@ -1,5 +1,5 @@
 /**
- * Tests for the ⌘K command palette (WP9 § 6.2 Tier 3). Uses the default MSW fixtures
+ * Tests for the ⌘K command palette. Uses the default MSW fixtures
  * (tests/mocks/handlers.ts): devices iPhone/Laptop/Smart TV, eeros "Living Room"/second unit,
  * profiles Kids/Guests, network "Home Network".
  */

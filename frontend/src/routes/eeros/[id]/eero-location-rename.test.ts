@@ -1,6 +1,6 @@
 /**
  * Tests for the eero detail page's location rename control
- * (phase-6.0-revamp.md § 7 WP7 follow-up (c): `PUT /eeros/{id}/location`).
+ * (`PUT /eeros/{id}/location`).
  *
  * Coverage:
  * - gate-off hides the rename control

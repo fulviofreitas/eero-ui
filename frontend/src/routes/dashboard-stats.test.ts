@@ -1,6 +1,6 @@
 /**
  * Dashboard status strip: every number comes from the same data as its page, and "devices in
- * profiles" counts unique currently known devices (decision 4), so it never exceeds the total.
+ * profiles" counts unique currently known devices, so it never exceeds the total.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';

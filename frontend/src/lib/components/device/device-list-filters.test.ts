@@ -1,6 +1,5 @@
 /**
- * Tests for DeviceList's URL-encoded, debounced, persisted filters and "Reset filters" button
- * (WP9 § 6.2 Tier 3 "URL-encoded, debounced, persisted filters").
+ * Tests for DeviceList's URL-encoded, debounced, persisted filters and "Reset filters" button.
  *
  * `$app/state`'s `page` and `$app/navigation`'s `goto` are mocked per-test, following the
  * pattern in eero-location-rename.test.ts, since the shared stubs in tests/mocks/app-state.ts

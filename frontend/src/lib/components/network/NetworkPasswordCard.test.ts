@@ -1,6 +1,5 @@
 /**
- * Tests for NetworkPasswordCard (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 12: network Wi-Fi password set/clear).
+ * Tests for NetworkPasswordCard (network Wi-Fi password set/clear).
  *
  * Coverage:
  * - Generate fills the password field with a 16-character value

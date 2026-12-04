@@ -1,5 +1,5 @@
 /**
- * Tests for EeroConnectionsCard (phase-6.0-revamp.md § 7 WP6, deliverable 5).
+ * Tests for EeroConnectionsCard.
  *
  * Coverage:
  * - loading -> Skeleton, then renders connections as rows with wireless/wired counts

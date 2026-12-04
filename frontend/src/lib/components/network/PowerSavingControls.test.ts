@@ -1,6 +1,5 @@
 /**
- * Tests for PowerSavingControls (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 8: power-saving enable/schedule_enabled toggles).
+ * Tests for PowerSavingControls (power-saving enable/schedule_enabled toggles).
  *
  * Coverage:
  * - gate-off shows both switches disabled with the reason "Disabled by operator"

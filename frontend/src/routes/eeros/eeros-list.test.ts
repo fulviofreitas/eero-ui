@@ -1,6 +1,5 @@
 /**
- * Tests for the eeros list view after the DataTable migration
- * (phase-6.0-revamp.md § 6.2 Tier 2 / § 7 WP3).
+ * Tests for the eeros list view after the DataTable migration.
  *
  * The block view is untouched by this migration; these tests target the list view's DataTable:
  * default sort (location asc, per lessons-learned.md's alphabetical house rule), keyboard-driven
@@ -89,7 +88,7 @@ describe('eeros page - list view', () => {
 		await waitFor(() => expect(screen.getByText('No eero nodes found.')).toBeInTheDocument());
 	});
 
-	// Skeleton-first loading (phase-6.0-revamp.md § 6.1/6.2 Tier 3, WP9).
+	// Skeleton-first loading.
 	it('shows a table-rows skeleton, not the empty state, before the first fetch resolves', async () => {
 		server.use(
 			http.get('/api/eeros', async () => {

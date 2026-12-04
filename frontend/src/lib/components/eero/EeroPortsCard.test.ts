@@ -1,5 +1,5 @@
 /**
- * Tests for EeroPortsCard (phase-6.0-revamp.md § 7 WP7, family 6).
+ * Tests for EeroPortsCard.
  *
  * Coverage:
  * - renders nothing when there are no ports

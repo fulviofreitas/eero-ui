@@ -1,6 +1,5 @@
 /**
- * Tests for the channel-utilisation store (phase-6.0-revamp.md § 7 WP6,
- * deliverable 8).
+ * Tests for the channel-utilisation store.
  *
  * Coverage:
  * - fetch loads the raw dict and records band/eeroId/range

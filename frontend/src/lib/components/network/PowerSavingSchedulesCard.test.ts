@@ -1,6 +1,5 @@
 /**
- * Tests for PowerSavingSchedulesCard (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 8). NOT settings-class - own sub-resource, no documented reboot
+ * Tests for PowerSavingSchedulesCard. NOT settings-class - own sub-resource, no documented reboot
  * behaviour.
  *
  * Coverage:

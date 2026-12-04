@@ -1,6 +1,5 @@
 /**
- * Tests for SecurityWanCard (phase-6.0-revamp.md § 7 WP6, deliverable 12;
- * consistency pass, 2026-10-07).
+ * Tests for SecurityWanCard (consistency pass, 2026-10-07).
  *
  * Coverage:
  * - loads and renders every family section with its `data-family` attribute

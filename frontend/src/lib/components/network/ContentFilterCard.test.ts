@@ -1,5 +1,5 @@
 /**
- * Tests for ContentFilterCard (phase-6.0-revamp.md § 7 WP7, family 10).
+ * Tests for ContentFilterCard.
  *
  * Coverage:
  * - loads and renders the allow/block lists on mount

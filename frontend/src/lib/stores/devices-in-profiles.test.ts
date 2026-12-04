@@ -1,5 +1,5 @@
 /**
- * countDevicesInProfiles: the dashboard's "devices in profiles" figure (decision 4) counts each
+ * countDevicesInProfiles: the dashboard's "devices in profiles" figure counts each
  * currently known device once and never exceeds the total number of devices.
  */
 

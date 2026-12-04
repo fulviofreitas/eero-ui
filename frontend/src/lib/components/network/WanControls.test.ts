@@ -1,6 +1,5 @@
 /**
- * Tests for WanControls (phase-6.0-revamp.md § 5, § 7 WP8, family 10:
- * multistaticip form + bulk secondary-WAN deny table).
+ * Tests for WanControls (multistaticip form + bulk secondary-WAN deny table).
  *
  * Coverage:
  * - gate-off hides every control

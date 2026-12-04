@@ -1,5 +1,5 @@
 /**
- * Tests for DataUsageMiniCard (phase-6.0-revamp.md § 7 WP6, deliverable 7) -
+ * Tests for DataUsageMiniCard -
  * the per-device/eero/profile variant of DataUsageCard.
  *
  * Coverage:
