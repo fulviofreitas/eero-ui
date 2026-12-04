@@ -47,7 +47,6 @@ interface ConfirmDialog {
 interface UIState {
 	toasts: Toast[];
 	confirmDialog: ConfirmDialog | null;
-	sidebarOpen: boolean;
 	globalLoading: boolean;
 	theme: Theme;
 }
@@ -64,20 +63,9 @@ function getInitialTheme(): Theme {
 	return resolveInitialTheme(stored, prefersDark);
 }
 
-// Persist sidebar state; first-time visitors default open on desktop, closed on mobile
-function getInitialSidebarOpen(): boolean {
-	if (typeof window !== 'undefined') {
-		const saved = localStorage.getItem('eero-ui-sidebar-open');
-		if (saved !== null) return saved === 'true';
-		return window.innerWidth > 768;
-	}
-	return true;
-}
-
 const initialState: UIState = {
 	toasts: [],
 	confirmDialog: null,
-	sidebarOpen: true,
 	globalLoading: false,
 	theme: 'dark' // Will be updated on mount
 };
@@ -211,34 +199,6 @@ function createUIStore() {
 		},
 
 		/**
-		 * Initialize sidebar state from localStorage (call on mount)
-		 */
-		initSidebar(): void {
-			const sidebarOpen = getInitialSidebarOpen();
-			update((s) => ({ ...s, sidebarOpen }));
-		},
-
-		/**
-		 * Toggle sidebar and persist preference
-		 */
-		toggleSidebar(): void {
-			update((s) => {
-				const sidebarOpen = !s.sidebarOpen;
-				if (typeof window !== 'undefined') {
-					localStorage.setItem('eero-ui-sidebar-open', String(sidebarOpen));
-				}
-				return { ...s, sidebarOpen };
-			});
-		},
-
-		/**
-		 * Close sidebar
-		 */
-		closeSidebar(): void {
-			update((s) => ({ ...s, sidebarOpen: false }));
-		},
-
-		/**
 		 * Set global loading state
 		 */
 		setGlobalLoading(loading: boolean): void {
@@ -309,6 +269,5 @@ export const uiStore = createUIStore();
 // Derived stores
 export const toasts = derived(uiStore, ($ui) => $ui.toasts);
 export const confirmDialog = derived(uiStore, ($ui) => $ui.confirmDialog);
-export const sidebarOpen = derived(uiStore, ($ui) => $ui.sidebarOpen);
 export const globalLoading = derived(uiStore, ($ui) => $ui.globalLoading);
 export const theme = derived(uiStore, ($ui) => $ui.theme);
