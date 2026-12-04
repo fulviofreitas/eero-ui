@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { deriveTimeSeries, labelOf, downloadOf, uploadOf } from './data-usage';
+import {
+	usagePointLabel,
+	deriveTimeSeries,
+	labelOf,
+	downloadOf,
+	uploadOf,
+	usageDeviceIdentity,
+	type KnownDevice
+} from './data-usage';
 
 describe('deriveTimeSeries', () => {
 	it('returns null when no entry carries a usable timestamp+value shape', () => {
@@ -55,5 +63,84 @@ describe('downloadOf/uploadOf', () => {
 		expect(downloadOf({ download_bytes: 42 })).toBe(42);
 		expect(uploadOf({ up: 7 })).toBe(7);
 		expect(downloadOf({})).toBeNull();
+	});
+});
+
+describe('usageDeviceIdentity', () => {
+	const device = (over: Partial<KnownDevice>): KnownDevice => ({
+		id: 'dev-1',
+		mac: 'aa:bb:cc:dd:ee:01',
+		nickname: null,
+		display_name: null,
+		hostname: null,
+		manufacturer: null,
+		...over
+	});
+
+	it('uses the known device nickname, its id and its manufacturer as secondary text', () => {
+		const known = [device({ nickname: 'Living room TV', manufacturer: 'Samsung' })];
+		expect(usageDeviceIdentity({ mac: 'AA:BB:CC:DD:EE:01' }, known)).toEqual({
+			id: 'dev-1',
+			name: 'Living room TV',
+			manufacturer: 'Samsung'
+		});
+	});
+
+	it('skips a display name that only repeats the manufacturer in favour of the hostname', () => {
+		const known = [
+			device({ display_name: 'Apple', hostname: 'kitchen-ipad', manufacturer: 'Apple' })
+		];
+		expect(usageDeviceIdentity({ mac: 'aa-bb-cc-dd-ee-01' }, known)).toEqual({
+			id: 'dev-1',
+			name: 'kitchen-ipad',
+			manufacturer: 'Apple'
+		});
+	});
+
+	it('falls back to the manufacturer, with no repeated secondary text', () => {
+		const known = [device({ display_name: 'Ring', manufacturer: 'Ring' })];
+		expect(usageDeviceIdentity({ mac: 'aa:bb:cc:dd:ee:01' }, known)).toEqual({
+			id: 'dev-1',
+			name: 'Ring',
+			manufacturer: null
+		});
+	});
+
+	it('names an unknown row from its own fields and takes the id from its url', () => {
+		expect(
+			usageDeviceIdentity({
+				mac: 'aa:bb:cc:dd:ee:99',
+				hostname: 'printer',
+				manufacturer: 'HP',
+				url: '/2.2/networks/1/devices/abc123'
+			})
+		).toEqual({ id: 'abc123', name: 'printer', manufacturer: 'HP' });
+	});
+
+	it('ends at the MAC, then "Unknown device", with no link', () => {
+		expect(usageDeviceIdentity({ mac: 'aa:bb:cc:dd:ee:99' })).toEqual({
+			id: null,
+			name: 'aa:bb:cc:dd:ee:99',
+			manufacturer: null
+		});
+		expect(usageDeviceIdentity({})).toEqual({
+			id: null,
+			name: 'Unknown device',
+			manufacturer: null
+		});
+	});
+});
+
+describe('usagePointLabel', () => {
+	it('labels an entry by its date and time', () => {
+		const label = usagePointLabel({ time: '2026-09-25T11:45:00.000Z', download: 1 }, 0);
+		expect(label).not.toMatch(/entry/i);
+		expect(label).toMatch(/Sep/);
+		expect(label).toMatch(/\d{1,2}:\d{2}/);
+	});
+
+	it('falls back to the entry name, then to "Period N"', () => {
+		expect(usagePointLabel({ name: 'Weekly', download: 1 }, 0)).toBe('Weekly');
+		expect(usagePointLabel({ download: 1 }, 2)).toBe('Period 3');
 	});
 });

@@ -30,19 +30,7 @@ describe('TechnicalCard', () => {
 		expect(screen.getByText('—')).toBeInTheDocument();
 	});
 
-	it('renders the API URL row when apiUrl is provided', () => {
-		render(TechnicalCard, {
-			props: {
-				ids: [{ label: 'Device ID', value: 'device-123' }],
-				apiUrl: '/2.2/devices/device-123'
-			}
-		});
-
-		expect(screen.getByText('API URL')).toBeInTheDocument();
-		expect(screen.getByText('/2.2/devices/device-123')).toBeInTheDocument();
-	});
-
-	it('omits the API URL row when apiUrl is not provided', () => {
+	it('never shows an API URL row', () => {
 		render(TechnicalCard, {
 			props: {
 				ids: [{ label: 'Device ID', value: 'device-123' }]

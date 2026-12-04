@@ -26,7 +26,6 @@ function bodyRowFirstCellText() {
 async function renderListView() {
 	render(Page);
 	await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
-	await fireEvent.click(screen.getByRole('button', { name: 'List' }));
 	await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
 }
 
@@ -35,7 +34,7 @@ describe('profiles page - list view', () => {
 		server.resetHandlers();
 	});
 
-	it('pauses a profile from its card optimistically, without a confirm', async () => {
+	it('pauses a profile from its row optimistically, without a confirm', async () => {
 		let paused = 0;
 		server.use(
 			http.post('/api/profiles/:profileId/pause', () => {
@@ -48,18 +47,66 @@ describe('profiles page - list view', () => {
 				});
 			})
 		);
-		render(Page);
-		await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
-		const layout = screen.getByRole('group', { name: 'Layout' });
-		expect(within(layout).getByRole('button', { name: 'Grid' })).toHaveAttribute(
-			'aria-pressed',
-			'true'
-		);
+		await renderListView();
 
 		const pause = screen.getByRole('button', { name: /Pause internet for Kids/ });
 		await fireEvent.click(pause);
 		await waitFor(() => expect(paused).toBe(1));
 		expect(screen.getByRole('button', { name: /Resume internet for Kids/ })).toBeInTheDocument();
+	});
+
+	// The DataTable's own view switch is the only view control, the same as on Eeros.
+	it('renders the table directly, with no page-level Grid / List toggle', async () => {
+		await renderListView();
+		expect(screen.queryByRole('group', { name: 'Layout' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Grid' })).toBeNull();
+		expect(screen.getByRole('button', { name: /Pause internet for Kids/ })).toHaveClass(
+			'btn-secondary',
+			'btn-sm'
+		);
+	});
+
+	it('counts unique devices per profile, not raw list entries', async () => {
+		const dev = (id: string, mac: string, connected: boolean) => ({
+			id,
+			url: `/2.2/networks/n/devices/${id}`,
+			mac,
+			ip: null,
+			nickname: null,
+			hostname: null,
+			display_name: id,
+			manufacturer: null,
+			connected,
+			wireless: true,
+			paused: false
+		});
+		server.use(
+			http.get('/api/profiles', () =>
+				HttpResponse.json([
+					{
+						id: 'profile-9',
+						url: '/profiles/profile-9',
+						name: 'Household',
+						paused: false,
+						// The raw list holds the phone three times (two of them historical entries).
+						device_count: 4,
+						device_ids: ['phone', 'phone-old', 'phone-older', 'tv'],
+						devices: [
+							dev('phone', 'AA:00:00:00:00:01', true),
+							dev('phone-old', 'aa:00:00:00:00:01', false),
+							dev('phone-older', 'AA:00:00:00:00:01', false),
+							dev('tv', 'AA:00:00:00:00:02', false)
+						]
+					}
+				])
+			)
+		);
+		render(Page);
+		await waitFor(() => expect(screen.getByText('Household')).toBeInTheDocument());
+
+		const row = screen.getByRole('table').querySelector('tbody tr')!;
+		expect(row.querySelector('td[data-col="devices"]')?.textContent?.trim()).toBe('2');
+		expect(row.querySelector('td[data-col="online"]')?.textContent?.trim()).toBe('1');
 	});
 
 	it('defaults to sorting by name ascending', async () => {

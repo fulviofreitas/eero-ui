@@ -1,14 +1,17 @@
 <!--
   NetworkHealthCard
 
-  Network detail "Network Health" section - renders the arbitrary `network.health` object
-  returned by the API as status tiles. Extracted from routes/network/[id]/+page.svelte,
+  Network detail "Network health" section - renders the arbitrary `network.health` object
+  returned by the API as one list of plain rows, like every other key/value card: a nested
+  group's `status` becomes a row named after the group ("Internet", "eero network") and its
+  other fields follow as their own rows ("ISP up"). No eyebrow sub-headings. Extracted from routes/network/[id]/+page.svelte,
   including its formatting helpers (acronym map, label/value/status
   inference), which are used nowhere else in the route.
 -->
 <script lang="ts">
 	import Card from '$components/common/Card.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 
 	interface Props {
 		health: Record<string, unknown>;
@@ -47,27 +50,19 @@
 		id: 'ID'
 	};
 
+	/** Sentence case with acronyms kept: "eero_network" -> "eero network", "isp_up" -> "ISP up". */
 	function formatLabel(key: string): string {
-		let label = key.replace(/_/g, ' ');
-		label = label
-			.split(' ')
-			.map((word) => {
+		const words = key
+			.replace(/_/g, ' ')
+			.trim()
+			.split(/\s+/)
+			.map((word, i) => {
 				const lower = word.toLowerCase();
-				if (ACRONYM_MAP[lower]) {
-					return ACRONYM_MAP[lower];
-				}
-				return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
-			})
-			.join(' ');
-		return label;
-	}
-
-	function formatHealthObject(obj: unknown): { entries: [string, unknown][]; isSimple: boolean } {
-		if (obj === null || obj === undefined) return { entries: [], isSimple: true };
-		if (typeof obj !== 'object') return { entries: [['value', obj]], isSimple: true };
-
-		const entries = Object.entries(obj as Record<string, unknown>);
-		return { entries, isSimple: entries.length <= 2 };
+				if (ACRONYM_MAP[lower]) return ACRONYM_MAP[lower];
+				if (lower === 'eero' || lower === 'eeros') return lower;
+				return i === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+			});
+		return words.join(' ');
 	}
 
 	function formatValue(val: unknown): string {
@@ -130,16 +125,41 @@
 		return typeof val === 'boolean' || typeof val === 'string';
 	}
 
-	let flat = $derived(
-		Object.entries(health ?? {}).filter(
-			([, value]) => value !== null && value !== undefined && typeof value !== 'object'
-		)
-	);
-	let nested = $derived(
-		Object.entries(health ?? {}).filter(
-			([, value]) => value !== null && typeof value === 'object' && !Array.isArray(value)
-		) as [string, Record<string, unknown>][]
-	);
+	/** "Status" -> "status", but "ISP up" stays as it is. */
+	function lowerFirst(label: string): string {
+		return /^[A-Z][a-z]/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label;
+	}
+
+	interface HealthRow {
+		label: string;
+		key: string;
+		value: unknown;
+	}
+
+	/** Every reported value as one row; a nested group's `status` is named after the group. */
+	let rows = $derived.by((): HealthRow[] => {
+		const out: HealthRow[] = [];
+		const used = new SvelteSet<string>();
+		const add = (label: string, key: string, value: unknown) => {
+			if (value === null || value === undefined) return;
+			const unique = used.has(label) ? `${label} (${out.length + 1})` : label;
+			used.add(unique);
+			out.push({ label: unique, key, value });
+		};
+		for (const [key, value] of Object.entries(health ?? {})) {
+			if (value === null || value === undefined || Array.isArray(value)) continue;
+			if (typeof value !== 'object') {
+				add(formatLabel(key), key, value);
+				continue;
+			}
+			const group = formatLabel(key);
+			for (const [subKey, subVal] of Object.entries(value as Record<string, unknown>)) {
+				const label = subKey === 'status' ? group : formatLabel(subKey);
+				add(used.has(label) ? `${group} ${lowerFirst(label)}` : label, subKey, subVal);
+			}
+		}
+		return out;
+	});
 </script>
 
 {#snippet valueCell(key: string, value: unknown)}
@@ -155,33 +175,15 @@
 	{/if}
 {/snippet}
 
-{#if health && Object.keys(health).length > 0}
+{#if rows.length > 0}
 	<Card title="Network health" meta="Reported by the eero cloud" class={className}>
-		<div class="stack">
-			{#if flat.length > 0}
-				<dl class="kv">
-					{#each flat as [key, value] (key)}
-						<div>
-							<dt>{formatLabel(key)}</dt>
-							<dd>{@render valueCell(key, value)}</dd>
-						</div>
-					{/each}
-				</dl>
-			{/if}
-			{#each nested as [key, value] (key)}
-				{@const parsed = formatHealthObject(value)}
-				<div class="subsection">
-					<h3 class="t-eyebrow">{formatLabel(key)}</h3>
-					<dl class="kv">
-						{#each parsed.entries as [subKey, subVal] (subKey)}
-							<div>
-								<dt>{formatLabel(subKey)}</dt>
-								<dd>{@render valueCell(subKey, subVal)}</dd>
-							</div>
-						{/each}
-					</dl>
+		<dl class="kv">
+			{#each rows as row (row.label)}
+				<div>
+					<dt>{row.label}</dt>
+					<dd>{@render valueCell(row.key, row.value)}</dd>
 				</div>
 			{/each}
-		</div>
+		</dl>
 	</Card>
 {/if}

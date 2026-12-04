@@ -32,9 +32,9 @@ export const NETWORK_SECTIONS: NetworkSection[] = [
 	{ id: 'wifi', title: 'Wi-Fi & security', icon: 'wifi' },
 	{ id: 'internet', title: 'Internet & WAN', icon: 'globe' },
 	{ id: 'lan', title: 'LAN & DHCP', icon: 'network' },
-	{ id: 'dns', title: 'DNS & filtering', icon: 'lock' },
+	{ id: 'dns', title: 'DNS & filtering', icon: 'server' },
 	{ id: 'access', title: 'Members & notifications', icon: 'person' },
-	{ id: 'system', title: 'Updates & hardware', icon: 'router' },
+	{ id: 'system', title: 'Updates & hardware', icon: 'download' },
 	{ id: 'diagnostics', title: 'Diagnostics', icon: 'activity', monitor: true },
 	{ id: 'roaming', title: 'Roaming', icon: 'shuffle', monitor: true }
 ];

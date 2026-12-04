@@ -1,8 +1,8 @@
 /**
  * Tests for the eeros list view after the DataTable migration.
  *
- * The block view is untouched by this migration; these tests target the list view's DataTable:
- * default sort (location asc, per lessons-learned.md's alphabetical house rule), keyboard-driven
+ * The DataTable is the page's only view control (its Detailed / Compact / List switch; no
+ * page-level Grid / List toggle). These tests cover the default sort (location asc, per lessons-learned.md's alphabetical house rule), keyboard-driven
  * sort cycling with `aria-sort`, and the empty state. Uses MSW's default 2-eero fixture
  * (Bedroom, Living Room - already alphabetical) from tests/mocks/handlers.ts.
  *
@@ -27,7 +27,6 @@ function bodyRowFirstCellText() {
 async function renderListView() {
 	render(Page);
 	await waitFor(() => expect(screen.getByText('Living Room')).toBeInTheDocument());
-	await fireEvent.click(screen.getByRole('button', { name: 'List' }));
 	await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
 }
 
@@ -36,23 +35,26 @@ describe('eeros page - list view', () => {
 		server.resetHandlers();
 	});
 
-	it('switches between Grid and List with aria-pressed and remembers the choice', async () => {
-		localStorage.removeItem('eero-ui:eeros-view');
-		render(Page);
-		await waitFor(() => expect(screen.getByText('Living Room')).toBeInTheDocument());
+	// The DataTable's own Detailed / Compact / List switch is the only view control (it may hide
+	// itself for very short tables, so its presence is not asserted against this 2-row fixture).
+	it('renders the table directly, with no page-level Grid / List toggle', async () => {
+		await renderListView();
 
-		const layout = screen.getByRole('group', { name: 'Layout' });
-		const grid = within(layout).getByRole('button', { name: 'Grid' });
-		const list = within(layout).getByRole('button', { name: 'List' });
-		expect(grid).toHaveAttribute('aria-pressed', 'true');
-		expect(screen.queryByRole('table')).toBeNull();
+		expect(screen.queryByRole('group', { name: 'Layout' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Grid' })).toBeNull();
+	});
 
-		await fireEvent.click(list);
-		expect(list).toHaveAttribute('aria-pressed', 'true');
-		expect(grid).toHaveAttribute('aria-pressed', 'false');
-		expect(screen.getByRole('table')).toBeInTheDocument();
-		expect(localStorage.getItem('eero-ui:eeros-view')).toBe('list');
-		localStorage.removeItem('eero-ui:eeros-view');
+	it('shows firmware and the status light as "LED" with On / Off', async () => {
+		await renderListView();
+
+		expect(screen.getByRole('columnheader', { name: /^Firmware/ })).toBeInTheDocument();
+		expect(screen.getByRole('columnheader', { name: /^LED/ })).toBeInTheDocument();
+		const cells = Array.from(screen.getByRole('table').querySelectorAll('td[data-col="led"]')).map(
+			(td) => td.textContent?.trim()
+		);
+		expect(cells.length).toBe(2);
+		for (const cell of cells) expect(['On', 'Off', '—']).toContain(cell);
+		expect(screen.queryByText(/^LED on$/)).toBeNull();
 	});
 
 	it('defaults to sorting by location ascending', async () => {

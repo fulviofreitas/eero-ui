@@ -37,6 +37,14 @@ describe('EeroActionsCard (Danger zone)', () => {
 		expect(screen.getByLabelText('Node Action')).toBeInTheDocument();
 	});
 
+	it('tags the node action "Restarts network" only (never also "Not verified")', () => {
+		render(EeroActionsCard, {
+			props: { eeroId: 'eero-1', loading: false, onReboot: () => {} }
+		});
+		expect(screen.getAllByText('Restarts network')).toHaveLength(1);
+		expect(screen.queryByText('Not verified')).toBeNull();
+	});
+
 	it('calls onReboot (the page confirms) and disables Reboot while an action is in flight', async () => {
 		const onReboot = vi.fn();
 		const { rerender } = render(EeroActionsCard, {

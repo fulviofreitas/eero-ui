@@ -1,11 +1,12 @@
 <!--
   MembersCard
 
-  Network Advanced tab card:
-  the current user's role/permissions on the network, its members and its
-  pending invites (`GET /networks/{id}/{permissions,members,invites}`). Every
-  read fails soft server-side to `partial: true` on a 403 rather than
-  throwing, rendered here as one muted note rather than three.
+  Members & notifications section, two cards. "Members": the current user's role and
+  permissions, then the network's members (`GET /networks/{id}/{permissions,members}`), with
+  the invite form in the card header; role and status columns show only when some member has
+  one. "Pending invites" (`/invites`), each invite's Rename and Cancel in a row menu. Every
+  read fails soft server-side to `partial: true` on a 403 rather than throwing, rendered here
+  as one muted note rather than three.
 
   Write controls: create/rename/cancel
   invites and cancel every pending admin-promotion invite. All unverified,
@@ -29,6 +30,10 @@
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
 	import SafetyTag from '$components/common/SafetyTag.svelte';
+	import EmptyState from '$components/common/EmptyState.svelte';
+	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
+	import Icon from '$components/common/Icon.svelte';
+	import RenameModal from '$components/common/RenameModal.svelte';
 	import { formatDay, humanize, humanizePermission } from './overview-format';
 
 	interface Props {
@@ -36,15 +41,14 @@
 		actions?: Snippet;
 	}
 
-	let { networkId, actions }: Props = $props();
+	let { networkId, actions: headerActions }: Props = $props();
 
 	let cardState = $derived($membersStore);
 
 	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
 
 	let inviteRole = $state<'owner' | 'admin'>('admin');
-	let renamingInviteId = $state<string | null>(null);
-	let renameValue = $state('');
+	let renamingInvite = $state<NetworkInvite | null>(null);
 
 	let enabledPermissions = $derived(
 		Object.entries(cardState.permissions)
@@ -58,17 +62,39 @@
 		cardState.permissionsPartial || cardState.membersPartial || cardState.invitesPartial
 	);
 
-	const memberColumns: DataTableColumn<NetworkMember>[] = [
-		{
-			key: 'name',
-			header: 'Name',
-			required: true,
-			primary: true,
-			accessor: (row) => row.name ?? '—'
-		},
-		{ key: 'role', header: 'Role', accessor: (row) => humanize(row.role) },
-		{ key: 'status', header: 'Status', accessor: (row) => humanize(row.status) }
-	];
+	/** A member value that says something (eero reports unknown ones as "none"/"unknown"). */
+	function known(value: string | null | undefined): boolean {
+		const text = value?.trim().toLowerCase();
+		return !!text && text !== 'none' && text !== 'unknown' && text !== 'null';
+	}
+
+	// Columns empty for every member (role/status "—") are left out rather than shown blank.
+	let memberColumns = $derived.by((): DataTableColumn<NetworkMember>[] => {
+		const columns: DataTableColumn<NetworkMember>[] = [
+			{
+				key: 'name',
+				header: 'Name',
+				required: true,
+				primary: true,
+				accessor: (row) => row.name ?? '—'
+			}
+		];
+		if (cardState.members.some((m) => known(m.role))) {
+			columns.push({
+				key: 'role',
+				header: 'Role',
+				accessor: (row) => (known(row.role) ? humanize(row.role) : '—')
+			});
+		}
+		if (cardState.members.some((m) => known(m.status))) {
+			columns.push({
+				key: 'status',
+				header: 'Status',
+				accessor: (row) => (known(row.status) ? humanize(row.status) : '—')
+			});
+		}
+		return columns;
+	});
 
 	const inviteColumns: DataTableColumn<NetworkInvite>[] = [
 		{
@@ -123,20 +149,19 @@
 
 	function startRenameInvite(invite: NetworkInvite) {
 		if (!invite.id) return;
-		renamingInviteId = invite.id;
-		renameValue = '';
+		renamingInvite = invite;
 	}
 
 	function cancelRenameInvite() {
-		renamingInviteId = null;
-		renameValue = '';
+		renamingInvite = null;
 	}
 
-	function requestRenameInvite(invite: NetworkInvite) {
+	function requestRenameInvite(invite: NetworkInvite, name: string) {
 		if (!invite.id) return;
 		const inviteId = invite.id;
-		const nickname = renameValue.trim();
+		const nickname = name.trim();
 		if (!nickname) return;
+		renamingInvite = null;
 		uiStore.confirm({
 			title: 'Rename invite',
 			message: `Rename this invite to "${nickname}"?`,
@@ -146,12 +171,35 @@
 				try {
 					await membersStore.updateInvite(networkId, inviteId, nickname);
 					uiStore.success('Invite renamed');
-					cancelRenameInvite();
 				} catch (err) {
 					uiStore.error(err instanceof Error ? err.message : 'Failed to rename invite');
 				}
 			}
 		});
+	}
+
+	function inviteLabel(invite: NetworkInvite): string {
+		return known(invite.role) ? `${humanize(invite.role)} invite` : 'Invite';
+	}
+
+	function inviteMenu(invite: NetworkInvite): DropdownItem[] {
+		return [
+			{
+				id: 'rename',
+				label: 'Rename…',
+				icon: 'edit',
+				disabled: !invite.id,
+				onSelect: () => startRenameInvite(invite)
+			},
+			{
+				id: 'cancel',
+				label: 'Cancel invite…',
+				icon: 'trash',
+				danger: true,
+				disabled: !invite.id,
+				onSelect: () => requestDeleteInvite(invite)
+			}
+		];
 	}
 
 	function requestDeleteInvite(invite: NetworkInvite) {
@@ -193,17 +241,36 @@
 	}
 </script>
 
-<Card title="Members & permissions" meta="Who can manage this network" {actions}>
-	{#if cardState.loading && !cardState.role && cardState.members.length === 0}
+{#if cardState.loading && !cardState.role && cardState.members.length === 0}
+	<Card title="Members" meta="Who can manage this network" actions={headerActions}>
 		<Skeleton variant="table-rows" rows={3} columns={3} />
-	{:else if cardState.error}
+	</Card>
+{:else if cardState.error}
+	<Card title="Members" meta="Who can manage this network" actions={headerActions}>
 		<ErrorState message={cardState.error} onRetry={load} />
-	{:else}
-		<div class="stack">
-			{#if partial}
-				<p class="text-muted text-sm" role="note">Some data unavailable for this account.</p>
-			{/if}
-
+	</Card>
+{:else}
+	<Card title="Members" meta="Who can manage this network" flush>
+		{#snippet actions()}
+			{@render headerActions?.()}
+			<ExperimentalGate silent>
+				<form class="row invite-form" onsubmit={handleInviteFormSubmit}>
+					<label class="sr-only" for="invite-role">Invite role</label>
+					<select
+						id="invite-role"
+						class="select select-sm select-auto"
+						bind:value={inviteRole}
+						disabled={cardState.applying}
+					>
+						<option value="admin">Admin</option>
+						<option value="owner">Owner</option>
+					</select>
+					<SafetyTag kind="unverified" />
+					<Button type="submit" size="sm" disabled={cardState.applying}>Send invite</Button>
+				</form>
+			</ExperimentalGate>
+		{/snippet}
+		<div class="card-body stack">
 			<dl class="kv">
 				<div>
 					<dt>Your role</dt>
@@ -230,107 +297,83 @@
 					</dd>
 				</div>
 			</dl>
-
-			<section class="stack-sm" aria-labelledby="members-heading">
-				<h3 id="members-heading" class="t-eyebrow">Members</h3>
-				<DataTable
-					id="network-members"
-					label="Network members"
-					columns={memberColumns}
-					rows={cardState.members}
-					getRowId={getMemberRowId}
-					emptyTitle="No members"
-					showColumnToggle={false}
-				/>
-			</section>
-
-			<section class="stack-sm" aria-labelledby="invites-heading">
-				<div class="row-between">
-					<h3 id="invites-heading" class="t-eyebrow">Pending invites</h3>
-					<SafetyTag kind="unverified" />
-				</div>
-
-				<ExperimentalGate>
-					<form class="row invite-form" onsubmit={handleInviteFormSubmit}>
-						<div class="field">
-							<label class="field-label" for="invite-role">Invite role</label>
-							<select
-								id="invite-role"
-								class="select select-auto"
-								bind:value={inviteRole}
-								disabled={cardState.applying}
-							>
-								<option value="admin">Admin</option>
-								<option value="owner">Owner</option>
-							</select>
-						</div>
-						<Button type="submit" variant="primary" disabled={cardState.applying}>
-							Send invite
-						</Button>
-						{#if hasInvites}
-							<Button
-								variant="danger-outline"
-								onclick={requestCancelPendingAdmin}
-								disabled={cardState.applying}
-							>
-								Cancel pending admin invites
-							</Button>
-						{/if}
-					</form>
-				</ExperimentalGate>
-
-				<DataTable
-					id="network-invites"
-					label="Pending invites"
-					columns={inviteColumns}
-					rows={cardState.invites}
-					getRowId={getInviteRowId}
-					emptyTitle="No pending invites"
-					showColumnToggle={false}
-				/>
-			</section>
+			{#if partial}
+				<p class="t-meta" role="note">Some data unavailable for this account.</p>
+			{/if}
+			<ExperimentalGate />
 		</div>
-	{/if}
-</Card>
+		<DataTable
+			id="network-members"
+			label="Network members"
+			columns={memberColumns}
+			rows={cardState.members}
+			getRowId={getMemberRowId}
+			emptyTitle="No members"
+			showColumnToggle={false}
+		/>
+	</Card>
+
+	<Card title="Pending invites" meta="Invites not accepted yet" flush={hasInvites}>
+		{#snippet actions()}
+			{#if hasInvites}
+				<ExperimentalGate silent>
+					<SafetyTag kind="unverified" />
+					<Button
+						size="sm"
+						variant="danger-outline"
+						onclick={requestCancelPendingAdmin}
+						disabled={cardState.applying}
+					>
+						Cancel pending admin invites
+					</Button>
+				</ExperimentalGate>
+			{/if}
+		{/snippet}
+		{#if hasInvites}
+			<DataTable
+				id="network-invites"
+				label="Pending invites"
+				columns={inviteColumns}
+				rows={cardState.invites}
+				getRowId={getInviteRowId}
+				emptyTitle="No pending invites"
+				showColumnToggle={false}
+			/>
+		{:else}
+			<EmptyState
+				compact
+				title="No pending invites"
+				description="Invites you send appear here until they are accepted."
+			/>
+		{/if}
+	</Card>
+{/if}
 
 {#snippet inviteActionsCell(row: NetworkInvite)}
-	<ExperimentalGate>
-		{#if renamingInviteId === row.id}
-			<span class="row row-actions">
-				<input
-					class="input"
-					type="text"
-					aria-label="Invite nickname"
-					bind:value={renameValue}
-					placeholder="New nickname"
-				/>
-				<Button
-					size="sm"
-					variant="primary"
-					onclick={() => requestRenameInvite(row)}
-					disabled={cardState.applying || !renameValue.trim()}
-				>
-					Save
-				</Button>
-				<Button size="sm" variant="ghost" onclick={cancelRenameInvite}>Cancel</Button>
-			</span>
-		{:else}
-			<span class="row row-actions">
-				<Button size="sm" onclick={() => startRenameInvite(row)} disabled={cardState.applying}>
-					Rename
-				</Button>
-				<Button
-					size="sm"
-					variant="danger-outline"
-					onclick={() => requestDeleteInvite(row)}
-					disabled={cardState.applying}
-				>
-					Cancel
-				</Button>
-			</span>
-		{/if}
+	<ExperimentalGate silent>
+		<Dropdown
+			label="Actions for {inviteLabel(row)}"
+			items={inviteMenu(row)}
+			disabled={cardState.applying}
+			triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
+		>
+			{#snippet trigger()}
+				<Icon name="more-vertical" />
+			{/snippet}
+		</Dropdown>
 	</ExperimentalGate>
 {/snippet}
+
+<RenameModal
+	open={renamingInvite !== null}
+	title="Rename invite"
+	label="Nickname"
+	initialValue=""
+	submitting={cardState.applying}
+	notes={[{ kind: 'unverified', text: NOT_VERIFIED_DETAIL }]}
+	onClose={cancelRenameInvite}
+	onSubmit={(name) => renamingInvite && requestRenameInvite(renamingInvite, name)}
+/>
 
 <style>
 	.permission-list {
@@ -339,12 +382,7 @@
 	}
 
 	.invite-form {
-		align-items: flex-end;
-		flex-wrap: wrap;
-	}
-
-	.row-actions {
-		justify-content: flex-end;
 		flex-wrap: nowrap;
+		gap: var(--space-2);
 	}
 </style>

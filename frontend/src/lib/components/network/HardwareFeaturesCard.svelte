@@ -2,12 +2,12 @@
   HardwareFeaturesCard
 
   Network Overview: connected hardware counts, feature states and integrations. Read-only; each
-  feature links to the section where it is changed.
+  feature links to the section where it is changed. Values read like every other read-only row:
+  plain text ("On", "Off", "Linked"), no status dots.
 -->
 <script lang="ts">
 	import type { NetworkDetail } from '$api/types';
 	import Card from '$components/common/Card.svelte';
-	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import { networkSectionHref, type NetworkSectionId } from './sections/network-sections.js';
 
 	interface Props {
@@ -40,13 +40,8 @@
 	]);
 </script>
 
-{#snippet onOff(on: boolean, onLabel = 'On', offLabel = 'Off')}
-	<StatusBadge
-		variant="status"
-		status={on ? 'online' : 'offline'}
-		tone={on ? 'success' : 'neutral'}
-		label={on ? onLabel : offLabel}
-	/>
+{#snippet onOff(on: boolean | null | undefined, onLabel = 'On', offLabel = 'Off')}
+	{on === null || on === undefined ? '—' : on ? onLabel : offLabel}
 {/snippet}
 
 <Card title="Hardware and features" meta="Read-only; change these in their sections" class="span-6">

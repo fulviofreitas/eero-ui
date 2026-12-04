@@ -130,12 +130,14 @@ describe('GuestPasswordCard', () => {
 
 	it('disables Clear when no password is set', async () => {
 		await renderLoaded(false);
-		expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled();
+		expect(screen.getByRole('button', { name: 'Clear password' })).toBeDisabled();
 	});
 
 	it('Clear is enabled when a password is set and goes through ConfirmDialog', async () => {
 		await renderLoaded(true);
-		const clearButton = screen.getByRole('button', { name: 'Clear' });
+		const clearButton = screen.getByRole('button', { name: 'Clear password' });
+		// One variant for both Clear buttons (Wi-Fi and guest): the dialog carries the danger.
+		expect(clearButton).toHaveClass('btn-secondary');
 		expect(clearButton).not.toBeDisabled();
 
 		let deleteCalls = 0;

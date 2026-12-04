@@ -605,11 +605,19 @@ code {
 /* ============================================
    6. Layout grids
    ============================================ */
+/* Cards side by side share one height: a short card grows (its body fills the space) instead of
+   leaving a gap under it. A grid that must not stretch opts out with `.align-start`. */
 .grid {
 	display: grid;
 	gap: var(--space-4);
 	grid-template-columns: repeat(12, minmax(0, 1fr));
+	align-items: stretch;
+}
+.grid.align-start {
 	align-items: start;
+}
+.grid > .stack > .card:last-child {
+	flex: 1 1 auto;
 }
 .span-3 {
 	grid-column: span 3;
@@ -719,6 +727,7 @@ code {
 	justify-content: flex-end;
 }
 .card-body {
+	flex: 1 1 auto;
 	padding: var(--space-4);
 	display: flex;
 	flex-direction: column;
@@ -797,7 +806,10 @@ code {
 /* ============================================
    8. Buttons: secondary is the default look; one size scale (md 36, sm 28)
    ============================================ */
-.btn {
+/* `.btn` alone is the secondary look; `.btn-secondary` (what Button renders without a variant)
+   names it explicitly so a bare Button is never left unstyled. */
+.btn,
+.btn-secondary {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -819,7 +831,8 @@ code {
 		border-color var(--transition-fast),
 		color var(--transition-fast);
 }
-.btn:hover {
+.btn:hover,
+.btn-secondary:hover {
 	background: var(--color-bg-subtle);
 	color: var(--color-text-primary);
 	text-decoration: none;
@@ -1002,11 +1015,15 @@ code {
 /* ============================================
    10. Tabs (in-card sibling views) and section rail
    ============================================ */
+/* The baseline is an inset shadow and the selected bar sits inside the tab, so nothing pokes
+   past the box: with overflow-x: auto, overflow-y computes to auto too, and a bar hanging 1 px
+   below drew a stray scrollbar. Sideways scrolling stays for narrow widths. */
 .tabs {
 	display: flex;
 	gap: var(--space-1);
-	border-bottom: 1px solid var(--color-border);
+	box-shadow: inset 0 -1px 0 var(--color-border);
 	overflow-x: auto;
+	overflow-y: hidden;
 	padding: 2px 2px 0;
 	scrollbar-width: thin;
 }
@@ -1040,7 +1057,7 @@ code {
 	position: absolute;
 	left: var(--space-2);
 	right: var(--space-2);
-	bottom: -1px;
+	bottom: 0;
 	height: 2px;
 	border-radius: 2px;
 	background: var(--color-accent);
@@ -1617,6 +1634,17 @@ fieldset.fieldset-reset {
 }
 .table th button:hover {
 	color: var(--color-text-primary);
+}
+/* DataTable's own toolbar (Columns, view switch) in a card with no body padding (a flush card,
+   or a table card such as the eeros list) takes the card's inset. A padded card body keeps its
+   own inset, so these never match inside one. Each selector outranks DataTable's scoped
+   `.data-table-toolbar` margin (two classes), whatever order the stylesheets load in. */
+.card:has(> .table-wrap) > .data-table-toolbar,
+.card > :not(.card-body) > .data-table-toolbar,
+.card-body.flush > .data-table-toolbar,
+.card-body.flush > * > .data-table-toolbar {
+	margin: 0;
+	padding: var(--space-3) var(--space-4);
 }
 /* .table-wrap scrolls, so it clips anything drawn outside it: rings go inside. Checkboxes keep
    the outer ring (their cells have room around them). */

@@ -57,3 +57,103 @@ export function humanizePermission(key: string): string {
 		.replace(/\bdns\b/gi, 'DNS')
 		.replace(/\bwifi\b/gi, 'Wi-Fi');
 }
+
+/** A notification setting as people read it: a label and one line on when it fires. */
+export interface NotificationSettingText {
+	label: string;
+	help?: string;
+}
+
+/** Known eero notification keys (compared lower-case, with `_`/`-` read as `.`). */
+const NOTIFICATION_SETTINGS: Record<string, NotificationSettingText> = {
+	'device.new': {
+		label: 'New device joins',
+		help: 'A device joins this network for the first time.'
+	},
+	'device.connected': { label: 'Device connects', help: 'A device joins this network.' },
+	'device.disconnected': { label: 'Device disconnects', help: 'A device leaves this network.' },
+	'device.offline': { label: 'Device goes offline', help: 'A device stops responding.' },
+	'eero.offline': { label: 'eero goes offline', help: 'One of your eeros stops responding.' },
+	'eero.online': { label: 'eero back online', help: 'An eero that was offline responds again.' },
+	'network.offline': {
+		label: 'Internet goes down',
+		help: 'This network loses its internet connection.'
+	},
+	'network.online': {
+		label: 'Internet back up',
+		help: 'This network gets its internet connection back.'
+	},
+	'network.outage': {
+		label: 'Internet goes down',
+		help: 'This network loses its internet connection.'
+	},
+	'network.scheduledupdate.earlynotification': {
+		label: 'Scheduled update: early notice',
+		help: 'Ahead of a planned eero software update.'
+	},
+	'network.scheduledupdate.latenotification': {
+		label: 'Scheduled update: final notice',
+		help: 'Shortly before a planned eero software update starts.'
+	},
+	'network.scheduledupdate.complete': {
+		label: 'Scheduled update: finished',
+		help: 'When a planned eero software update has installed.'
+	},
+	'network.update.complete': {
+		label: 'Software update installed',
+		help: 'When your eeros finish installing an update.'
+	},
+	'network.update.available': {
+		label: 'Software update available',
+		help: 'When a new eero software update is ready.'
+	},
+	'premium.activity.weeklyreport': {
+		label: 'Weekly activity report',
+		help: 'A summary of the week on this network (eero Plus).'
+	},
+	'premium.security.blocked': {
+		label: 'Threat blocked',
+		help: 'eero Plus blocks a malicious site or connection.'
+	},
+	'premium.security.threat': {
+		label: 'Threat blocked',
+		help: 'eero Plus blocks a malicious site or connection.'
+	},
+	'premium.adblock.blocked': {
+		label: 'Ads blocked',
+		help: 'eero Plus blocks ads on this network.'
+	}
+};
+
+/** Lower-case and dot-separated: "Device_Connected" -> "device.connected". */
+function notificationKey(key: string): string {
+	return key
+		.trim()
+		.toLowerCase()
+		.replace(/[_\s-]+/g, '.');
+}
+
+/**
+ * Human label (and help, when known) for a notification setting key. Known keys map to a
+ * label written for people ("device.new" -> "New device joins"); any other key is humanised:
+ * camelCase and the `.`/`_`/`-` separators become spaces, in sentence case
+ * ("premium.activity.monthlyReport" -> "Premium activity monthly report").
+ */
+export function notificationSetting(key: string): NotificationSettingText {
+	const known = NOTIFICATION_SETTINGS[notificationKey(key)];
+	if (known) return known;
+	const words = key
+		.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+		.split(/[._\s-]+/)
+		.filter(Boolean)
+		.map((word) => word.toLowerCase());
+	if (words.length === 0) return { label: '—' };
+	const text = words
+		.join(' ')
+		.replace(/\beero(s?)\b/g, 'eero$1')
+		.replace(/\bwifi\b/g, 'Wi-Fi')
+		.replace(/\bdns\b/g, 'DNS');
+	// "eero" stays lower-case even at the start of a label.
+	if (text.startsWith('eero')) return { label: text };
+	return { label: text.charAt(0).toUpperCase() + text.slice(1) };
+}

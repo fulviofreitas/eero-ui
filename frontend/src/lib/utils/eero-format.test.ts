@@ -45,7 +45,19 @@ describe('eero-format', () => {
 
 	it('formatPortSpeed converts P-prefixed codes to Gbps/Mbps', () => {
 		expect(formatPortSpeed('P10000')).toBe('10 Gbps');
+		expect(formatPortSpeed('1Gbps')).toBe('1 Gbps');
+		expect(formatPortSpeed('100Mbps')).toBe('100 Mbps');
+		expect(formatPortSpeed('2.5 Gbps')).toBe('2.5 Gbps');
 		expect(formatPortSpeed('P100')).toBe('100 Mbps');
 		expect(formatPortSpeed(null)).toBe('');
+	});
+
+	it('formatPortSpeed reads 1 Gbps and 2.5 Gbps codes and Ethernet media names', () => {
+		expect(formatPortSpeed('P1000')).toBe('1 Gbps');
+		expect(formatPortSpeed('P2500')).toBe('2.5 Gbps');
+		expect(formatPortSpeed('1000BASE-T')).toBe('1 Gbps');
+		expect(formatPortSpeed('2.5GBASE-T')).toBe('2.5 Gbps');
+		expect(formatPortSpeed('100BASE-TX')).toBe('100 Mbps');
+		expect(formatPortSpeed('Auto')).toBe('Auto');
 	});
 });

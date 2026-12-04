@@ -4,7 +4,7 @@
  *
  * Coverage:
  * - the list renders once loaded
- * - write controls (Add Schedule, Edit, Delete) are shown with the flag off
+ * - write controls (Add Schedule; Edit and Delete in the row menu) are shown with the flag off
  * - Delete goes through ConfirmDialog (no not-verified line) before any
  *   DELETE fires
  * - a successful delete confirmation re-fetches the (now empty) list
@@ -32,6 +32,11 @@ function mockEntitlements(experimentalWrites: boolean) {
 			})
 		)
 	);
+}
+
+async function chooseRowAction(name: RegExp) {
+	await fireEvent.click(screen.getByRole('button', { name: 'Actions for Overnight' }));
+	await fireEvent.click(screen.getByRole('menuitem', { name }));
 }
 
 const SCHEDULE = {
@@ -77,8 +82,10 @@ describe('PowerSavingSchedulesCard', () => {
 		await waitFor(() => expect(screen.getByText('Overnight')).toBeInTheDocument());
 
 		expect(screen.getByRole('button', { name: 'Add schedule' })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+		// Edit and Delete sit in the row's kebab menu.
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Overnight' }));
+		expect(screen.getByRole('menuitem', { name: /Edit/ })).toBeInTheDocument();
+		expect(screen.getByRole('menuitem', { name: /Delete/ })).toBeInTheDocument();
 		expect(screen.queryByRole('note')).not.toBeInTheDocument();
 	});
 
@@ -113,7 +120,7 @@ describe('PowerSavingSchedulesCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await chooseRowAction(/Delete/);
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -143,7 +150,7 @@ describe('PowerSavingSchedulesCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await chooseRowAction(/Delete/);
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
@@ -168,7 +175,7 @@ describe('PowerSavingSchedulesCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await chooseRowAction(/Delete/);
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 

@@ -21,13 +21,8 @@ export function wanWindow(
 	return { start: String(end - seconds), end: String(end), step };
 }
 
-/** Format a Mbps value; "—" when unknown. Values >= 1000 render as Gbps. */
-export function formatMbps(value: number | null | undefined): string {
-	if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-	if (value >= 1000) return `${(value / 1000).toFixed(2)} Gbps`;
-	if (value >= 100) return `${value.toFixed(0)} Mbps`;
-	return `${value.toFixed(1)} Mbps`;
-}
+/** Shared rate formatter, re-exported for existing callers. */
+export { formatMbps } from './format-rate.js';
 
 /** `connection_mode` can read back as "BRIDGE" or "bridge"; null/unknown is not bridge mode. */
 export function isBridgeMode(mode: string | null | undefined): boolean {

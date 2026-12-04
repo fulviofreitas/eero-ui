@@ -28,6 +28,10 @@
 	import DataUsageMiniCard from '#lib/components/common/DataUsageMiniCard.svelte';
 	import TechnicalCard from '$components/common/TechnicalCard.svelte';
 	import PremiumGate from '$components/common/PremiumGate.svelte';
+	import {
+		uniqueProfileDevices,
+		profileDeviceCount
+	} from '#lib/components/profile/profile-devices.js';
 
 	let profile = $state<ProfileSummary | null>(null);
 	let loading = $state(true);
@@ -36,12 +40,9 @@
 	let showRenameModal = $state(false);
 	let renaming = $state(false);
 
-	function goToDevice(device: ProfileDevice) {
-		if (device.id) goto(`/devices/${device.id}`);
-	}
-
 	let profileId = $derived(page.params.id);
-	let devices = $derived(profile?.devices || []);
+	// One row per device: the API list can repeat a device (see profile-devices.ts).
+	let devices = $derived(uniqueProfileDevices(profile?.devices));
 	let onlineCount = $derived(devices.filter((d) => d.connected && !d.paused).length);
 	let subtitle = $derived(
 		`${devices.length} device${devices.length !== 1 ? 's' : ''} · ${onlineCount} online`
@@ -217,7 +218,9 @@
 			<StatusBadge status={profile!.paused ? 'paused' : 'active'} />
 		{/snippet}
 		{#snippet actions()}
-			<Button icon="edit" onclick={openRenameModal} disabled={actionLoading}>Rename</Button>
+			<Button variant="secondary" icon="edit" onclick={openRenameModal} disabled={actionLoading}>
+				Rename
+			</Button>
 			<Button
 				variant="primary"
 				icon={profile!.paused ? 'play' : 'pause'}
@@ -232,7 +235,7 @@
 				items={[
 					{ id: 'refresh', label: 'Refresh', icon: 'refresh', onSelect: () => fetchProfile(true) }
 				]}
-				triggerClass="btn"
+				triggerClass="btn btn-secondary dropdown-trigger"
 			>
 				{#snippet trigger()}
 					<Icon name="more-vertical" size={16} /> More
@@ -245,10 +248,9 @@
 
 	<ProfileDevicesSection
 		{devices}
-		deviceCount={profile.device_count}
+		deviceCount={profileDeviceCount(profile)}
 		{loading}
 		onPauseDevice={handlePauseDevice}
-		onGoToDevice={goToDevice}
 		onRefresh={() => fetchProfile(true)}
 	/>
 
@@ -274,13 +276,13 @@
 			{/if}
 			<PremiumGroup>
 				<PremiumGate feature="Content filter">
-					<div class="span-4"><ProfileContentFilterCard profileId={profile.id} /></div>
+					<div class="span-4 stack"><ProfileContentFilterCard profileId={profile.id} /></div>
 				</PremiumGate>
 				<PremiumGate feature="Content categories">
-					<div class="span-4"><ProfileContentCategoriesCard profileId={profile.id} /></div>
+					<div class="span-4 stack"><ProfileContentCategoriesCard profileId={profile.id} /></div>
 				</PremiumGate>
 				<PremiumGate feature="Blocked applications">
-					<div class="span-4"><ProfileBlockedApplicationsCard profileId={profile.id} /></div>
+					<div class="span-4 stack"><ProfileBlockedApplicationsCard profileId={profile.id} /></div>
 				</PremiumGate>
 			</PremiumGroup>
 		</section>
@@ -292,11 +294,11 @@
 			</div>
 			<PremiumGroup>
 				<PremiumGate feature="Profile insights">
-					<div class="span-6"><InsightsCard scope="profile" id={profile.id} /></div>
+					<div class="span-6 stack"><InsightsCard scope="profile" id={profile.id} /></div>
 				</PremiumGate>
 				{#if $selectedNetworkId}
 					<PremiumGate feature="Data usage">
-						<div class="span-6">
+						<div class="span-6 stack">
 							<DataUsageMiniCard
 								networkId={$selectedNetworkId}
 								entity="profile"
@@ -315,7 +317,6 @@
 			{ label: 'Profile ID', value: profile.id },
 			{ label: 'Network ID', value: $selectedNetworkId }
 		]}
-		apiUrl={profile.url}
 	/>
 
 	<Card title="Danger zone" danger flush>
@@ -326,7 +327,8 @@
 			>
 				{#snippet control()}
 					<Button
-						variant="danger"
+						variant="danger-outline"
+						size="sm"
 						icon="trash"
 						onclick={handleDeleteProfile}
 						disabled={actionLoading}

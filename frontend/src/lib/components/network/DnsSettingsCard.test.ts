@@ -6,8 +6,10 @@
  * the form; still only one PUT per submit.
  *
  * Coverage:
- * - Save is disabled when the form is clean, enabled when servers are dirty + valid, and
- *   disabled again when dirty but invalid.
+ * - A clean form shows no footer (no Discard, no Save, no "No changes" hint); once dirty the
+ *   footer shows Discard changes and Save, with the one "Restarts network" tag beside Save
+ *   (none on the card header or the caching row). Save is enabled when servers are
+ *   dirty + valid, and disabled again when dirty but invalid.
  * - Save is enabled by a caching-only change, even while an in-progress, not-yet-valid
  *   servers edit sits in the form.
  * - Saving requires going through `uiStore.confirm()` - no PUT fires until the confirmation
@@ -50,11 +52,27 @@ describe('DnsSettingsCard', () => {
 		uiStore.closeConfirm();
 	});
 
-	it('disables Save when the form is clean', async () => {
+	it('shows no footer while the form is clean', async () => {
 		await renderLoaded();
 
-		const saveButton = screen.getByRole('button', { name: 'Save' });
-		expect(saveButton).toBeDisabled();
+		expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Discard changes' })).not.toBeInTheDocument();
+		expect(screen.queryByText('No changes')).not.toBeInTheDocument();
+		expect(screen.queryByText('Restarts network')).not.toBeInTheDocument();
+	});
+
+	it('tags only Save "Restarts network" once the form is dirty', async () => {
+		const { container } = await renderLoaded();
+
+		await fireEvent.click(screen.getByLabelText('DNS caching'));
+
+		const save = screen.getByRole('button', { name: 'Save' });
+		expect(screen.getAllByText('Restarts network')).toHaveLength(1);
+		expect(save.parentElement!.textContent).toContain('Restarts network');
+		expect(container.querySelector('.card-header .tag-safety')).toBeNull();
+		const cachingRow = screen.getByLabelText('DNS caching').closest('.setting-row')!;
+		expect(cachingRow.querySelector('.tag-safety')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Discard changes' })).toBeEnabled();
 	});
 
 	it('enables Save once the servers form is dirty and valid, and disables it again when invalid', async () => {

@@ -25,11 +25,14 @@ import {
 	Title,
 	Tooltip,
 	Legend,
-	type ChartOptions
+	type Chart,
+	type ChartOptions,
+	type LegendItem
 } from 'chart.js';
 import 'chartjs-adapter-date-fns';
 import { theme as themeStore } from '$stores';
 import { formatBytes } from '#lib/utils/format-bytes.js';
+import { formatMbps } from '#lib/utils/format-rate.js';
 import { prefersReducedMotion } from '#lib/motion.js';
 
 /** No draw-in or update animation when the user asks for reduced motion. */
@@ -152,6 +155,43 @@ export function withAlpha(color: string, alpha: number): string {
 	return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+type LegendLabelGenerator = (chart: Chart) => LegendItem[];
+
+/**
+ * Every legend marker is the same small filled dot, matching the HTML `.chart-legend .swatch`.
+ * Chart.js would otherwise paint a line dataset's marker with its (nearly transparent) area
+ * fill and a coloured ring, which reads as a hollow circle next to the dashboard's dots.
+ */
+function filledDotLabels(chart: Chart): LegendItem[] {
+	const type = (chart.config as { type?: string }).type ?? 'line';
+	const overrides = ChartJS.overrides as unknown as Record<
+		string,
+		{ plugins?: { legend?: { labels?: { generateLabels?: LegendLabelGenerator } } } } | undefined
+	>;
+	const base =
+		overrides[type]?.plugins?.legend?.labels?.generateLabels ??
+		(Legend.defaults?.labels?.generateLabels as LegendLabelGenerator | undefined);
+	if (!base) return [];
+	return base(chart).map((item) => {
+		// Lines carry their colour on the stroke; slices (doughnut) on the fill.
+		const color = type === 'line' ? (item.strokeStyle ?? item.fillStyle) : item.fillStyle;
+		return { ...item, fillStyle: color, strokeStyle: color, lineWidth: 0, pointStyle: 'circle' };
+	});
+}
+
+/** Legend label options shared by every chart: one filled 8 px dot and the chart text colour. */
+export function legendLabels(colors: ThemeColors) {
+	return {
+		color: colors.text,
+		usePointStyle: true,
+		pointStyle: 'circle' as const,
+		boxWidth: 8,
+		boxHeight: 8,
+		padding: 12,
+		generateLabels: filledDotLabels
+	};
+}
+
 /** The `plugins` block shared by every line/time-series chart, theme-aware. */
 function lineChartPlugins(
 	title: string,
@@ -165,8 +205,9 @@ function lineChartPlugins(
 			display: showLegend,
 			position: 'top',
 			align: 'start',
-			labels: { color: colors.text, usePointStyle: true, pointStyle: 'circle', boxHeight: 8 }
+			labels: legendLabels(colors)
 		},
+		// The card header names the chart; the title is only drawn when a caller asks for it.
 		title: {
 			display: !!title,
 			text: title,
@@ -190,19 +231,60 @@ function lineChartPlugins(
 	};
 }
 
+/**
+ * Longest data span still labelled by time of day. A 24 h window can carry a boundary point at
+ * each end and a daylight-saving shift, hence the margin; anything longer is labelled by day.
+ */
+export const HOURLY_AXIS_MAX_SPAN_MS = 26 * 60 * 60 * 1000;
+
+/**
+ * Time-axis unit for a data span: days ("Nov 27") for multi-day ranges, otherwise Chart.js's
+ * own pick (minutes or hours, "14:30"). Without this, Chart.js labels a 7-day daily series in
+ * hours, because its auto unit is the smallest one whose ticks fit the axis width.
+ */
+export function timeAxisFor(spanMs: number | undefined): {
+	unit?: 'day';
+	tooltipFormat: string;
+} {
+	if (spanMs !== undefined && Number.isFinite(spanMs) && spanMs > HOURLY_AXIS_MAX_SPAN_MS) {
+		return { unit: 'day', tooltipFormat: 'PP' };
+	}
+	return { tooltipFormat: 'PPpp' };
+}
+
+/** Time between the earliest and the latest point across datasets, or undefined with none. */
+export function dataSpanMs(datasets: { data: { x: number }[] }[]): number | undefined {
+	let min = Infinity;
+	let max = -Infinity;
+	for (const dataset of datasets) {
+		for (const point of dataset.data) {
+			if (!Number.isFinite(point.x)) continue;
+			if (point.x < min) min = point.x;
+			if (point.x > max) max = point.x;
+		}
+	}
+	return max >= min ? max - min : undefined;
+}
+
 /** The `scales` block shared by every line/time-series chart, theme-aware. */
 function lineChartScales(
 	yAxisLabel: string,
 	colors: ThemeColors,
-	yTickFormat?: AxisFormatter
+	yTickFormat: AxisFormatter | undefined,
+	xSpanMs: number | undefined
 ): ChartOptions<'line'>['scales'] {
 	// Signal strength is negative: anchoring it at zero would flatten the line.
 	const beginAtZero = yAxisLabel.trim().toLowerCase() !== 'dbm';
+	const { unit, tooltipFormat } = timeAxisFor(xSpanMs);
+	// Bytes and counts come in whole units: no "0.2 B" or "2.5 devices" ticks, so an all-zero
+	// series gets a plain 0 to 1 axis.
+	const wholeTicks = yTickFormat === formatAxisBytes || yTickFormat === formatAxisCount;
 	return {
 		x: {
 			type: 'time',
 			time: {
-				tooltipFormat: 'PPpp',
+				...(unit ? { unit } : {}),
+				tooltipFormat,
 				displayFormats: { minute: 'HH:mm', hour: 'HH:mm', day: 'MMM d' }
 			},
 			grid: { color: colors.grid },
@@ -211,14 +293,14 @@ function lineChartScales(
 		},
 		y: {
 			beginAtZero,
-			// A humanised tick ("900 Mbps", "1.2 GB") already carries the unit, so the axis
-			// title is only drawn when the ticks are bare numbers.
-			title: { display: !!yAxisLabel && !yTickFormat, text: yAxisLabel, color: colors.text },
+			// No axis titles: the ticks carry the unit ("900 Mbps", "1.2 GB").
+			title: { display: false },
 			grid: { color: colors.grid },
 			border: { display: false },
 			ticks: {
 				color: colors.text,
 				maxTicksLimit: 5,
+				...(wholeTicks ? { precision: 0 } : {}),
 				...(yTickFormat ? { callback: (value: string | number) => yTickFormat(Number(value)) } : {})
 			}
 		}
@@ -228,16 +310,31 @@ function lineChartScales(
 /** Formats one axis or tooltip value, e.g. 1.2e9 → "1.1 GB". */
 export type AxisFormatter = (value: number) => string;
 
-/** Rate axis: "948 Mbps". */
+/** Rate axis: "948 Mbps", the same text as every other rate on screen (`formatMbps`). */
 export function formatAxisMbps(value: number): string {
-	if (!Number.isFinite(value)) return '—';
-	const rounded = Math.abs(value) >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
-	return `${rounded} Mbps`;
+	return formatMbps(value);
 }
 
-/** Byte axis: "1.4 GB" (binary steps, the same formatter the data-usage cards use). */
+/**
+ * Byte axis: "1.4 GB" (binary steps, the same formatter the data-usage cards use). A tick
+ * between 0 and 1 byte has no meaning and is left blank, so an all-zero series reads "0 B".
+ */
 export function formatAxisBytes(value: number): string {
+	if (!Number.isFinite(value)) return '';
+	if (value > 0 && value < 1) return '';
 	return formatBytes(value, value >= 1024 ** 3 ? 1 : 0);
+}
+
+const unitNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+
+/** Any other unit label: the number with the unit after it, "400 GB", "75%". */
+export function formatAxisWithUnit(unit: string): AxisFormatter {
+	const label = unit.trim();
+	return (value: number) => {
+		if (!Number.isFinite(value)) return '';
+		const number = unitNumber.format(value);
+		return label === '%' ? `${number}%` : `${number} ${label}`;
+	};
 }
 
 /** Count axis: whole numbers only, so a client count never reads "2.5". */
@@ -250,9 +347,15 @@ export function formatAxisDbm(value: number): string {
 	return Number.isFinite(value) ? `${Math.round(value)} dBm` : '—';
 }
 
-/** Axis formatter for a known unit label ("Mbps" → rate), or undefined for bare numbers. */
+/**
+ * Axis formatter for a unit label ("Mbps" → rate, "bytes" → humanised bytes, "GB" → "400 GB"),
+ * or undefined for bare numbers (no label).
+ */
 export function axisFormatterFor(unit: string | undefined): AxisFormatter | undefined {
-	switch ((unit ?? '').trim().toLowerCase()) {
+	const label = (unit ?? '').trim();
+	switch (label.toLowerCase()) {
+		case '':
+			return undefined;
 		case 'mbps':
 			return formatAxisMbps;
 		case 'bytes':
@@ -264,7 +367,7 @@ export function axisFormatterFor(unit: string | undefined): AxisFormatter | unde
 		case 'count':
 			return formatAxisCount;
 		default:
-			return undefined;
+			return formatAxisWithUnit(label);
 	}
 }
 
@@ -279,6 +382,8 @@ export function lineChartOptions(
 		showLegend?: boolean;
 		/** Humanised y ticks and tooltip values; defaults to the formatter for `yAxisLabel`. */
 		yTickFormat?: AxisFormatter;
+		/** Time between the first and last point: over a day, the x axis is labelled by day. */
+		xSpanMs?: number;
 	} = {}
 ): ChartOptions<'line'> {
 	const { title = '', yAxisLabel = '', valueSuffix = '', showLegend = true } = opts;
@@ -292,7 +397,7 @@ export function lineChartOptions(
 		interaction: { mode: 'index', intersect: false },
 		elements: { point: { radius: 0, hoverRadius: 3 }, line: { borderWidth: 2 } },
 		plugins: lineChartPlugins(title, valueSuffix, colors, showLegend, yTickFormat),
-		scales: lineChartScales(yAxisLabel, colors, yTickFormat)
+		scales: lineChartScales(yAxisLabel, colors, yTickFormat, opts.xSpanMs)
 	};
 }
 
@@ -316,7 +421,7 @@ export function doughnutChartOptions(
 			legend: {
 				display: showLegend,
 				position: 'bottom',
-				labels: { padding: 12, usePointStyle: true, pointStyle: 'circle', color: colors.text }
+				labels: legendLabels(colors)
 			},
 			title: { display: false },
 			tooltip: {

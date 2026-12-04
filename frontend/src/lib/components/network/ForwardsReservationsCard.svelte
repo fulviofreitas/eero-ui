@@ -13,9 +13,9 @@
   Pessimistic - no optimistic row insert/update/removal; the tables only
   reflect the server's read-back.
 
-  Deleting a reservation can optionally also delete its forwards
-  (`delete_forwards` query param) - a per-row checkbox next to the Delete
-  button controls this, read at click time.
+  Each row's Edit and Delete sit in a row menu (the kebab pattern of the device list). Deleting a
+  reservation can optionally also delete its forwards (`delete_forwards` query param): the
+  delete dialog carries that checkbox, read when Delete is pressed.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -29,6 +29,9 @@
 	import Button from '$components/common/Button.svelte';
 	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import DataTable, { type DataTableColumn } from '$components/common/DataTable.svelte';
+	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
+	import Icon from '$components/common/Icon.svelte';
+	import Modal from '$components/common/Modal.svelte';
 	import ForwardModal from './ForwardModal.svelte';
 	import ReservationModal from './ReservationModal.svelte';
 
@@ -46,7 +49,9 @@
 	let editingForward = $state<ForwardSummary | null>(null);
 	let showReservationModal = $state(false);
 	let editingReservation = $state<ReservationSummary | null>(null);
-	let deleteForwardsChecked = $state<Record<string, boolean>>({});
+	/** The reservation whose delete dialog is open, and that dialog's "also delete forwards". */
+	let deletingReservation = $state<ReservationSummary | null>(null);
+	let alsoDeleteForwards = $state(false);
 
 	function forwardLabel(forward: ForwardSummary): string {
 		return forward.description || `${forward.client_port ?? '?'} → ${forward.gateway_port ?? '?'}`;
@@ -231,84 +236,86 @@
 
 	function requestDeleteReservation(reservation: ReservationSummary) {
 		if (!reservation.id) return;
+		alsoDeleteForwards = false;
+		deletingReservation = reservation;
+	}
+
+	function closeDeleteReservation() {
+		deletingReservation = null;
+		alsoDeleteForwards = false;
+	}
+
+	async function confirmDeleteReservation() {
+		const reservation = deletingReservation;
+		if (!reservation?.id) return;
 		const reservationId = reservation.id;
 		const label = reservationLabel(reservation);
-		const alsoDeleteForwards = Boolean(deleteForwardsChecked[reservationId]);
-		uiStore.confirm({
-			title: 'Delete Reservation',
-			message: `Delete "${label}"?`,
-			details: [
-				NOT_VERIFIED_DETAIL,
-				...(alsoDeleteForwards ? ['This reservation’s forwards will also be deleted.'] : [])
-			],
-			confirmText: 'Delete',
-			danger: true,
-			onConfirm: async () => {
-				try {
-					await forwardsReservationsStore.deleteReservation(
-						networkId,
-						reservationId,
-						alsoDeleteForwards
-					);
-					uiStore.success(`Reservation "${label}" deleted`);
-				} catch (err) {
-					uiStore.error(err instanceof Error ? err.message : 'Failed to delete reservation');
-				}
+		const withForwards = alsoDeleteForwards;
+		try {
+			await forwardsReservationsStore.deleteReservation(networkId, reservationId, withForwards);
+			uiStore.success(`Reservation "${label}" deleted`);
+			closeDeleteReservation();
+		} catch (err) {
+			uiStore.error(err instanceof Error ? err.message : 'Failed to delete reservation');
+		}
+	}
+
+	function forwardMenu(forward: ForwardSummary): DropdownItem[] {
+		return [
+			{ id: 'edit', label: 'Edit…', icon: 'edit', onSelect: () => openEditForwardModal(forward) },
+			{
+				id: 'delete',
+				label: 'Delete…',
+				icon: 'trash',
+				danger: true,
+				disabled: !forward.id,
+				onSelect: () => requestDeleteForward(forward)
 			}
-		});
+		];
+	}
+
+	function reservationMenu(reservation: ReservationSummary): DropdownItem[] {
+		return [
+			{
+				id: 'edit',
+				label: 'Edit…',
+				icon: 'edit',
+				onSelect: () => openEditReservationModal(reservation)
+			},
+			{
+				id: 'delete',
+				label: 'Delete…',
+				icon: 'trash',
+				danger: true,
+				disabled: !reservation.id,
+				onSelect: () => requestDeleteReservation(reservation)
+			}
+		];
 	}
 </script>
 
+{#snippet rowMenu(label: string, items: DropdownItem[])}
+	<Dropdown
+		{label}
+		{items}
+		disabled={cardState.applying}
+		triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
+	>
+		{#snippet trigger()}
+			<Icon name="more-vertical" />
+		{/snippet}
+	</Dropdown>
+{/snippet}
+
 {#snippet forwardActions(forward: ForwardSummary)}
 	<ExperimentalGate silent>
-		<span class="row row-actions">
-			<Button size="sm" onclick={() => openEditForwardModal(forward)} disabled={cardState.applying}>
-				Edit
-			</Button>
-			<Button
-				size="sm"
-				variant="danger-outline"
-				onclick={() => requestDeleteForward(forward)}
-				disabled={cardState.applying}
-			>
-				Delete
-			</Button>
-		</span>
+		{@render rowMenu(`Actions for ${forwardLabel(forward)}`, forwardMenu(forward))}
 	</ExperimentalGate>
 {/snippet}
 
 {#snippet reservationActions(reservation: ReservationSummary)}
 	<ExperimentalGate silent>
-		<span class="row row-actions">
-			<label class="check text-sm">
-				<input
-					type="checkbox"
-					checked={Boolean(deleteForwardsChecked[reservation.id ?? ''])}
-					disabled={cardState.applying}
-					onchange={(e) =>
-						(deleteForwardsChecked = {
-							...deleteForwardsChecked,
-							[reservation.id ?? '']: (e.currentTarget as HTMLInputElement).checked
-						})}
-				/>
-				Also delete forwards
-			</label>
-			<Button
-				size="sm"
-				onclick={() => openEditReservationModal(reservation)}
-				disabled={cardState.applying}
-			>
-				Edit
-			</Button>
-			<Button
-				size="sm"
-				variant="danger-outline"
-				onclick={() => requestDeleteReservation(reservation)}
-				disabled={cardState.applying}
-			>
-				Delete
-			</Button>
-		</span>
+		{@render rowMenu(`Actions for ${reservationLabel(reservation)}`, reservationMenu(reservation))}
 	</ExperimentalGate>
 {/snippet}
 
@@ -327,8 +334,8 @@
 		flush={cardState.reservations.length > 0}
 	>
 		{#snippet actions()}
-			<SafetyTag kind="unverified" />
 			<ExperimentalGate>
+				<SafetyTag kind="unverified" />
 				<Button size="sm" onclick={openCreateReservationModal} disabled={cardState.applying}>
 					Add reservation
 				</Button>
@@ -360,8 +367,8 @@
 		flush={cardState.forwards.length > 0}
 	>
 		{#snippet actions()}
-			<SafetyTag kind="unverified" />
 			<ExperimentalGate>
+				<SafetyTag kind="unverified" />
 				<Button size="sm" onclick={openCreateForwardModal} disabled={cardState.applying}>
 					Add forward
 				</Button>
@@ -404,9 +411,51 @@
 	onSubmit={handleReservationSubmit}
 />
 
+<Modal
+	open={deletingReservation !== null}
+	title="Delete reservation"
+	onClose={() => {
+		if (!cardState.applying) closeDeleteReservation();
+	}}
+>
+	<div class="stack-sm">
+		<p>Delete "{deletingReservation ? reservationLabel(deletingReservation) : ''}"?</p>
+		<ul class="consequences">
+			<li>{NOT_VERIFIED_DETAIL}</li>
+			<li>The device gets its address from the DHCP range again.</li>
+		</ul>
+		<label class="check">
+			<input type="checkbox" bind:checked={alsoDeleteForwards} disabled={cardState.applying} />
+			Also delete this reservation’s port forwards
+		</label>
+	</div>
+	<div class="dialog-actions">
+		<Button type="button" onclick={closeDeleteReservation} disabled={cardState.applying}>
+			Cancel
+		</Button>
+		<Button
+			type="button"
+			variant="danger"
+			onclick={confirmDeleteReservation}
+			loading={cardState.applying}
+		>
+			Delete
+		</Button>
+	</div>
+</Modal>
+
 <style>
-	.row-actions {
-		flex-wrap: nowrap;
+	.consequences {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		margin: 0;
+		padding-left: var(--space-5);
+	}
+
+	.dialog-actions {
+		display: flex;
 		justify-content: flex-end;
+		gap: var(--space-3);
 	}
 </style>

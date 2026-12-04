@@ -17,9 +17,9 @@
 	import GenericRecordList from './GenericRecordList.svelte';
 	import Icon from './Icon.svelte';
 	import TimeSeriesChart from '#lib/components/charts/TimeSeriesChart.svelte';
-	import { seriesColor, withAlpha } from '#lib/charts/defaults.js';
+	import { seriesToken, withAlpha } from '#lib/charts/defaults.js';
 	import { formatBytes } from '#lib/utils/format-bytes.js';
-	import { deriveTimeSeries } from '#lib/utils/data-usage.js';
+	import { deriveTimeSeries, usagePointLabel } from '#lib/utils/data-usage.js';
 
 	interface Props {
 		networkId: string;
@@ -29,7 +29,7 @@
 		title?: string;
 	}
 
-	let { networkId, entity, entityId, title = 'Data Usage' }: Props = $props();
+	let { networkId, entity, entityId, title = 'Data usage' }: Props = $props();
 
 	const rangeOptions: { value: DataUsageRange; label: string }[] = [
 		{ value: '24h', label: '24h' },
@@ -52,15 +52,15 @@
 			{
 				label: 'Download',
 				data: timeSeries.download,
-				borderColor: seriesColor(0),
-				backgroundColor: withAlpha(seriesColor(0), 0.1),
+				borderColor: seriesToken('download'),
+				backgroundColor: withAlpha(seriesToken('download'), 0.1),
 				fill: true
 			},
 			{
 				label: 'Upload',
 				data: timeSeries.upload,
-				borderColor: seriesColor(3),
-				backgroundColor: withAlpha(seriesColor(3), 0.1),
+				borderColor: seriesToken('upload'),
+				backgroundColor: withAlpha(seriesToken('upload'), 0.1),
 				fill: true
 			}
 		];
@@ -107,7 +107,6 @@
 		{#if timeSeries}
 			<TimeSeriesChart
 				title="Download and upload in bytes, last {cardState.range}"
-				showTitle={false}
 				yAxisLabel="bytes"
 				datasets={chartDatasets}
 				loading={cardState.loading}
@@ -116,7 +115,7 @@
 			<GenericRecordList
 				records={cardState.data.values}
 				emptyTitle="No usage data"
-				recordLabel={(_r, i) => `Entry ${i + 1}`}
+				recordLabel={usagePointLabel}
 			/>
 		{/if}
 	{/if}

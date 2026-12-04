@@ -6,11 +6,8 @@
 
   - Set: input + "Generate" (16 printable-ASCII characters), 8-63 chars,
     never displayed again after submit.
-  - Clear: requires an explicit "I understand this opens the network"
-    acknowledgement before the danger dialog can be opened (the shared
-    `ConfirmDialog` has no slot for embedded controls, so the checkbox
-    gates the dialog rather than living inside it) - the dialog itself
-    carries the "the network becomes OPEN" wording.
+  - Clear: opens a danger dialog that says the network becomes OPEN, the same
+    flow as the guest password card (no separate acknowledgement checkbox).
   - `reboot_expected: false` - this disconnects clients while it takes
     effect but does not reboot the mesh, so a static "clients will
     reconnect" note is shown instead of a settings-class applying state.
@@ -31,12 +28,12 @@
 	const PASSWORD_MIN = 8;
 	const PASSWORD_MAX = 63;
 	const GENERATED_LENGTH = 16;
+	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
 	// Printable ASCII, excluding characters easily confused when read aloud/copied.
 	const GENERATOR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
 
 	let password = $state('');
 	let showPassword = $state(false);
-	let openAcknowledged = $state(false);
 	let submitError: string | null = $state(null);
 	let lastNote: string | null = $state(null);
 
@@ -54,7 +51,7 @@
 	});
 
 	const canSet = $derived(password.length > 0 && !validationError && !passwordState.applying);
-	const canClear = $derived(openAcknowledged && !passwordState.applying);
+	const canClear = $derived(!passwordState.applying);
 
 	function generatePassword(): string {
 		const bytes = new Uint32Array(GENERATED_LENGTH);
@@ -77,7 +74,8 @@
 			message: 'This disconnects every client on this network while the change applies.',
 			details: [
 				'Every device currently connected to this network will be disconnected.',
-				'They will need the new password to reconnect. The network itself will not restart.'
+				'They will need the new password to reconnect. The network itself will not restart.',
+				NOT_VERIFIED_DETAIL
 			],
 			confirmText: 'Set Password',
 			danger: true,
@@ -101,7 +99,8 @@
 			details: [
 				'The network becomes OPEN - anyone in range can connect without a password.',
 				'Every device currently connected to this network will be disconnected and will need ' +
-					'to reconnect.'
+					'to reconnect.',
+				NOT_VERIFIED_DETAIL
 			],
 			confirmText: 'Clear Password',
 			danger: true,
@@ -134,7 +133,6 @@
 		lastNote = null;
 		try {
 			const result = await networkPasswordStore.clearPassword(networkId);
-			openAcknowledged = false;
 			lastNote = result.open_network
 				? 'The network is now open. Clients will reconnect automatically.'
 				: null;
@@ -146,25 +144,20 @@
 </script>
 
 <Card title="Wi-Fi password" meta="Main network">
-	{#snippet actions()}
-		<SafetyTag kind="unverified" />
-	{/snippet}
 	{#snippet footer()}
-		<span class="row">
-			<Button
-				type="button"
-				variant="danger-outline"
-				onclick={requestClearPassword}
-				disabled={!canClear}
-				loading={passwordState.applying}
-				aria-describedby={canClear ? undefined : 'network-password-clear-reason'}
-			>
-				Clear password
-			</Button>
-			{#if !canClear && !passwordState.applying}
-				<span class="disabled-reason" id="network-password-clear-reason">Tick the box first</span>
-			{/if}
-		</span>
+		<!-- Both writes here are not verified end-to-end: one tag beside the two buttons, none on
+		     the card header. Clear is secondary like the guest network's; the dialog carries the
+		     danger. -->
+		<SafetyTag kind="unverified" />
+		<Button
+			type="button"
+			variant="secondary"
+			onclick={requestClearPassword}
+			disabled={!canClear}
+			loading={passwordState.applying}
+		>
+			Clear password
+		</Button>
 		<Button
 			type="button"
 			variant="primary"
@@ -191,6 +184,7 @@
 					aria-describedby="network-password-help"
 				/>
 				<Button
+					variant="secondary"
 					type="button"
 					aria-pressed={showPassword}
 					label={showPassword ? 'Hide password' : 'Show password'}
@@ -198,7 +192,12 @@
 				>
 					{showPassword ? 'Hide' : 'Show'}
 				</Button>
-				<Button type="button" onclick={handleGenerate} disabled={passwordState.applying}>
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={handleGenerate}
+					disabled={passwordState.applying}
+				>
 					Generate
 				</Button>
 			</div>
@@ -216,13 +215,5 @@
 		{#if lastNote}
 			<p class="t-meta" role="status">{lastNote}</p>
 		{/if}
-
-		<div class="subsection">
-			<h3 class="t-eyebrow">Remove password</h3>
-			<label class="check">
-				<input type="checkbox" bind:checked={openAcknowledged} disabled={passwordState.applying} />
-				I understand clearing the password opens this network to anyone in range.
-			</label>
-		</div>
 	</div>
 </Card>

@@ -133,6 +133,35 @@ describe('network detail page - rename gate', () => {
 		expect(screen.getByRole('button', { name: /rename/i })).toBeInTheDocument();
 	}, 20000);
 
+	it('keeps the header stable: no safety tag, and Rename stays enabled during a refresh', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+		let release: () => void = () => {};
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
+		await waitForHeading();
+
+		// The restart and unverified notes live in the rename dialog, not the header.
+		const header = screen.getByRole('heading', { level: 1 }).closest('header')!;
+		expect(header.querySelector('.tag-safety')).toBeNull();
+		expect(header.textContent).not.toContain('Restarts network');
+
+		// Hold the refresh open: Refresh shows its spinner, Rename stays usable.
+		server.use(
+			http.get(
+				'/api/networks/:networkId',
+				() =>
+					new Promise<Response>((resolve) => {
+						release = () => resolve(HttpResponse.json({ detail: 'gone' }, { status: 500 }));
+					})
+			)
+		);
+		await fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
+		await waitFor(() => expect(screen.getByRole('button', { name: /refresh/i })).toBeDisabled());
+		expect(screen.getByRole('button', { name: /rename/i })).toBeEnabled();
+		release();
+	}, 20000);
+
 	it('shows the unverified and restart notes inside the rename dialog', async () => {
 		mockEntitlements(true);
 		await entitlementsStore.fetch('network-123');

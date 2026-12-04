@@ -9,11 +9,11 @@ describe('formatMbps', () => {
 		expect(formatMbps(Infinity)).toBe('—');
 	});
 
-	it('uses one decimal below 100, none from 100, Gbps from 1000', () => {
-		expect(formatMbps(0)).toBe('0.0 Mbps');
+	it('follows the shared rate format', () => {
+		expect(formatMbps(0)).toBe('0 Mbps');
 		expect(formatMbps(12.34)).toBe('12.3 Mbps');
 		expect(formatMbps(412.3)).toBe('412 Mbps');
-		expect(formatMbps(1500)).toBe('1.50 Gbps');
+		expect(formatMbps(1500)).toBe('1500 Mbps');
 	});
 });
 

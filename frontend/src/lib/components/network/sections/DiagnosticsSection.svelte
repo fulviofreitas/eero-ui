@@ -3,7 +3,7 @@
 
   `/network/:id/diagnostics`: speed test (Run test is the one primary action here) and network
   health, WAN throughput (not in bridge mode), speed test history, scan, events and channel
-  utilisation.
+  utilisation (an eero Plus feature: one slim locked row without the subscription).
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
@@ -16,6 +16,7 @@
 	import NetworkScanCard from '../NetworkScanCard.svelte';
 	import EventsCard from '../EventsCard.svelte';
 	import ChannelUtilizationCard from '../ChannelUtilizationCard.svelte';
+	import PremiumGate from '$components/common/PremiumGate.svelte';
 	import { isBridgeMode } from '#lib/utils/wan-throughput.js';
 
 	interface Props {
@@ -92,4 +93,6 @@
 <SpeedTestHistoryCard {networkId} />
 <NetworkScanCard {networkId} />
 <EventsCard {networkId} />
-<ChannelUtilizationCard {networkId} />
+<PremiumGate feature="Channel utilisation">
+	<ChannelUtilizationCard {networkId} />
+</PremiumGate>

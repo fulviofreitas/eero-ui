@@ -19,7 +19,8 @@
  *   Manual IP, Bridge) and derives the IP address prefix
  * - an unmodified DHCP & NAT Save is disabled and issues no request; a
  *   modified manual range issues exactly one PUT /dhcp with mode manual
- * - subnets table drops id columns
+ * - subnets table drops id columns, shows flags as plain text in one Access column, and offers
+ *   Edit/Delete in a row menu on non-main subnets (gate on)
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -102,21 +103,78 @@ describe('SecurityWanCard', () => {
 		}
 	});
 
-	it('tags settings-class rows "Restarts network" and "Not verified"', async () => {
+	it('tags each restarting control "Restarts network" only, and unverified-only controls "Not verified"', async () => {
 		await renderWithWrites(true);
-		for (const label of ['WPA3', 'Band steering', 'UPnP', 'IPv6', 'NAT port randomisation']) {
+		for (const label of [
+			'WPA3',
+			'Band steering',
+			'Fast transition',
+			'Passpoint',
+			'UPnP',
+			'IPv6',
+			'SQM',
+			'NAT port randomisation'
+		]) {
 			const row = screen
 				.getByText(label, { selector: '.setting-label > span' })
 				.closest('.setting-row')!;
+			expect(row.querySelectorAll('.tag-safety')).toHaveLength(1);
 			expect(row.textContent).toContain('Restarts network');
+			expect(row.textContent).not.toContain('Not verified');
+		}
+		for (const label of ['Hide 5 GHz', 'Dynamic DNS', 'Preferred update hour']) {
+			const row = screen
+				.getByText(label, { selector: '.setting-label > span' })
+				.closest('.setting-row')!;
+			expect(row.querySelectorAll('.tag-safety')).toHaveLength(1);
 			expect(row.textContent).toContain('Not verified');
 		}
-		// SQM is verified upstream: it restarts the network but is not "Not verified".
-		const sqm = screen
-			.getByText('SQM', { selector: '.setting-label > span' })
+		// Read-only rows carry no tag.
+		const sixGhz = screen
+			.getByText('WPA3 on 6 GHz', { selector: '.setting-label > span' })
 			.closest('.setting-row')!;
-		expect(sqm.textContent).toContain('Restarts network');
-		expect(sqm.textContent).not.toContain('Not verified');
+		expect(sixGhz.querySelector('.tag-safety')).toBeNull();
+	});
+
+	it('never puts a safety tag on a card header', async () => {
+		const { container } = await renderWithWrites(true);
+		for (const title of [
+			'Wi-Fi security',
+			'Connection mode',
+			'Internet settings',
+			'Secondary WAN access',
+			'DHCP',
+			'Subnets',
+			'Firmware',
+			'Power saving',
+			'Thread'
+		]) {
+			const card = screen.getByRole('heading', { name: title }).closest('.card')!;
+			expect(card.querySelector('.card-header .tag-safety')).toBeNull();
+		}
+		expect(container.textContent).not.toContain('Applying an update restarts every eero');
+	});
+
+	it('puts the "not verified" note in the confirm dialog of a restarting, unverified control', async () => {
+		await renderWithWrites(true);
+		await fireEvent.click(screen.getByRole('switch', { name: 'UPnP' }));
+		const upnp = get(confirmDialog);
+		expect(upnp!.details?.some((d) => /not verified end-to-end/i.test(d))).toBe(true);
+		uiStore.closeConfirm();
+
+		// SQM is verified upstream: its dialog names the restart only.
+		await fireEvent.click(screen.getByRole('switch', { name: 'SQM' }));
+		const sqm = get(confirmDialog);
+		expect(sqm!.details?.some((d) => /restart/i.test(d))).toBe(true);
+		expect(sqm!.details?.some((d) => /not verified/i.test(d))).toBe(false);
+	});
+
+	it('tags the Thread buttons "Not verified" beside them', async () => {
+		await renderWithWrites(true);
+		const thread = screen.getByRole('heading', { name: 'Thread' }).closest('.card')!;
+		const button = screen.getByRole('button', { name: /enable thread|disable thread/i });
+		expect(button.parentElement!.textContent).toContain('Not verified');
+		expect(thread.querySelectorAll('.tag-safety')).toHaveLength(1);
 	});
 
 	it('renders ErrorState with a working retry on a 5xx', async () => {
@@ -482,10 +540,22 @@ describe('SecurityWanCard', () => {
 		expect(subnetsSection!.querySelector('th')?.textContent?.toLowerCase()).not.toContain('id');
 	});
 
-	it('renders boolean subnet fields as badges', async () => {
+	it('renders subnet flags as plain text, merging access flags into one column', async () => {
 		server.use(
 			http.get('/api/networks/:networkId/subnets', () =>
-				HttpResponse.json({ subnets: [{ name: 'guest', enabled: true, lan_access: false }] })
+				HttpResponse.json({
+					subnets: [
+						{
+							subnet_type: 'guest_network',
+							name: 'guest',
+							enabled: true,
+							wan_access: true,
+							lan_access: false,
+							open_network: true
+						},
+						{ subnet_type: 'iot', name: 'IoT', enabled: false, wan_access: false }
+					]
+				})
 			)
 		);
 
@@ -493,10 +563,62 @@ describe('SecurityWanCard', () => {
 		await waitFor(() => expect(screen.getByText('UPnP')).toBeInTheDocument());
 
 		const subnetsSection = document.querySelector('[data-family="subnets"]')!;
-		await waitFor(() =>
-			expect(subnetsSection.querySelector('td .badge.badge-success')?.textContent).toBe('Yes')
+		await waitFor(() => expect(subnetsSection.textContent).toContain('WAN access, Open network'));
+		expect(subnetsSection.querySelector('td .badge')).toBeNull();
+		const headers = Array.from(subnetsSection.querySelectorAll('th')).map((th) =>
+			th.textContent?.trim()
 		);
-		expect(subnetsSection.querySelector('td .badge.badge-neutral')?.textContent).toBe('No');
+		expect(headers).toEqual(expect.arrayContaining(['Name', 'Type', 'Enabled', 'Access']));
+		expect(headers).not.toContain('WAN access');
+		expect(headers).not.toContain('Open network');
+		// Types read as words, so a long one wraps instead of widening the table.
+		expect(subnetsSection.textContent).toContain('Guest network');
+		expect(subnetsSection.textContent).toContain('None');
+	});
+
+	it('gate-on: each non-main subnet row has a menu that edits or deletes it', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/subnets', () =>
+				HttpResponse.json({
+					subnets: [
+						{ subnet_type: 'main', name: 'Main', enabled: true },
+						{ subnet_type: 'iot', name: 'IoT', enabled: true, wan_access: true }
+					]
+				})
+			)
+		);
+		await renderWithWrites(true);
+
+		const subnetsSection = document.querySelector<HTMLElement>('[data-family="subnets"]')!;
+		const trigger = await waitFor(() => screen.getByRole('button', { name: 'Actions for IoT' }));
+		expect(screen.queryByRole('button', { name: 'Actions for Main' })).not.toBeInTheDocument();
+		// No separate subnet picker under the table.
+		expect(subnetsSection.querySelector('select')).toBeNull();
+
+		await fireEvent.click(trigger);
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Edit/ }));
+		const dialog = await screen.findByRole('dialog');
+		expect(dialog.textContent).toContain('Restarts network');
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for IoT' }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+		const confirm = get(confirmDialog);
+		expect(confirm!.title).toMatch(/delete subnet/i);
+		expect(confirm!.details?.some((d) => /not verified end-to-end/i.test(d))).toBe(true);
+	});
+
+	it('gate-off: subnet rows have no menu', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/subnets', () =>
+				HttpResponse.json({ subnets: [{ subnet_type: 'iot', name: 'IoT', enabled: true }] })
+			)
+		);
+		await renderWithWrites(false);
+		await waitFor(() =>
+			expect(document.querySelector('[data-family="subnets"]')!.textContent).toContain('IoT')
+		);
+		expect(screen.queryByRole('button', { name: 'Actions for IoT' })).not.toBeInTheDocument();
 	});
 
 	it('gate-on: regenerating Thread credentials names the re-commissioning consequence', async () => {
@@ -732,8 +854,14 @@ describe('SecurityWanCard', () => {
 
 			await renderWithWrites(false);
 
-			expect(screen.getByText('03:00–04:00', { selector: '.setting-value' })).toBeInTheDocument();
-			expect(screen.getByRole('combobox', { name: 'Preferred update hour' })).toBeDisabled();
+			const select = screen.getByRole('combobox', {
+				name: 'Preferred update hour'
+			}) as HTMLSelectElement;
+			expect(select).toBeDisabled();
+			expect(select.selectedOptions[0].textContent).toBe('03:00–04:00');
+			// The select is the only place the value shows: no duplicate value text beside it.
+			const row = select.closest('.setting-row')!;
+			expect(row.querySelector('.setting-value')).toBeNull();
 		});
 
 		it('gate-on: a new hour is confirmed first, then PUT once with that hour', async () => {
@@ -906,7 +1034,7 @@ describe('SecurityWanCard', () => {
 			expect(autoRadio.checked).toBe(true);
 		});
 
-		it('disables Save and issues no request for an unmodified form', async () => {
+		it('shows no Discard / Save footer and issues no request for an unmodified form', async () => {
 			server.use(
 				advancedHandler('NAT', {
 					mode: 'custom',
@@ -932,15 +1060,35 @@ describe('SecurityWanCard', () => {
 
 			await renderWithWrites(true);
 
-			const saveButton = screen.getByRole('button', { name: 'Save' });
-			expect(saveButton).toBeDisabled();
-
-			// Even bypassing the disabled attribute, the handler itself must no-op.
-			const infoSpy = vi.spyOn(uiStore, 'info');
-			await fireEvent.click(saveButton);
-			expect(infoSpy).toHaveBeenCalledWith(expect.stringMatching(/no changes to apply/i));
+			expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+			expect(screen.queryByRole('button', { name: 'Review change' })).not.toBeInTheDocument();
+			expect(screen.queryByRole('button', { name: 'Discard changes' })).not.toBeInTheDocument();
+			expect(screen.queryByText('No changes')).not.toBeInTheDocument();
 			expect(dhcpCalls).toBe(0);
-			infoSpy.mockRestore();
+		});
+
+		it('Discard changes puts an edited range back and hides the footer', async () => {
+			server.use(
+				advancedHandler('NAT', {
+					mode: 'custom',
+					subnet_ip: '10.0.4.0',
+					subnet_mask: '255.255.252.0',
+					starting_address: '10.0.4.20',
+					ending_address: '10.0.5.254'
+				})
+			);
+			await renderWithWrites(true);
+
+			const endIpInput = screen.getByRole('textbox', { name: 'Ending IP' }) as HTMLInputElement;
+			await fireEvent.input(endIpInput, { target: { value: '10.0.6.254' } });
+			const dhcpCard = screen.getByRole('heading', { name: 'DHCP' }).closest('.card')!;
+			expect(dhcpCard.querySelector('.card-footer')!.textContent).toContain('Restarts network');
+
+			await fireEvent.click(screen.getAllByRole('button', { name: 'Discard changes' })[0]);
+			expect((screen.getByRole('textbox', { name: 'Ending IP' }) as HTMLInputElement).value).toBe(
+				'10.0.5.254'
+			);
+			expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 		});
 
 		it('a modified manual range issues exactly one PUT /dhcp with mode manual', async () => {

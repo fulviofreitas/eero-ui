@@ -65,6 +65,16 @@ describe('EeroPortsCard', () => {
 		expect(screen.getByText('eth1')).toBeInTheDocument();
 	});
 
+	it('tags each port action "Not verified" on the control, not on the card header', () => {
+		const ports = [...PORTS, { ...PORTS[0], port_name: 'eth2', interface_number: 2 }];
+		const { container } = render(EeroPortsCard, { props: { eeroId: 'eero-1', ports } });
+		expect(screen.getAllByText('Not verified')).toHaveLength(2);
+		expect(container.querySelector('.card-header .tag-safety')).toBeNull();
+		for (const run of screen.getAllByRole('button', { name: 'Run' })) {
+			expect(run).toHaveClass('btn-secondary', 'btn-sm');
+		}
+	});
+
 	it('disables the per-port action control with a visible reason when the gate is off', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');

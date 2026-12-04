@@ -25,6 +25,18 @@ describe('StatusBadge', () => {
 		expect(statusTone('something-else')).toBe('neutral');
 	});
 
+	it('renders an unknown, "None" or missing status neutral, never info blue', () => {
+		for (const status of ['None', 'unknown', 'mystery_mode', '', null, undefined]) {
+			expect(statusTone(status)).toBe('neutral');
+			const { container, unmount } = render(StatusBadge, { props: { status } });
+			const badge = container.querySelector('.badge');
+			expect(badge).toHaveClass('badge-neutral');
+			expect(badge).not.toHaveClass('badge-info');
+			unmount();
+		}
+		expect(statusLabel(null)).toBe('—');
+	});
+
 	it('renders the plain status variant as dot plus text', () => {
 		const { container } = render(StatusBadge, { props: { status: 'blocked', variant: 'status' } });
 		const status = container.querySelector('.status');

@@ -225,7 +225,9 @@
 
 <PageHeader title="Dashboard" meta={headerMeta || undefined}>
 	{#snippet actions()}
-		<Button icon="refresh" onclick={refresh} loading={loading && !!network}>Refresh</Button>
+		<Button variant="secondary" icon="refresh" onclick={refresh} loading={loading && !!network}>
+			Refresh
+		</Button>
 	{/snippet}
 </PageHeader>
 
@@ -335,7 +337,7 @@
 		description="The network could not be loaded. Try refreshing."
 	>
 		{#snippet action()}
-			<Button onclick={refresh}>Refresh</Button>
+			<Button variant="secondary" onclick={refresh}>Refresh</Button>
 		{/snippet}
 	</EmptyState>
 {/if}
