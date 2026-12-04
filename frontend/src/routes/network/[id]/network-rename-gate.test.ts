@@ -53,7 +53,9 @@ function mockEntitlements(experimentalWrites: boolean) {
 }
 
 async function importPage() {
-	return (await import('./+page.svelte')).default;
+	const Harness = (await import('./route-harness.svelte')).default;
+	const Page = (await import('./+page.svelte')).default;
+	return { Harness, Page };
 }
 
 async function waitForHeading() {
@@ -75,8 +77,8 @@ describe('network detail page - rename gate', () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 
-		const Page = await importPage();
-		render(Page);
+		const { Harness, Page } = await importPage();
+		render(Harness, { props: { Page } });
 		await waitForHeading();
 
 		expect(screen.queryByRole('button', { name: /rename/i })).not.toBeInTheDocument();
@@ -86,8 +88,8 @@ describe('network detail page - rename gate', () => {
 		mockEntitlements(true);
 		await entitlementsStore.fetch('network-123');
 
-		const Page = await importPage();
-		render(Page);
+		const { Harness, Page } = await importPage();
+		render(Harness, { props: { Page } });
 		await waitForHeading();
 
 		expect(screen.getByRole('button', { name: /rename/i })).toBeInTheDocument();
@@ -105,8 +107,8 @@ describe('network detail page - rename gate', () => {
 			)
 		);
 
-		const Page = await importPage();
-		render(Page);
+		const { Harness, Page } = await importPage();
+		render(Harness, { props: { Page } });
 		await waitForHeading();
 
 		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));

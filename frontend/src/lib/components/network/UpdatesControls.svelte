@@ -40,7 +40,7 @@
 			message: 'Apply the pending firmware update to every node on this network?',
 			details: [
 				'Every eero on this network will restart, one at a time or all together depending on ' +
-					'the update, and all connected devices will lose internet access while it applies.',
+					'the update, and all connected devices will lose internet access for a short time.',
 				'If you are connected to this network right now, you will lose your own connection ' +
 					'while it restarts.'
 			],
@@ -64,24 +64,11 @@
 
 {#if updateAvailable}
 	<ExperimentalGate {silent}>
-		<div class="updates-controls">
-			{#if note}<p class="field-note">{note}</p>{/if}
+		<span class="row">
+			{#if note}<span class="t-meta">{note}</span>{/if}
 			<Button type="button" variant="primary" onclick={requestApply} loading={wanState.applying}>
-				Apply Update
+				Apply update
 			</Button>
-		</div>
+		</span>
 	</ExperimentalGate>
 {/if}
-
-<style>
-	.updates-controls {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.field-note {
-		font-size: 0.8125rem;
-		color: var(--color-text-secondary);
-	}
-</style>

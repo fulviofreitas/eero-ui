@@ -1,59 +1,38 @@
 <!--
   SecurityWanCard
 
-  Network Advanced tab card (phase-6.0-revamp.md § 7 WP6, deliverable 12):
-  combined security settings (`GET /networks/{id}/security`), subnets
-  (`/subnets`), multi-static-IP WAN config (`/multistaticip`) and DHCP/
-  connection-mode/power-saving/DDNS (`/advanced`).
+  The network's settings-class rows (security envelope, WPA3 per band, MLO, SQM, IPv6, NAT,
+  DHCP and connection mode, firmware, power saving, Thread, subnets, WAN), split into the
+  network settings sections by `section`:
+  - `wifi`: the "Wi-Fi security" card (WPA3 and per band, band steering, fast transition, MLO,
+    hide 5 GHz, Passpoint, proxied nodes).
+  - `internet`: "Connection mode" (Automatic / Manual IP / Bridge), "Internet settings" (IPv6,
+    SQM, UPnP, NAT port randomisation, multi-static IP, dynamic DNS) and "Secondary WAN access".
+  - `lan`: "DHCP" (range and lease, editable in Manual IP mode) and "Subnets".
+  - `system`: "Firmware" (the one source for firmware state), "Power saving" and "Thread".
+  Without `section` every card renders (one fetch; used by the component tests).
 
-  Consistency pass (2026-10-07): every setting now renders exactly once as
-  a `SettingRow` - label, current value, inline control - instead of a
-  read-only badge row plus a separately-rendered, independently-wired write
-  control for the same field. The "wifi-security" and "network" families'
-  write controls (previously `WifiSecurityControls.svelte`/
-  `NetworkSettingsControls.svelte`) are folded directly into this card's
-  rows; those two components and their tests were removed. The
-  `wifiSecurityControls`/`networkControls` snippet seams are gone with
-  them - "power-thread", "updates", "subnets" and "wan" keep their existing
-  seams unchanged.
+  Every setting renders exactly once as a `SettingRow` carrying its safety tags ("Restarts
+  network", "Not verified"). Controls are pessimistic: a change opens the danger ConfirmDialog
+  with the current and new value and the restart consequence; on cancel or failure the control
+  snaps back to the store's value (the DOM element is reset explicitly, because the bound
+  expression did not change). With `EERO_DASHBOARD_EXPERIMENTAL_WRITES` off, every gated control
+  stays visible but disabled with the reason "Disabled by operator". SQM is verified upstream
+  (eero-api 8.4.3), so its switch is never gated, and it keeps the restart confirm. While a
+  settings write holds the `applying` lock, every control is disabled.
 
-  Every control derives its displayed state from the store (pessimistic,
-  never optimistic): changing it opens the existing danger `ConfirmDialog`
-  naming the mesh reboot; on cancel or failure the control snaps back to
-  the store's value (`onCancel`/`catch` explicitly reset the DOM element -
-  a `checked={...}`/`value={...}` attribute binding does not "snap back" on
-  its own because the browser already flipped it and the bound expression
-  did not change). Controls are hidden entirely (value-only row) when
-  `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is off - no per-row note, one
-  summary note for the whole card (`anyControlsGated`), same as before.
-  The exception is SQM: verified upstream (eero-api 8.4.3), so its toggle is
-  always shown (and keeps the reboot confirm).
-
-  DHCP & NAT (Network section) is modelled on the eero app's own screen:
-  one Automatic/Manual IP/Bridge selector rather than a separate
-  connection-mode radio and DHCP-mode radio. Pure mapping/dirty/prefix
-  logic lives in `#lib/utils/dhcp-form.js` so it is unit-tested without
-  MSW; this component only wires it to the store's `updateDhcp`/
-  `updateConnectionMode`.
-
-  Design decisions worth flagging for reviewers:
-  - IPv6 (Network section) now reads `security.ipv6_enabled` (falls back
-    to inferring from the legacy `ipv6.name_servers.mode` when the backend
-    hasn't shipped the field yet) - distinct from the read-only "IPv6 name
-    servers" row, which stays on the old `ipv6.name_servers` shape.
-  - Proxied nodes: the backend always reports `proxied_nodes_enabled` as
-    `null`/`undefined` today (R1 gap, `types.ts`). The value row shows
-    "Unknown" in that case, but the toggle itself is NOT hidden - writes
-    are already gated behind the experimental flag and a danger confirm;
-    hiding the control entirely would make the feature unreachable with no
-    way to recover a stuck "off" guess. The toggle defaults to unchecked
-    when unknown.
-  - WPA3 (6 GHz) stays read-only: there is no write endpoint for the 6 GHz
-    band (`Wpa3PerBandUpdateRequest` only has `band_2_4_ghz`/`band_5_ghz`).
+  Notes kept from earlier passes:
+  - IPv6 reads `security.ipv6_enabled` (falls back to the legacy `ipv6.name_servers.mode`);
+    "IPv6 name servers" stays read-only.
+  - Proxied nodes: the backend reports no current value (R1 gap), so the row shows "Unknown"
+    and keeps its switch (writes are gated and confirmed), defaulting to unchecked.
+  - WPA3 on 6 GHz stays read-only: there is no write endpoint for that band.
+  - DHCP and connection mode share one form and one Save (`#lib/utils/dhcp-form.js`): the mode
+    is chosen under Internet & WAN, the range is edited under LAN & DHCP. Switching into Manual
+    IP shows the range fields with the mode, so that first Save is complete.
 -->
 <script lang="ts">
 	import { onMount, createRawSnippet } from 'svelte';
-	import type { Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { DataTableColumn } from '$components/common/DataTable.svelte';
 	import { securityWanStore, uiStore } from '$stores';
@@ -73,26 +52,35 @@
 	} from '#lib/utils/dhcp-form.js';
 	import { ApiClientError } from '$api/client';
 	import type { AdvancedNetworkSettings, SecurityEnvelopeField, Wpa3BandMode } from '$api/types';
+	import type { NetworkDetail } from '$api/types';
 	import Card from '$components/common/Card.svelte';
 	import DataTable from '$components/common/DataTable.svelte';
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
-	import InfoRow from '$components/common/InfoRow.svelte';
-	import SettingRow from '$components/common/SettingRow.svelte';
-	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
+	import SettingRow, { type SettingControlContext } from '$components/common/SettingRow.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import Button from '$components/common/Button.svelte';
+	import PowerSavingControls from './PowerSavingControls.svelte';
+	import SubnetsControls from './SubnetsControls.svelte';
+	import WanControls from './WanControls.svelte';
+	import UpdatesControls from './UpdatesControls.svelte';
+	import { networkSectionHref } from './sections/network-sections.js';
+
+	type SecurityWanSection = 'wifi' | 'internet' | 'lan' | 'system';
 
 	interface Props {
 		networkId: string;
-		/** WP8 write-control seams for the families NOT folded into this card's own rows. */
-		powerThreadControls?: Snippet;
-		updatesControls?: Snippet;
-		subnetsControls?: Snippet;
-		wanControls?: Snippet;
+		/** Which section's cards to render; omit to render all of them. */
+		section?: SecurityWanSection;
+		/** The network detail, for values the settings endpoints do not carry (DHCP lease, DDNS hostname). */
+		network?: NetworkDetail | null;
 	}
 
-	let { networkId, powerThreadControls, updatesControls, subnetsControls, wanControls }: Props =
-		$props();
+	let { networkId, section, network = null }: Props = $props();
+
+	function show(target: SecurityWanSection): boolean {
+		return section === undefined || section === target;
+	}
 
 	let cardState = $derived($securityWanStore);
 	/** Controls render only when the operator has opted in; otherwise value-only rows. */
@@ -100,28 +88,24 @@
 
 	function boolLabel(value: boolean | null | undefined): string {
 		if (value === null || value === undefined) return '—';
-		return value ? 'Enabled' : 'Disabled';
+		return value ? 'On' : 'Off';
 	}
 
-	function boolBadgeClass(value: boolean | null | undefined): string {
-		if (value === null || value === undefined) return 'badge-neutral';
-		return value ? 'badge-success' : 'badge-neutral';
-	}
+	const APPLYING_REASON = 'Another change is being applied';
+	/** Why the gated controls are disabled, shown under the row's label. */
+	let gatedReason = $derived(
+		!showControls ? 'Disabled by operator' : cardState.applying ? APPLYING_REASON : undefined
+	);
+	/** SQM is never gated; only the applying lock disables it. */
+	let applyingReason = $derived(cardState.applying ? APPLYING_REASON : undefined);
 
-	/**
-	 * `value` is left as-is (never `JSON.stringify`d) for anything handed to
-	 * `InfoRow` - objects/arrays fall back to `NestedValue` there. This only
-	 * covers the boolean-to-Yes/No conversion still needed for a handful of
-	 * scalar/`Any`-typed fields (power saving, multi-static-IP "configured").
-	 */
-	function summarize(value: unknown): unknown {
-		if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-		return value;
-	}
+	/** Settings-class and not live-verified (experimental-writes ledger). */
+	const RESTARTS_UNVERIFIED: ('restarts' | 'unverified')[] = ['restarts', 'unverified'];
+	const UNVERIFIED: ('restarts' | 'unverified')[] = ['unverified'];
 
 	const REBOOT_DETAILS = [
 		'Every eero on this network will restart, and all connected devices will lose internet ' +
-			'access for a minute or two.',
+			'access for a short time.',
 		'If you are connected to this network right now, you will lose your own connection while ' +
 			'it restarts.'
 	];
@@ -136,7 +120,7 @@
 	const WPA3_MODES: Wpa3BandMode[] = ['WPA2', 'WPA2_WPA3', 'WPA3'];
 
 	function wpa3OptionLabel(mode: Wpa3BandMode): string {
-		return mode === 'WPA2_WPA3' ? 'WPA2+WPA3' : mode;
+		return { WPA2: 'WPA2 only', WPA2_WPA3: 'WPA2 + WPA3', WPA3: 'WPA3 only' }[mode];
 	}
 
 	/** Normalizes a raw per-band value (lower/upper case string, or legacy boolean) to the
@@ -156,13 +140,6 @@
 		return wpa3OptionLabel(normalized);
 	}
 
-	function wpa3ModeBadgeClass(mode: unknown): string {
-		const normalized = normalizeWpa3Mode(mode);
-		if (normalized === 'WPA3') return 'badge-success';
-		if (normalized === 'WPA2_WPA3') return 'badge-warning';
-		return 'badge-neutral';
-	}
-
 	let wpa3PerBand = $derived(cardState.security?.wpa3_per_band as Wpa3PerBand);
 
 	function requestWpa3Band(
@@ -176,6 +153,13 @@
 		uiStore.confirm({
 			title: 'Update WPA3',
 			message: `Set the ${band === '2_4_ghz' ? '2.4 GHz' : '5 GHz'} band to ${wpa3OptionLabel(mode)}?`,
+			changes: [
+				{
+					label: `WPA3 on ${band === '2_4_ghz' ? '2.4 GHz' : '5 GHz'}`,
+					current: previous ? wpa3OptionLabel(previous) : '',
+					next: wpa3OptionLabel(mode)
+				}
+			],
 			details: REBOOT_DETAILS,
 			confirmText: 'Apply & Restart Network',
 			danger: true,
@@ -203,7 +187,7 @@
 	// --- Security envelope toggles: wpa3, band_steering, upnp, ipv6 - exactly one
 	// field per PUT /security request (never two settings writes in one Save).
 	function envelopeLabel(field: SecurityEnvelopeField): string {
-		return { wpa3: 'WPA3', band_steering: 'Band Steering', upnp: 'UPnP', ipv6: 'IPv6' }[field];
+		return { wpa3: 'WPA3', band_steering: 'Band steering', upnp: 'UPnP', ipv6: 'IPv6' }[field];
 	}
 
 	function envelopeValue(field: SecurityEnvelopeField): boolean {
@@ -217,6 +201,9 @@
 		uiStore.confirm({
 			title: `Update ${envelopeLabel(field)}`,
 			message: `${nextValue ? 'Enable' : 'Disable'} ${envelopeLabel(field)} for this network?`,
+			changes: [
+				{ label: envelopeLabel(field), current: boolLabel(previous), next: boolLabel(nextValue) }
+			],
 			details: REBOOT_DETAILS,
 			confirmText: nextValue ? 'Enable & Restart Network' : 'Disable & Restart Network',
 			danger: true,
@@ -256,6 +243,7 @@
 		uiStore.confirm({
 			title: `Update ${title}`,
 			message: `${nextEnabled ? 'Enable' : 'Disable'} ${title} for this network?`,
+			changes: [{ label: title, current: boolLabel(previous), next: boolLabel(nextEnabled) }],
 			details: REBOOT_DETAILS,
 			confirmText: nextEnabled ? 'Enable & Restart Network' : 'Disable & Restart Network',
 			danger: true,
@@ -292,12 +280,25 @@
 	// --- MLO (Multi-Link Operation) mode.
 	let mloMode = $derived(cardState.advanced?.mlo_mode ?? null);
 
+	const MLO_MODES = ['disabled', 'single', 'multi'] as const;
+
+	function mloLabel(mode: string | null | undefined): string {
+		if (!mode) return '—';
+		const labels: Record<string, string> = {
+			disabled: 'Off',
+			single: 'Single link',
+			multi: 'Multi-link'
+		};
+		return labels[mode] ?? mode;
+	}
+
 	function requestMlo(mode: 'disabled' | 'single' | 'multi', selectEl: HTMLSelectElement) {
 		const previous = mloMode;
 		if (mode === previous) return;
 		uiStore.confirm({
 			title: 'Update MLO',
-			message: `Set MLO (Multi-Link Operation) mode to ${mode}?`,
+			message: `Set multi-link operation (MLO) to ${mloLabel(mode)}?`,
+			changes: [{ label: 'MLO', current: mloLabel(previous), next: mloLabel(mode) }],
 			details: REBOOT_DETAILS,
 			confirmText: 'Apply & Restart Network',
 			danger: true,
@@ -398,7 +399,9 @@
 	});
 
 	function modeBadgeLabel(mode: unknown): string {
-		return typeof mode === 'string' && mode.trim() !== '' ? mode.toUpperCase() : '—';
+		if (typeof mode !== 'string' || mode.trim() === '') return '—';
+		const lower = mode.trim().toLowerCase();
+		return lower.charAt(0).toUpperCase() + lower.slice(1);
 	}
 
 	// --- SQM / NAT port randomization.
@@ -487,8 +490,6 @@
 	let dhcpNeedsBridgeAck = $derived(
 		dhcpForm.mode === 'bridge' && dhcpCurrentTriState !== 'bridge' && !dhcpForm.bridgeAcknowledged
 	);
-	/** Disabled unless the form differs from the API state - an unmodified Save is a no-op. */
-	let dhcpSaveEnabled = $derived(dhcpIsDirty && dhcpLeaseValid && !dhcpNeedsBridgeAck);
 	let dhcpPrefixDisplay = $derived(rfc1918PrefixFor(dhcpForm.manual.subnetIp) ?? '—');
 
 	function requestDhcpSave() {
@@ -510,9 +511,31 @@
 			details.push('This change requires two separate updates - your network may restart twice.');
 		}
 
+		const changes: { label: string; current: string; next: string }[] = [];
+		if (dhcpForm.mode !== dhcpCurrentTriState) {
+			changes.push({
+				label: 'Connection mode',
+				current: modeLabel(dhcpCurrentTriState),
+				next: modeLabel(dhcpForm.mode)
+			});
+		}
+		if (dhcpForm.mode === 'manual') {
+			const rows: [string, unknown, string][] = [
+				['Subnet IP', dhcp?.subnet_ip, dhcpForm.manual.subnetIp],
+				['Subnet mask', dhcp?.subnet_mask, dhcpForm.manual.subnetMask],
+				['Starting IP', dhcp?.starting_address, dhcpForm.manual.startIp],
+				['Ending IP', dhcp?.ending_address, dhcpForm.manual.endIp]
+			];
+			for (const [label, current, next] of rows) {
+				const currentText = typeof current === 'string' ? current : '';
+				if (currentText.trim() !== next.trim()) changes.push({ label, current: currentText, next });
+			}
+		}
+
 		uiStore.confirm({
 			title: 'Update DHCP & NAT',
 			message: `Apply the new ${modeLabel(dhcpForm.mode)} configuration for this network?`,
+			changes,
 			details,
 			confirmText: 'Apply & Restart Network',
 			danger: true,
@@ -559,12 +582,18 @@
 	}
 
 	let updates = $derived(cardState.security?.updates as Record<string, unknown> | null | undefined);
+	// One source of truth for firmware: the updates envelope, with the network detail's own
+	// `updates` only filling fields the envelope lacks (never a second, contradicting card).
+	let networkUpdates = $derived(network?.updates ?? null);
 	let updateAvailable = $derived.by((): boolean | null => {
 		const value = pick(updates, 'available', 'has_update', 'update_available');
-		return typeof value === 'boolean' ? value : null;
+		if (typeof value === 'boolean') return value;
+		return typeof networkUpdates?.has_update === 'boolean' ? networkUpdates.has_update : null;
 	});
 	let targetFirmware = $derived(
-		pick(updates, 'target_firmware', 'target_version', 'target') as string | undefined
+		(pick(updates, 'target_firmware', 'target_version', 'target') as string | undefined) ??
+			networkUpdates?.target_firmware ??
+			undefined
 	);
 	let currentFirmware = $derived(
 		pick(updates, 'current_firmware', 'current_version', 'current') as string | undefined
@@ -594,6 +623,13 @@
 		uiStore.confirm({
 			title: 'Update hour',
 			message: `Apply future firmware updates between ${formatUpdateHour(hour)} (network time)?`,
+			changes: [
+				{
+					label: 'Preferred update hour',
+					current: previous === null ? '' : formatUpdateHour(previous),
+					next: formatUpdateHour(hour)
+				}
+			],
 			details: [
 				'Nothing restarts now - this only moves when future updates are installed.',
 				NOT_VERIFIED_DETAIL
@@ -619,7 +655,9 @@
 		});
 	}
 	let lastUpdateStarted = $derived(
-		pick(updates, 'last_update_started', 'started_at', 'last_started') as string | undefined
+		(pick(updates, 'last_update_started', 'started_at', 'last_started') as string | undefined) ??
+			networkUpdates?.last_update_started ??
+			undefined
 	);
 	let unresponsiveEeroCount = $derived(
 		pick(updates, 'unresponsive_eero_count', 'unresponsive_eeros_count')
@@ -632,13 +670,6 @@
 		typeof manifestResource === 'string' && /^https?:\/\//i.test(manifestResource)
 	);
 
-	// --- One summary note per card (bug-fix follow-up, maintainer
-	// screenshot 2026-09-25): every gated control in this card is wrapped in
-	// `ExperimentalGate {silent}`, which hides its children without a note
-	// when the gate is off - this renders exactly one note for the whole
-	// card instead of one per gated control.
-	let anyControlsGated = $derived(!$experimentalWrites);
-
 	type SubnetRow = { fields: Record<string, unknown>; index: number };
 
 	const SUBNET_EXCLUDED_KEYS = new SvelteSet(['subnet_id', 'network_id', 'id']);
@@ -646,13 +677,20 @@
 		'enabled',
 		'wan_access',
 		'lan_access',
+		'open_network',
 		'nat_port_randomization',
 		'password_set',
 		'has_password'
 	]);
 
 	function humanizeSubnetKey(key: string): string {
-		return key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+		const text = key
+			.replace(/_/g, ' ')
+			.replace(/\bpct\b/, '(%)')
+			.replace(/\bwan\b/, 'WAN')
+			.replace(/\blan\b/, 'LAN')
+			.replace(/\bip\b/, 'IP');
+		return text.charAt(0).toUpperCase() + text.slice(1);
 	}
 
 	const subnetRows = $derived.by((): SubnetRow[] =>
@@ -720,6 +758,11 @@
 	let ddnsEnabled = $derived(
 		Boolean(cardState.advanced?.ddns && (cardState.advanced.ddns as { enabled?: unknown }).enabled)
 	);
+	let ddnsHostname = $derived.by((): string | null => {
+		const raw = cardState.advanced?.ddns as { subdomain?: unknown; hostname?: unknown } | null;
+		const name = raw?.subdomain ?? raw?.hostname ?? network?.ddns?.subdomain;
+		return typeof name === 'string' && name.trim() !== '' ? name : null;
+	});
 
 	let threadEnabled = $derived(Boolean(cardState.security?.thread?.enabled));
 
@@ -768,171 +811,284 @@
 		});
 	}
 
-	function requestToggleDdns() {
-		const nextEnabled = !ddnsEnabled;
+	function requestToggleDdns(inputEl?: HTMLInputElement) {
+		const previous = ddnsEnabled;
+		const nextEnabled = !previous;
+		const revert = () => {
+			if (inputEl) inputEl.checked = previous;
+		};
 		uiStore.confirm({
 			title: 'Update Dynamic DNS',
 			message: `${nextEnabled ? 'Enable' : 'Disable'} dynamic DNS for this network?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: nextEnabled ? 'Enable' : 'Disable',
+			onCancel: revert,
 			onConfirm: async () => {
 				try {
 					const changed = await securityWanStore.updateDdns(networkId, nextEnabled);
 					if (!changed) {
 						uiStore.info('No changes to apply.');
+						revert();
 						return;
 					}
 					uiStore.success('Dynamic DNS setting updated');
 				} catch (err) {
+					revert();
 					uiStore.error(err instanceof Error ? err.message : 'Failed to update dynamic DNS');
 				}
 			}
 		});
 	}
+
+	// --- LAN & DHCP card: the range as stored, with the network detail as a fallback.
+	let lanRange = $derived({
+		subnetIp: dhcpApiValue(dhcp?.subnet_ip),
+		subnetMask: dhcpApiValue(dhcp?.subnet_mask ?? network?.dhcp?.subnet_mask),
+		startIp: dhcpApiValue(dhcp?.starting_address ?? network?.dhcp?.starting_address),
+		endIp: dhcpApiValue(dhcp?.ending_address ?? network?.dhcp?.ending_address)
+	});
+	let leaseSeconds = $derived(dhcpLeaseSeconds ?? network?.dhcp?.lease_time_seconds ?? null);
+	/** Range fields show beside the mode while switching into Manual IP, so that Save is complete. */
+	let switchingToManual = $derived(dhcpForm.mode === 'manual' && dhcpCurrentTriState !== 'manual');
+
+	let dhcpSaveReason = $derived.by((): string | undefined => {
+		if (!showControls) return 'Disabled by operator';
+		if (cardState.applying) return APPLYING_REASON;
+		if (!dhcpIsDirty) return 'No changes';
+		if (dhcpNeedsBridgeAck) return 'Tick the acknowledgement first';
+		if (!dhcpLeaseValid) return 'Fix the address range first';
+		return undefined;
+	});
+
+	const CONNECTION_MODES: { id: DhcpTriState; help: string }[] = [
+		{ id: 'automatic', help: 'eero runs DHCP and NAT with its default range.' },
+		{ id: 'manual', help: 'eero runs DHCP and NAT with your own range, set in LAN & DHCP.' },
+		{ id: 'bridge', help: 'Your own router handles DHCP and NAT; eero only provides Wi-Fi.' }
+	];
+
+	let thread = $derived(cardState.security?.thread ?? null);
 </script>
 
-<Card title="Security & WAN">
-	{#if cardState.loading && !cardState.security}
-		<Skeleton variant="table-rows" rows={6} columns={2} />
-	{:else if cardState.error}
-		<ErrorState message={cardState.error} onRetry={load} />
-	{:else}
-		<section class="security-section" data-family="wifi-security">
-			<h4>Wi-Fi Security</h4>
+{#snippet switchControl(
+	ctx: SettingControlContext,
+	label: string,
+	checked: boolean,
+	onToggle: (el: HTMLInputElement) => void
+)}
+	<input
+		class="switch"
+		type="checkbox"
+		role="switch"
+		aria-label={label}
+		aria-describedby={ctx.describedBy}
+		{checked}
+		disabled={ctx.disabled}
+		onchange={(e) => onToggle(e.currentTarget)}
+	/>
+{/snippet}
 
-			<SettingRow label="WPA3">
-				{#snippet value()}
-					<span class="badge {boolBadgeClass(cardState.security?.wpa3)}">
-						{boolLabel(cardState.security?.wpa3)}
-					</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<input
-							type="checkbox"
-							role="switch"
-							aria-label="WPA3"
-							checked={envelopeValue('wpa3')}
-							disabled={cardState.applying}
-							onchange={(e) => requestToggleEnvelope('wpa3', e.currentTarget)}
-						/>
-					{/if}
-				{/snippet}
-			</SettingRow>
+<!-- Select rows show the current value in the select itself, so the value slot stays empty. -->
+{#snippet noValue()}{/snippet}
 
-			<SettingRow label="WPA3 (2.4 GHz)">
-				{#snippet value()}
-					<span class="badge {wpa3ModeBadgeClass(wpa3PerBand?.band_2_4_ghz)}">
-						{wpa3ModeLabel(wpa3PerBand?.band_2_4_ghz)}
-					</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
+{#snippet rangeFields()}
+	<div class="form-grid">
+		<div class="field">
+			<label class="field-label" for="dhcp-subnet-{networkId}-{section ?? 'all'}">Subnet IP</label>
+			<input
+				id="dhcp-subnet-{networkId}-{section ?? 'all'}"
+				class="input mono"
+				type="text"
+				aria-invalid={dhcpLeaseErrors.subnetIp ? 'true' : undefined}
+				bind:value={dhcpForm.manual.subnetIp}
+				oninput={markDhcpTouched}
+				disabled={cardState.applying}
+			/>
+			{#if dhcpLeaseErrors.subnetIp}<p class="field-error" role="alert">
+					{dhcpLeaseErrors.subnetIp}
+				</p>{/if}
+		</div>
+		<div class="field">
+			<label class="field-label" for="dhcp-mask-{networkId}-{section ?? 'all'}">Subnet mask</label>
+			<input
+				id="dhcp-mask-{networkId}-{section ?? 'all'}"
+				class="input mono"
+				type="text"
+				aria-invalid={dhcpLeaseErrors.subnetMask ? 'true' : undefined}
+				bind:value={dhcpForm.manual.subnetMask}
+				oninput={markDhcpTouched}
+				disabled={cardState.applying}
+			/>
+			{#if dhcpLeaseErrors.subnetMask}<p class="field-error" role="alert">
+					{dhcpLeaseErrors.subnetMask}
+				</p>{/if}
+		</div>
+		<div class="field">
+			<label class="field-label" for="dhcp-start-{networkId}-{section ?? 'all'}">Starting IP</label>
+			<input
+				id="dhcp-start-{networkId}-{section ?? 'all'}"
+				class="input mono"
+				type="text"
+				aria-invalid={dhcpLeaseErrors.startIp ? 'true' : undefined}
+				bind:value={dhcpForm.manual.startIp}
+				oninput={markDhcpTouched}
+				disabled={cardState.applying}
+			/>
+			{#if dhcpLeaseErrors.startIp}<p class="field-error" role="alert">
+					{dhcpLeaseErrors.startIp}
+				</p>{/if}
+		</div>
+		<div class="field">
+			<label class="field-label" for="dhcp-end-{networkId}-{section ?? 'all'}">Ending IP</label>
+			<input
+				id="dhcp-end-{networkId}-{section ?? 'all'}"
+				class="input mono"
+				type="text"
+				aria-invalid={dhcpLeaseErrors.endIp ? 'true' : undefined}
+				bind:value={dhcpForm.manual.endIp}
+				oninput={markDhcpTouched}
+				disabled={cardState.applying}
+			/>
+			{#if dhcpLeaseErrors.endIp}<p class="field-error" role="alert">
+					{dhcpLeaseErrors.endIp}
+				</p>{/if}
+		</div>
+	</div>
+	<dl class="kv">
+		<div>
+			<dt>IP address prefix</dt>
+			<dd class="mono">{dhcpPrefixDisplay}</dd>
+		</div>
+		<div>
+			<dt>Lease time</dt>
+			<dd>{formatUptime(leaseSeconds)}</dd>
+		</div>
+	</dl>
+{/snippet}
+
+{#snippet dhcpSave(label: string)}
+	<span class="row">
+		{#if dhcpSaveReason}
+			<span class="disabled-reason" id="dhcp-save-reason-{section ?? 'all'}">{dhcpSaveReason}</span>
+		{/if}
+		<Button
+			type="button"
+			variant="primary"
+			onclick={requestDhcpSave}
+			disabled={!!dhcpSaveReason}
+			aria-describedby={dhcpSaveReason ? `dhcp-save-reason-${section ?? 'all'}` : undefined}
+		>
+			{label}
+		</Button>
+	</span>
+{/snippet}
+
+{#if cardState.loading && !cardState.security}
+	<Skeleton variant="table-rows" rows={6} columns={2} />
+{:else if cardState.error}
+	<ErrorState title="Could not load network settings" message={cardState.error} onRetry={load} />
+{:else}
+	{#if show('wifi')}
+		<Card title="Wi-Fi security" meta="Applies to every eero" flush>
+			<div class="setting-list" id="wifi-security" data-family="wifi-security">
+				<SettingRow
+					label="WPA3"
+					help="Newest Wi-Fi encryption. Older devices fall back to WPA2 on bands set to transition."
+					safety={RESTARTS_UNVERIFIED}
+					disabledReason={gatedReason}
+					value={boolLabel(cardState.security?.wpa3)}
+				>
+					{#snippet control(ctx)}
+						{@render switchControl(ctx, 'WPA3', envelopeValue('wpa3'), (el) =>
+							requestToggleEnvelope('wpa3', el)
+						)}
+					{/snippet}
+				</SettingRow>
+
+				{#each [{ band: '2_4_ghz', key: 'band_2_4_ghz', name: '2.4 GHz' }, { band: '5_ghz', key: 'band_5_ghz', name: '5 GHz' }] as const as item (item.band)}
+					<SettingRow
+						label="WPA3 on {item.name}"
+						safety={RESTARTS_UNVERIFIED}
+						disabledReason={gatedReason}
+						value={noValue}
+					>
+						{#snippet control(ctx)}
+							<select
+								class="select select-auto"
+								aria-label="WPA3 on {item.name}"
+								aria-describedby={ctx.describedBy}
+								value={normalizeWpa3Mode(wpa3PerBand?.[item.key]) ?? ''}
+								disabled={ctx.disabled}
+								onchange={(e) =>
+									requestWpa3Band(
+										item.band,
+										e.currentTarget.value as Wpa3BandMode,
+										e.currentTarget
+									)}
+							>
+								<option value="" disabled>—</option>
+								{#each WPA3_MODES as mode (mode)}
+									<option value={mode}>{wpa3OptionLabel(mode)}</option>
+								{/each}
+							</select>
+						{/snippet}
+					</SettingRow>
+				{/each}
+
+				<SettingRow
+					label="WPA3 on 6 GHz"
+					help="The 6 GHz band cannot be changed."
+					readonly
+					value={wpa3ModeLabel(wpa3PerBand?.band_6_ghz)}
+				/>
+
+				<SettingRow
+					label="Band steering"
+					help="Moves capable devices to the faster 5 GHz band."
+					safety={RESTARTS_UNVERIFIED}
+					disabledReason={gatedReason}
+					value={boolLabel(cardState.security?.band_steering)}
+				>
+					{#snippet control(ctx)}
+						{@render switchControl(ctx, 'Band steering', envelopeValue('band_steering'), (el) =>
+							requestToggleEnvelope('band_steering', el)
+						)}
+					{/snippet}
+				</SettingRow>
+
+				<SettingRow
+					label="Fast transition"
+					help="802.11r: quicker hand-off between eeros while moving around."
+					safety={RESTARTS_UNVERIFIED}
+					disabledReason={gatedReason}
+					value={boolLabel(fastTransitionEnabled)}
+				>
+					{#snippet control(ctx)}
+						{@render switchControl(ctx, 'Fast transition', fastTransitionEnabled, (el) =>
+							requestSettingsToggle(
+								'Fast transition',
+								fastTransitionEnabled,
+								(id, enabled) => securityWanStore.updateFastTransition(id, enabled),
+								'fast transition',
+								el
+							)
+						)}
+					{/snippet}
+				</SettingRow>
+
+				<SettingRow
+					label="Multi-link operation (MLO)"
+					help="Wi-Fi 7 devices can use several bands at once."
+					safety={RESTARTS_UNVERIFIED}
+					disabledReason={gatedReason}
+					value={noValue}
+				>
+					{#snippet control(ctx)}
 						<select
-							aria-label="WPA3 (2.4 GHz)"
-							value={normalizeWpa3Mode(wpa3PerBand?.band_2_4_ghz) ?? ''}
-							disabled={cardState.applying}
-							onchange={(e) =>
-								requestWpa3Band('2_4_ghz', e.currentTarget.value as Wpa3BandMode, e.currentTarget)}
-						>
-							<option value="" disabled>—</option>
-							{#each WPA3_MODES as mode (mode)}
-								<option value={mode}>{wpa3OptionLabel(mode)}</option>
-							{/each}
-						</select>
-					{/if}
-				{/snippet}
-			</SettingRow>
-
-			<SettingRow label="WPA3 (5 GHz)">
-				{#snippet value()}
-					<span class="badge {wpa3ModeBadgeClass(wpa3PerBand?.band_5_ghz)}">
-						{wpa3ModeLabel(wpa3PerBand?.band_5_ghz)}
-					</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<select
-							aria-label="WPA3 (5 GHz)"
-							value={normalizeWpa3Mode(wpa3PerBand?.band_5_ghz) ?? ''}
-							disabled={cardState.applying}
-							onchange={(e) =>
-								requestWpa3Band('5_ghz', e.currentTarget.value as Wpa3BandMode, e.currentTarget)}
-						>
-							<option value="" disabled>—</option>
-							{#each WPA3_MODES as mode (mode)}
-								<option value={mode}>{wpa3OptionLabel(mode)}</option>
-							{/each}
-						</select>
-					{/if}
-				{/snippet}
-			</SettingRow>
-
-			<SettingRow label="WPA3 (6 GHz)" readonly>
-				{#snippet value()}
-					<span class="badge {wpa3ModeBadgeClass(wpa3PerBand?.band_6_ghz)}">
-						{wpa3ModeLabel(wpa3PerBand?.band_6_ghz)}
-					</span>
-				{/snippet}
-			</SettingRow>
-
-			<SettingRow label="Band Steering">
-				{#snippet value()}
-					<span class="badge {boolBadgeClass(cardState.security?.band_steering)}">
-						{boolLabel(cardState.security?.band_steering)}
-					</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<input
-							type="checkbox"
-							role="switch"
-							aria-label="Band Steering"
-							checked={envelopeValue('band_steering')}
-							disabled={cardState.applying}
-							onchange={(e) => requestToggleEnvelope('band_steering', e.currentTarget)}
-						/>
-					{/if}
-				{/snippet}
-			</SettingRow>
-
-			<SettingRow label="Fast transition">
-				{#snippet value()}
-					<span class="badge {boolBadgeClass(fastTransitionEnabled)}">
-						{boolLabel(fastTransitionEnabled)}
-					</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<input
-							type="checkbox"
-							role="switch"
-							aria-label="Fast transition"
-							checked={fastTransitionEnabled}
-							disabled={cardState.applying}
-							onchange={(e) =>
-								requestSettingsToggle(
-									'Fast Transition',
-									fastTransitionEnabled,
-									(id, enabled) => securityWanStore.updateFastTransition(id, enabled),
-									'fast transition',
-									e.currentTarget
-								)}
-						/>
-					{/if}
-				{/snippet}
-			</SettingRow>
-
-			<SettingRow label="MLO mode">
-				{#snippet value()}
-					<span class="badge badge-neutral">{mloMode ?? '—'}</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<select
+							class="select select-auto"
 							aria-label="MLO mode"
+							aria-describedby={ctx.describedBy}
 							value={mloMode ?? ''}
-							disabled={cardState.applying}
+							disabled={ctx.disabled}
 							onchange={(e) =>
 								requestMlo(
 									e.currentTarget.value as 'disabled' | 'single' | 'multi',
@@ -940,549 +1096,496 @@
 								)}
 						>
 							<option value="" disabled>—</option>
-							{#each ['disabled', 'single', 'multi'] as const as mode (mode)}
-								<option value={mode}>{mode}</option>
+							{#each MLO_MODES as mode (mode)}
+								<option value={mode}>{mloLabel(mode)}</option>
 							{/each}
 						</select>
-					{/if}
-				{/snippet}
-			</SettingRow>
+					{/snippet}
+				</SettingRow>
 
-			<SettingRow label="Hide 5 GHz">
-				{#snippet value()}
-					<span class="badge {hide5g ? 'badge-warning' : 'badge-neutral'}">
-						{hide5g === null ? '—' : hide5g ? 'Hidden' : 'Visible'}
-					</span>
-					{#if hide5g && hide5gExpiration}
-						<span class="text-muted text-sm">until {formatDate(hide5gExpiration)}</span>
-					{/if}
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
+				<SettingRow
+					label="Hide 5 GHz"
+					help={hide5g && hide5gExpiration
+						? `Hidden until ${formatDate(hide5gExpiration)}; eero clears it on its own.`
+						: 'Temporarily hides the 5 GHz band so older devices can set up on 2.4 GHz.'}
+					safety={UNVERIFIED}
+					disabledReason={gatedReason}
+					value={hide5g === null ? '—' : hide5g ? 'Hidden' : 'Visible'}
+				>
+					{#snippet control(ctx)}
+						{@render switchControl(ctx, 'Hide 5 GHz', hide5g === true, (el) => requestHide5g(el))}
+					{/snippet}
+				</SettingRow>
+
+				<SettingRow
+					label="Passpoint"
+					help="Lets carrier-provisioned phones join automatically."
+					safety={RESTARTS_UNVERIFIED}
+					disabledReason={gatedReason}
+					value={boolLabel(passpointEnabled)}
+				>
+					{#snippet control(ctx)}
+						{@render switchControl(ctx, 'Passpoint', passpointEnabled, (el) =>
+							requestSettingsToggle(
+								'Passpoint',
+								passpointEnabled,
+								(id, enabled) => securityWanStore.updatePasspoint(id, enabled),
+								'Passpoint',
+								el
+							)
+						)}
+					{/snippet}
+				</SettingRow>
+
+				<SettingRow
+					label="Proxied nodes"
+					help={proxiedNodesKnown
+						? undefined
+						: 'The current value is not reported by eero. Check it in the eero app before changing.'}
+					safety={RESTARTS_UNVERIFIED}
+					disabledReason={gatedReason}
+				>
+					{#snippet value()}
+						{#if proxiedNodesKnown}
+							{boolLabel(proxiedNodesValue)}
+						{:else}
+							<span class="badge badge-warning">Unknown</span>
+						{/if}
+					{/snippet}
+					{#snippet control(ctx)}
+						{@render switchControl(ctx, 'Proxied nodes', proxiedNodesValue, (el) =>
+							requestSettingsToggle(
+								'Proxied nodes',
+								proxiedNodesValue,
+								(id, enabled) => securityWanStore.updateProxiedNodes(id, enabled),
+								'proxied nodes',
+								el
+							)
+						)}
+					{/snippet}
+				</SettingRow>
+			</div>
+		</Card>
+	{/if}
+
+	{#if show('internet')}
+		<Card title="Connection mode" meta="How this network shares the internet connection">
+			{#snippet actions()}
+				<SafetyTag kind="restarts" />
+				<SafetyTag kind="unverified" />
+			{/snippet}
+			{#snippet footer()}
+				<span class="t-meta">
+					{modeLabel(dhcpCurrentTriState)}{dhcpForm.mode !== dhcpCurrentTriState
+						? ` → ${modeLabel(dhcpForm.mode)}`
+						: ''}
+				</span>
+				{@render dhcpSave('Review change')}
+			{/snippet}
+			<div class="stack" id="connection-mode" data-family="network">
+				<fieldset class="radio-cards">
+					<legend class="sr-only">Connection mode</legend>
+					{#each CONNECTION_MODES as mode (mode.id)}
+						<label class="radio-card check">
+							<input
+								type="radio"
+								name="dhcp-tristate-{networkId}-{section ?? 'all'}"
+								aria-label={modeLabel(mode.id)}
+								aria-describedby="mode-help-{mode.id}-{section ?? 'all'}"
+								value={mode.id}
+								checked={dhcpForm.mode === mode.id}
+								disabled={!showControls || cardState.applying}
+								onchange={() => handleDhcpModeChange(mode.id)}
+							/>
+							<span class="stack-sm">
+								<span class="t-label">
+									{modeLabel(mode.id)}
+									{#if dhcpCurrentTriState === mode.id}<span class="badge badge-neutral">
+											Current
+										</span>{/if}
+								</span>
+								<span class="t-meta" id="mode-help-{mode.id}-{section ?? 'all'}">{mode.help}</span>
+							</span>
+						</label>
+					{/each}
+				</fieldset>
+
+				{#if dhcpForm.mode === 'bridge' && dhcpCurrentTriState !== 'bridge'}
+					<label class="check">
 						<input
 							type="checkbox"
-							role="switch"
-							aria-label="Hide 5 GHz"
-							checked={hide5g === true}
+							bind:checked={dhcpForm.bridgeAcknowledged}
+							onchange={markDhcpTouched}
 							disabled={cardState.applying}
-							onchange={(e) => requestHide5g(e.currentTarget)}
 						/>
-					{/if}
-				{/snippet}
-			</SettingRow>
+						I understand switching to Bridge disables this network’s own DHCP, NAT, port forwards and
+						profiles.
+					</label>
+				{/if}
 
-			<SettingRow label="Passpoint">
-				{#snippet value()}
-					<span class="badge {boolBadgeClass(passpointEnabled)}">
-						{boolLabel(passpointEnabled)}
-					</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<input
-							type="checkbox"
-							role="switch"
-							aria-label="Passpoint"
-							checked={passpointEnabled}
-							disabled={cardState.applying}
-							onchange={(e) =>
-								requestSettingsToggle(
-									'Passpoint',
-									passpointEnabled,
-									(id, enabled) => securityWanStore.updatePasspoint(id, enabled),
-									'Passpoint',
-									e.currentTarget
-								)}
-						/>
-					{/if}
-				{/snippet}
-			</SettingRow>
+				{#if switchingToManual}
+					<div class="subsection">
+						<h3 class="t-eyebrow">Address range for Manual IP</h3>
+						{@render rangeFields()}
+					</div>
+				{/if}
+			</div>
+		</Card>
 
-			<SettingRow
-				label="Proxied nodes"
-				hint={proxiedNodesKnown ? undefined : 'Current value unknown - check before changing.'}
-			>
-				{#snippet value()}
-					<span
-						class="badge {proxiedNodesKnown ? boolBadgeClass(proxiedNodesValue) : 'badge-neutral'}"
-					>
-						{proxiedNodesKnown ? boolLabel(proxiedNodesValue) : 'Unknown'}
-					</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<input
-							type="checkbox"
-							role="switch"
-							aria-label="Proxied nodes"
-							checked={proxiedNodesValue}
-							disabled={cardState.applying}
-							onchange={(e) =>
-								requestSettingsToggle(
-									'Proxied Nodes',
-									proxiedNodesValue,
-									(id, enabled) => securityWanStore.updateProxiedNodes(id, enabled),
-									'proxied nodes',
-									e.currentTarget
-								)}
-						/>
-					{/if}
-				{/snippet}
-			</SettingRow>
-		</section>
+		<Card title="Internet settings" meta="IPv6, traffic and WAN options" flush>
+			<div class="setting-list" id="internet-settings">
+				<SettingRow
+					label="IPv6"
+					help="Use IPv6 when your provider offers it."
+					safety={RESTARTS_UNVERIFIED}
+					disabledReason={gatedReason}
+					value={boolLabel(ipv6EnabledValue)}
+				>
+					{#snippet control(ctx)}
+						{@render switchControl(ctx, 'IPv6', ipv6EnabledValue ?? false, (el) =>
+							requestToggleEnvelope('ipv6', el)
+						)}
+					{/snippet}
+				</SettingRow>
 
-		<section class="security-section" data-family="network">
-			<h4>Network</h4>
+				<SettingRow label="IPv6 name servers" help="Follows the DNS mode." readonly>
+					{#snippet value()}
+						{#if ipv6NameServers}
+							<span class="badge badge-info">{modeBadgeLabel(ipv6Mode)}</span>
+							{#if ipv6Mode?.toLowerCase() === 'custom' && ipv6CustomServers.length > 0}
+								<span class="mono">{ipv6CustomServers.join(', ')}</span>
+							{/if}
+						{:else}
+							<span class="mono">{ipv6Fallback ?? '—'}</span>
+						{/if}
+					{/snippet}
+				</SettingRow>
 
-			<SettingRow label="UPnP">
-				{#snippet value()}
-					<span class="badge {boolBadgeClass(cardState.security?.upnp)}">
-						{boolLabel(cardState.security?.upnp)}
-					</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<input
-							type="checkbox"
-							role="switch"
-							aria-label="UPnP"
-							checked={envelopeValue('upnp')}
-							disabled={cardState.applying}
-							onchange={(e) => requestToggleEnvelope('upnp', e.currentTarget)}
-						/>
-					{/if}
-				{/snippet}
-			</SettingRow>
-
-			<SettingRow label="SQM">
-				{#snippet value()}
-					<span class="badge {boolBadgeClass(sqmEnabled)}">{boolLabel(sqmEnabled)}</span>
-				{/snippet}
-				{#snippet control()}
-					<!-- SQM is verified upstream (eero-api 8.4.3): shown regardless of the
-					     experimental-writes gate. Still a settings-class write, so it keeps the
-					     mesh-reboot confirm dialog. -->
-					<input
-						type="checkbox"
-						role="switch"
-						aria-label="SQM"
-						checked={sqmEnabled}
-						disabled={cardState.applying}
-						onchange={(e) =>
+				<SettingRow
+					label="SQM"
+					help="Smart queue management keeps latency low when the connection is busy. Always available, even when other writes are turned off."
+					safety={['restarts']}
+					disabledReason={applyingReason}
+					value={boolLabel(sqmEnabled)}
+				>
+					{#snippet control(ctx)}
+						<!-- SQM is verified upstream (eero-api 8.4.3): never gated, still confirmed. -->
+						{@render switchControl(ctx, 'SQM', sqmEnabled, (el) =>
 							requestSettingsToggle(
 								'SQM',
 								sqmEnabled,
 								(id, enabled) => securityWanStore.updateSqm(id, enabled),
 								'SQM',
-								e.currentTarget
-							)}
+								el
+							)
+						)}
+					{/snippet}
+				</SettingRow>
+
+				<SettingRow
+					label="UPnP"
+					help="Lets games and apps open ports automatically."
+					safety={RESTARTS_UNVERIFIED}
+					disabledReason={gatedReason}
+					value={boolLabel(cardState.security?.upnp)}
+				>
+					{#snippet control(ctx)}
+						{@render switchControl(ctx, 'UPnP', envelopeValue('upnp'), (el) =>
+							requestToggleEnvelope('upnp', el)
+						)}
+					{/snippet}
+				</SettingRow>
+
+				<SettingRow
+					label="NAT port randomisation"
+					help="Picks random outbound ports; turn it off only if a game console reports strict NAT."
+					safety={RESTARTS_UNVERIFIED}
+					disabledReason={gatedReason}
+					value={boolLabel(natEnabled)}
+				>
+					{#snippet control(ctx)}
+						{@render switchControl(ctx, 'NAT port randomization', natEnabled, (el) =>
+							requestSettingsToggle(
+								'NAT port randomisation',
+								natEnabled,
+								(id, enabled) => securityWanStore.updateNatPortRandomization(id, enabled),
+								'NAT port randomization',
+								el
+							)
+						)}
+					{/snippet}
+				</SettingRow>
+
+				<div class="setting-list" id="multi-static-ip" data-family="wan">
+					<SettingRow
+						label="Multi-static IP"
+						help={cardState.multistaticip?.configured
+							? 'A block of static public IPs is routed to this network.'
+							: 'Route a block of static public IPs from your provider.'}
+						safety={RESTARTS_UNVERIFIED}
+						value={cardState.multistaticip?.configured ? 'Configured' : 'Not configured'}
 					/>
-				{/snippet}
-			</SettingRow>
-
-			<SettingRow label="IPv6 enabled">
-				{#snippet value()}
-					<span class="badge {boolBadgeClass(ipv6EnabledValue)}">
-						{boolLabel(ipv6EnabledValue)}
-					</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<input
-							type="checkbox"
-							role="switch"
-							aria-label="IPv6 enabled"
-							checked={ipv6EnabledValue ?? false}
-							disabled={cardState.applying}
-							onchange={(e) => requestToggleEnvelope('ipv6', e.currentTarget)}
-						/>
-					{/if}
-				{/snippet}
-			</SettingRow>
-
-			<SettingRow label="IPv6 name servers" readonly>
-				{#snippet value()}
-					{#if ipv6NameServers}
-						<span class="badge badge-info">{modeBadgeLabel(ipv6Mode)}</span>
-						{#if ipv6Mode?.toLowerCase() === 'custom' && ipv6CustomServers.length > 0}
-							<span class="mono">{ipv6CustomServers.join(', ')}</span>
-						{/if}
-					{:else}
-						<span class="mono">{ipv6Fallback ?? '—'}</span>
-					{/if}
-				{/snippet}
-			</SettingRow>
-
-			<SettingRow label="NAT port randomization">
-				{#snippet value()}
-					<span class="badge {boolBadgeClass(natEnabled)}">{boolLabel(natEnabled)}</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<input
-							type="checkbox"
-							role="switch"
-							aria-label="NAT port randomization"
-							checked={natEnabled}
-							disabled={cardState.applying}
-							onchange={(e) =>
-								requestSettingsToggle(
-									'NAT Port Randomization',
-									natEnabled,
-									(id, enabled) => securityWanStore.updateNatPortRandomization(id, enabled),
-									'NAT port randomization',
-									e.currentTarget
-								)}
-						/>
-					{/if}
-				{/snippet}
-			</SettingRow>
-
-			<div class="dhcp-subblock">
-				<h5>DHCP &amp; NAT</h5>
-
-				{#if showControls}
-					<SettingRow label="Mode" value={modeLabel(dhcpCurrentTriState)}>
-						{#snippet control()}
-							<div class="segmented-group">
-								{#each ['automatic', 'manual', 'bridge'] as const as mode (mode)}
-									<label class="radio-inline">
-										<input
-											type="radio"
-											name="dhcp-tristate-{networkId}"
-											value={mode}
-											checked={dhcpForm.mode === mode}
-											disabled={cardState.applying}
-											onchange={() => handleDhcpModeChange(mode)}
-										/>
-										{modeLabel(mode)}
-									</label>
-								{/each}
-							</div>
-						{/snippet}
-					</SettingRow>
-
-					{#if dhcpForm.mode === 'bridge' && dhcpCurrentTriState !== 'bridge'}
-						<label class="checkbox-inline">
-							<input
-								type="checkbox"
-								bind:checked={dhcpForm.bridgeAcknowledged}
-								onchange={markDhcpTouched}
-								disabled={cardState.applying}
-							/>
-							I understand switching to Bridge disables this network’s own DHCP, NAT, port forwards and
-							profiles.
-						</label>
-					{/if}
-
-					{#if dhcpForm.mode === 'manual'}
-						<SettingRow
-							label="IP address prefix"
-							readonly
-							value={dhcpPrefixDisplay}
-							hint="Derived from the subnet IP"
-						/>
-						<SettingRow label="Subnet IP" value={dhcpApiValue(dhcp?.subnet_ip)}>
-							{#snippet control()}
-								<input
-									class="input mono"
-									class:input-error={dhcpLeaseErrors.subnetIp}
-									type="text"
-									aria-label="Subnet IP"
-									bind:value={dhcpForm.manual.subnetIp}
-									oninput={markDhcpTouched}
-									disabled={cardState.applying}
-								/>
-							{/snippet}
-						</SettingRow>
-						<SettingRow label="Subnet mask" value={dhcpApiValue(dhcp?.subnet_mask)}>
-							{#snippet control()}
-								<input
-									class="input mono"
-									class:input-error={dhcpLeaseErrors.subnetMask}
-									type="text"
-									aria-label="Subnet mask"
-									bind:value={dhcpForm.manual.subnetMask}
-									oninput={markDhcpTouched}
-									disabled={cardState.applying}
-								/>
-							{/snippet}
-						</SettingRow>
-						<SettingRow label="Starting IP" value={dhcpApiValue(dhcp?.starting_address)}>
-							{#snippet control()}
-								<input
-									class="input mono"
-									class:input-error={dhcpLeaseErrors.startIp}
-									type="text"
-									aria-label="Starting IP"
-									bind:value={dhcpForm.manual.startIp}
-									oninput={markDhcpTouched}
-									disabled={cardState.applying}
-								/>
-							{/snippet}
-						</SettingRow>
-						<SettingRow label="Ending IP" value={dhcpApiValue(dhcp?.ending_address)}>
-							{#snippet control()}
-								<input
-									class="input mono"
-									class:input-error={dhcpLeaseErrors.endIp}
-									type="text"
-									aria-label="Ending IP"
-									bind:value={dhcpForm.manual.endIp}
-									oninput={markDhcpTouched}
-									disabled={cardState.applying}
-								/>
-							{/snippet}
-						</SettingRow>
-						<SettingRow label="Lease time" readonly value={formatUptime(dhcpLeaseSeconds)} />
-					{/if}
-
-					<div class="control-row">
-						<Button
-							type="button"
-							variant="primary"
-							onclick={requestDhcpSave}
-							disabled={cardState.applying || !dhcpSaveEnabled}
-						>
-							Save
-						</Button>
+					<div class="setting-extra">
+						<WanControls {networkId} part="multistaticip" />
 					</div>
+				</div>
+
+				<SettingRow
+					label="Dynamic DNS"
+					help="Gives this network a hostname that follows the public IP. Hostname: {ddnsHostname ??
+						'—'}"
+					safety={UNVERIFIED}
+					disabledReason={gatedReason}
+					value={boolLabel(ddnsEnabled)}
+				>
+					{#snippet control(ctx)}
+						{@render switchControl(ctx, 'Dynamic DNS', ddnsEnabled, (el) => requestToggleDdns(el))}
+					{/snippet}
+				</SettingRow>
+			</div>
+		</Card>
+
+		<Card title="Secondary WAN access" meta="Devices that may not use backup internet">
+			{#snippet actions()}
+				<SafetyTag kind="restarts" />
+				<SafetyTag kind="unverified" />
+			{/snippet}
+			<WanControls {networkId} part="secondary-wan" />
+		</Card>
+	{/if}
+
+	{#if show('lan')}
+		<Card title="DHCP" flush={dhcpCurrentTriState === 'bridge'}>
+			{#snippet meta()}
+				Mode: {modeLabel(dhcpCurrentTriState)} · change the mode in
+				<a href="{networkSectionHref(networkId, 'internet')}#connection-mode">Internet &amp; WAN</a>
+			{/snippet}
+			{#snippet actions()}
+				<SafetyTag kind="restarts" />
+				<SafetyTag kind="unverified" />
+			{/snippet}
+			{#snippet footer()}
+				{#if dhcpCurrentTriState === 'manual' && showControls}
+					{@render dhcpSave('Save')}
+				{/if}
+			{/snippet}
+			<div id="dhcp">
+				{#if dhcpCurrentTriState === 'bridge'}
+					<p class="t-meta bridge-note">
+						Bridge mode: your own router hands out addresses, so this network has no DHCP range.
+					</p>
+				{:else if dhcpCurrentTriState === 'manual' && showControls}
+					<div class="stack">{@render rangeFields()}</div>
 				{:else}
-					<SettingRow label="Mode" readonly value={modeLabel(dhcpCurrentTriState)} />
-					{#if dhcpCurrentTriState === 'manual'}
-						<SettingRow label="IP address prefix" readonly value={dhcpPrefixDisplay} />
-						<SettingRow label="Subnet IP" readonly value={dhcpApiValue(dhcp?.subnet_ip)} />
-						<SettingRow label="Subnet mask" readonly value={dhcpApiValue(dhcp?.subnet_mask)} />
-						<SettingRow label="Starting IP" readonly value={dhcpApiValue(dhcp?.starting_address)} />
-						<SettingRow label="Ending IP" readonly value={dhcpApiValue(dhcp?.ending_address)} />
-						<SettingRow label="Lease time" readonly value={formatUptime(dhcpLeaseSeconds)} />
-					{/if}
+					<div class="stack">
+						<dl class="kv">
+							<div>
+								<dt>Subnet IP</dt>
+								<dd class="mono">{lanRange.subnetIp}</dd>
+							</div>
+							<div>
+								<dt>Subnet mask</dt>
+								<dd class="mono">{lanRange.subnetMask}</dd>
+							</div>
+							<div>
+								<dt>Starting IP</dt>
+								<dd class="mono">{lanRange.startIp}</dd>
+							</div>
+							<div>
+								<dt>Ending IP</dt>
+								<dd class="mono">{lanRange.endIp}</dd>
+							</div>
+							<div>
+								<dt>IP address prefix</dt>
+								<dd class="mono">{dhcpPrefixDisplay}</dd>
+							</div>
+							<div>
+								<dt>Lease time</dt>
+								<dd>{formatUptime(leaseSeconds)}</dd>
+							</div>
+						</dl>
+						<p class="t-meta">
+							{#if !showControls}
+								Disabled by operator.
+							{:else}
+								The range is editable in Manual IP mode.
+							{/if}
+						</p>
+					</div>
 				{/if}
 			</div>
-		</section>
+		</Card>
 
-		<section class="security-section" data-family="power-thread">
-			<h4>Power &amp; Thread</h4>
-			<InfoRow label="Power saving" value={summarize(cardState.advanced?.power_saving)} mono />
-			<div class="badge-row">
-				<span class="text-muted text-sm">Thread</span>
-				<span class="badge {boolBadgeClass(cardState.security?.thread?.enabled)}">
-					{boolLabel(cardState.security?.thread?.enabled)}
-				</span>
+		<Card title="Subnets" meta="The main subnet cannot be edited or deleted" flush>
+			{#snippet actions()}
+				<SafetyTag kind="restarts" />
+				<SafetyTag kind="unverified" />
+			{/snippet}
+			<div id="subnets" data-family="subnets">
+				<DataTable
+					id="network-subnets"
+					label="Subnets"
+					columns={subnetColumns}
+					rows={subnetRows}
+					getRowId={getSubnetRowId}
+					emptyTitle="No configured subnets"
+					showColumnToggle={false}
+				/>
+				<div class="card-body">
+					<SubnetsControls {networkId} />
+				</div>
 			</div>
-			{#if cardState.security?.thread}
-				<InfoRow label="Thread network name" value={cardState.security.thread.name ?? '—'} mono />
-				<InfoRow label="Thread channel" value={cardState.security.thread.channel ?? '—'} />
-				<InfoRow label="Thread PAN ID" value={cardState.security.thread.pan_id ?? '—'} mono />
-			{/if}
-			<ExperimentalGate silent>
-				<div class="thread-buttons">
-					<Button onclick={requestToggleThread} disabled={cardState.applying}>
+		</Card>
+	{/if}
+
+	{#if show('system')}
+		<Card title="Firmware" meta="Current, target and last update across every eero">
+			{#snippet footer()}
+				<span class="t-meta">Applying an update restarts every eero.</span>
+				<span class="row">
+					<SafetyTag kind="restarts" />
+					<UpdatesControls {networkId} />
+				</span>
+			{/snippet}
+			<div class="stack" id="firmware" data-family="updates">
+				<dl class="kv">
+					<div>
+						<dt>Status</dt>
+						<dd>
+							{#if updateAvailable === null}
+								—
+							{:else if updateAvailable}
+								<span class="badge badge-warning">Update available</span>
+							{:else}
+								<span class="badge badge-success">Up to date</span>
+							{/if}
+						</dd>
+					</div>
+					<div>
+						<dt>Current firmware</dt>
+						<dd class="mono">{currentFirmware ?? '—'}</dd>
+					</div>
+					<div>
+						<dt>Target firmware</dt>
+						<dd class="mono">{targetFirmware ?? '—'}</dd>
+					</div>
+					<div>
+						<dt>Last update started</dt>
+						<dd>{formatDate(lastUpdateStarted)}</dd>
+					</div>
+					<div>
+						<dt>Unresponsive eeros</dt>
+						<dd class="num">{unresponsiveEeroCount ?? '—'}</dd>
+					</div>
+					<div>
+						<dt>Incomplete eeros</dt>
+						<dd class="num">{incompleteEeroCount ?? '—'}</dd>
+					</div>
+					{#if manifestResourceIsUrl}
+						<div>
+							<dt>Release notes</dt>
+							<dd>
+								<a href={manifestResource} target="_blank" rel="noopener noreferrer">
+									View release notes
+								</a>
+							</dd>
+						</div>
+					{/if}
+				</dl>
+				<div>
+					<SettingRow
+						label="Preferred update hour"
+						help="Nothing restarts now; this only moves when future updates install."
+						safety={UNVERIFIED}
+						disabledReason={gatedReason}
+						value={preferredUpdateHourValue === null
+							? '—'
+							: formatUpdateHour(preferredUpdateHourValue)}
+					>
+						{#snippet control(ctx)}
+							<select
+								class="select select-auto"
+								aria-label="Preferred update hour"
+								aria-describedby={ctx.describedBy}
+								value={preferredUpdateHourValue === null ? '' : String(preferredUpdateHourValue)}
+								disabled={ctx.disabled}
+								onchange={(e) =>
+									requestPreferredUpdateHour(Number(e.currentTarget.value), e.currentTarget)}
+							>
+								<option value="" disabled>—</option>
+								{#each UPDATE_HOURS as hour (hour)}
+									<option value={String(hour)}>{formatUpdateHour(hour)}</option>
+								{/each}
+							</select>
+						{/snippet}
+					</SettingRow>
+				</div>
+			</div>
+		</Card>
+
+		<Card title="Power saving" meta="Lower eero power use, on demand or on a schedule" flush>
+			<div class="setting-list" id="power-saving" data-family="power-thread">
+				<PowerSavingControls {networkId} />
+			</div>
+		</Card>
+
+		<Card title="Thread" meta="Smart-home mesh for Thread and Matter devices">
+			{#snippet actions()}
+				<SafetyTag kind="unverified" />
+			{/snippet}
+			<div class="stack" id="thread">
+				<dl class="kv">
+					<div>
+						<dt>Thread</dt>
+						<dd>{boolLabel(thread?.enabled)}</dd>
+					</div>
+					{#if thread}
+						<div>
+							<dt>Network name</dt>
+							<dd class="mono">{thread.name ?? '—'}</dd>
+						</div>
+						<div>
+							<dt>Channel</dt>
+							<dd class="num">{thread.channel ?? '—'}</dd>
+						</div>
+						<div>
+							<dt>PAN ID</dt>
+							<dd class="mono">{thread.pan_id ?? '—'}</dd>
+						</div>
+					{/if}
+				</dl>
+				<div class="row">
+					<Button
+						onclick={requestToggleThread}
+						disabled={!!gatedReason}
+						aria-describedby={gatedReason ? 'thread-reason' : undefined}
+					>
 						{threadEnabled ? 'Disable Thread' : 'Enable Thread'}
 					</Button>
 					<Button
-						variant="danger"
+						variant="danger-outline"
 						onclick={requestRegenerateThreadCredentials}
-						disabled={cardState.applying}
+						disabled={!!gatedReason}
+						aria-describedby={gatedReason ? 'thread-reason' : undefined}
 					>
-						Regenerate Credentials
+						Regenerate credentials
 					</Button>
-				</div>
-			</ExperimentalGate>
-			{#if powerThreadControls}
-				<div class="section-controls">{@render powerThreadControls()}</div>
-			{/if}
-		</section>
-
-		<section class="security-section" data-family="updates">
-			<h4>Updates</h4>
-			<div class="badge-row">
-				<span class="text-muted text-sm">Update available</span>
-				<span class="badge {boolBadgeClass(updateAvailable)}">
-					{updateAvailable === null ? '—' : updateAvailable ? 'Yes' : 'No'}
-				</span>
-			</div>
-			<InfoRow label="Target firmware" value={targetFirmware ?? '—'} mono />
-			<InfoRow label="Current firmware" value={currentFirmware ?? '—'} mono />
-			<SettingRow label="Preferred update hour">
-				{#snippet value()}
-					<span class="badge badge-neutral">
-						{preferredUpdateHourValue === null ? '—' : formatUpdateHour(preferredUpdateHourValue)}
-					</span>
-				{/snippet}
-				{#snippet control()}
-					{#if showControls}
-						<select
-							aria-label="Preferred update hour"
-							value={preferredUpdateHourValue === null ? '' : String(preferredUpdateHourValue)}
-							disabled={cardState.applying}
-							onchange={(e) =>
-								requestPreferredUpdateHour(Number(e.currentTarget.value), e.currentTarget)}
-						>
-							<option value="" disabled>—</option>
-							{#each UPDATE_HOURS as hour (hour)}
-								<option value={String(hour)}>{formatUpdateHour(hour)}</option>
-							{/each}
-						</select>
+					{#if gatedReason}
+						<span class="disabled-reason" id="thread-reason">{gatedReason}</span>
 					{/if}
-				{/snippet}
-			</SettingRow>
-			<InfoRow label="Last update started" value={formatDate(lastUpdateStarted)} />
-			<InfoRow label="Unresponsive eeros" value={unresponsiveEeroCount ?? '—'} />
-			<InfoRow label="Incomplete eeros" value={incompleteEeroCount ?? '—'} />
-			{#if manifestResourceIsUrl}
-				<div class="badge-row">
-					<span class="text-muted text-sm">Release notes</span>
-					<a href={manifestResource} target="_blank" rel="noopener noreferrer">
-						View release notes
-					</a>
 				</div>
-			{/if}
-			{#if updatesControls}
-				<div class="section-controls">{@render updatesControls()}</div>
-			{/if}
-		</section>
-
-		<section class="security-section" data-family="subnets">
-			<h4>Subnets</h4>
-			<DataTable
-				id="network-subnets"
-				columns={subnetColumns}
-				rows={subnetRows}
-				getRowId={getSubnetRowId}
-				emptyTitle="No configured subnets"
-				showColumnToggle={false}
-			/>
-			{#if subnetsControls}
-				<div class="section-controls">{@render subnetsControls()}</div>
-			{/if}
-		</section>
-
-		<section class="security-section" data-family="wan">
-			<h4>WAN</h4>
-			<div class="badge-row">
-				<span class="text-muted text-sm">Multi-static-IP</span>
-				<span
-					class="badge {cardState.multistaticip?.configured ? 'badge-success' : 'badge-neutral'}"
-				>
-					{cardState.multistaticip?.configured ? 'Configured' : 'Not configured'}
-				</span>
 			</div>
-			{#if cardState.multistaticip?.configured}
-				<InfoRow label="Multi-static-IP config" value={cardState.multistaticip.config} mono />
-			{/if}
-			<InfoRow label="Dynamic DNS" value={cardState.advanced?.ddns} mono />
-			<ExperimentalGate silent>
-				<Button onclick={requestToggleDdns} disabled={cardState.applying}>
-					{ddnsEnabled ? 'Disable Dynamic DNS' : 'Enable Dynamic DNS'}
-				</Button>
-			</ExperimentalGate>
-			{#if wanControls}
-				<div class="section-controls">{@render wanControls()}</div>
-			{/if}
-		</section>
-
-		{#if anyControlsGated}
-			<div class="experimental-gate-note" role="note">
-				<span class="text-muted text-sm">
-					Disabled by operator — set
-					<code>EERO_DASHBOARD_EXPERIMENTAL_WRITES=true</code>
-					to enable the remaining write controls on this card (SQM is always available).
-				</span>
-			</div>
-		{/if}
+		</Card>
 	{/if}
-</Card>
+{/if}
 
 <style>
-	.security-section {
-		margin-bottom: var(--space-6);
-	}
-
-	.security-section:last-child {
-		margin-bottom: 0;
-	}
-
-	.security-section h4 {
-		font-size: var(--text-sm);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin: 0 0 var(--space-2);
-	}
-
-	.badge-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		padding: var(--space-2) 0;
+	.setting-extra {
+		padding: 0 var(--space-4) var(--space-4);
 		border-bottom: 1px solid var(--color-border-muted);
 	}
 
-	.section-controls {
-		margin-top: var(--space-3);
-	}
-
-	.thread-buttons {
-		display: flex;
-		gap: var(--space-2);
-		margin-top: var(--space-3);
-	}
-
-	.experimental-gate-note {
-		display: flex;
-		align-items: center;
-		padding: var(--space-2) var(--space-3);
-		border-radius: var(--radius-md);
-		background-color: var(--color-bg-secondary);
-	}
-
-	.dhcp-subblock {
-		margin-top: var(--space-3);
-		padding-top: var(--space-3);
-		border-top: 1px solid var(--color-border-muted);
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
-
-	.dhcp-subblock h5 {
-		font-size: var(--text-xs);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-muted);
-		margin: 0 0 var(--space-2);
-	}
-
-	.segmented-group {
-		display: flex;
-		gap: var(--space-3);
-		flex-wrap: wrap;
-	}
-
-	.radio-inline,
-	.checkbox-inline {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.875rem;
-	}
-
-	.checkbox-inline {
-		margin: var(--space-2) 0;
-	}
-
-	.control-row {
-		display: flex;
-		gap: var(--space-2);
-		margin-top: var(--space-3);
-	}
-
-	.input-error {
-		border-color: var(--color-danger);
-	}
-
-	.mono {
-		font-family: var(--font-mono);
+	.bridge-note {
+		padding: var(--space-4);
 	}
 </style>
