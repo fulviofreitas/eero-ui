@@ -25,13 +25,12 @@
 	import Icon from './Icon.svelte';
 	import { devicesStore, networksStore, selectedNetworkId } from '$stores';
 	import { shellInventory } from '#lib/components/shell/inventory.js';
+	import { NAV_GROUPS, navHref } from '#lib/components/shell/nav.js';
 	import {
-		NAV_GROUPS,
 		NETWORK_SECTIONS,
-		navHref,
-		networkPath,
-		sectionTitle
-	} from '#lib/components/shell/nav.js';
+		networkSectionHref,
+		networkSectionTitle
+	} from '#lib/components/network/sections/network-sections.js';
 	import { SETTINGS_INDEX } from '#lib/components/shell/settings-index.js';
 	import { GO_SHORTCUTS } from '#lib/shortcuts.js';
 
@@ -210,13 +209,14 @@
 		}
 		if (networkId) {
 			for (const section of NETWORK_SECTIONS) {
-				if (!section.id || section.id === 'diagnostics' || section.id === 'roaming') continue;
+				// Overview is the "Network settings" page itself; monitor sections are listed above.
+				if (section.id === 'overview' || section.monitor) continue;
 				items.push({
 					id: `page:network-${section.id}`,
 					group: 'Pages',
 					label: `Network settings › ${section.title}`,
 					sublabel: 'Configure',
-					href: networkPath(networkId, section.id),
+					href: networkSectionHref(networkId, section.id),
 					fields: [section.title, `Network settings ${section.title}`]
 				});
 			}
@@ -231,8 +231,8 @@
 			id: `setting:${setting.section}:${setting.label}`,
 			group: 'Settings' as const,
 			label: setting.label,
-			sublabel: sectionTitle(setting.section) ?? '',
-			href: networkPath(networkId, setting.section),
+			sublabel: networkSectionTitle(setting.section) ?? '',
+			href: networkSectionHref(networkId, setting.section),
 			fields: [setting.label, ...(setting.keywords ?? [])]
 		}));
 	});

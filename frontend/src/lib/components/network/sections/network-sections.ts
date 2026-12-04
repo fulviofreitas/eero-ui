@@ -1,7 +1,10 @@
 /**
  * Network settings sections: the one list behind the section rail, the mobile section select,
- * the `[section]` route and the page titles. `/network/:id` is Overview; every other section is
- * `/network/:id/<id>`.
+ * the `[section]` route, the page titles and the shell (sidebar, breadcrumbs, command palette).
+ * `/network/:id` is Overview; every other section is `/network/:id/<id>`.
+ *
+ * Plain data and helpers only (type-only imports), so the shell can import it without pulling in
+ * any section component.
  */
 import type { IconName } from '#lib/icons/paths.js';
 
@@ -42,14 +45,12 @@ export function findNetworkSection(segment: string | undefined): NetworkSection 
 	return NETWORK_SECTIONS.find((s) => s.id === segment) ?? null;
 }
 
-export function networkSectionHref(networkId: string, id: NetworkSectionId): string {
-	const base = `/network/${encodeURIComponent(networkId)}`;
-	return id === 'overview' ? base : `${base}/${id}`;
+/** The section's title for a URL segment; Overview when there is no segment. */
+export function networkSectionTitle(segment: string | undefined): string | undefined {
+	return findNetworkSection(segment)?.title;
 }
 
-/** "OWNER" / "network_admin" -> "Owner" / "Network admin". */
-export function humanizeRole(role: string | null | undefined): string | null {
-	if (!role) return null;
-	const text = role.replace(/[_-]+/g, ' ').trim().toLowerCase();
-	return text ? text.charAt(0).toUpperCase() + text.slice(1) : null;
+export function networkSectionHref(networkId: string, id: NetworkSectionId = 'overview'): string {
+	const base = `/network/${encodeURIComponent(networkId)}`;
+	return id === 'overview' ? base : `${base}/${id}`;
 }

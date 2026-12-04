@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { NAV_GROUPS, activeNavId, navHref, networkPath, NETWORK_SECTIONS } from './nav';
+import { NAV_GROUPS, activeNavId, navHref } from './nav';
+import {
+	NETWORK_SECTIONS,
+	networkSectionHref
+} from '#lib/components/network/sections/network-sections.js';
 import { SETTINGS_INDEX } from './settings-index';
 import { ICON_PATHS } from '#lib/icons/paths.js';
 
@@ -26,7 +30,7 @@ describe('shell nav model', () => {
 		expect(navHref('network', null)).toBeNull();
 		expect(navHref('diagnostics', undefined)).toBeNull();
 		expect(navHref('devices', null)).toBe('/devices');
-		expect(networkPath('a b', 'dns')).toBe('/network/a%20b/dns');
+		expect(networkSectionHref('a b', 'dns')).toBe('/network/a%20b/dns');
 	});
 
 	it.each([

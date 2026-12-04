@@ -3,9 +3,11 @@
  * palette's own chunk (the shell loads nav.ts on every page). Each entry only navigates to the
  * section that holds it: the palette never runs a write.
  */
+import type { NetworkSectionId } from '#lib/components/network/sections/network-sections.js';
+
 export interface SettingEntry {
 	label: string;
-	section: string;
+	section: NetworkSectionId;
 	keywords?: string[];
 }
 

@@ -22,11 +22,11 @@
 	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import RenameModal, { type RenameNote } from '$components/common/RenameModal.svelte';
 	import { experimentalWrites } from '#lib/stores/entitlements.js';
+	import { humanizeRole } from '#lib/components/shell/user.js';
 	import {
 		NETWORK_SECTIONS,
 		findNetworkSection,
-		networkSectionHref,
-		humanizeRole
+		networkSectionHref
 	} from '#lib/components/network/sections/network-sections.js';
 	import {
 		NetworkPageState,
