@@ -155,6 +155,8 @@
 	{:else}
 		{#if hasAnyMeasurement || cardState.loading}
 			<TimeSeriesChart
+				title="Speed test download and upload, in Mbps"
+				showTitle={false}
 				datasets={chartDatasets}
 				yAxisLabel="Mbps"
 				loading={cardState.loading && results.length === 0}

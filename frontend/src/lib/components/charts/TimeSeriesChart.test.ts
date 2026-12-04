@@ -47,6 +47,21 @@ describe('TimeSeriesChart', () => {
 		).toBeInTheDocument();
 	});
 
+	it('puts the unit on the latest value when the axis has a known unit', () => {
+		const time = new Date('2026-09-25T10:00:00Z').getTime();
+		const datasets = [{ label: 'Download', data: [{ x: time, y: 120 }], borderColor: '#58a6ff' }];
+
+		render(TimeSeriesChart, {
+			props: { title: 'WAN throughput', yAxisLabel: 'Mbps', datasets, loading: false }
+		});
+
+		expect(
+			screen.getByRole('img', {
+				name: `WAN throughput: latest 120 Mbps at ${new Date(time).toLocaleTimeString()}`
+			})
+		).toBeInTheDocument();
+	});
+
 	it('does not render a canvas (or aria-label) when there is no data', () => {
 		render(TimeSeriesChart, { props: { title: 'Bandwidth', datasets: [], loading: false } });
 

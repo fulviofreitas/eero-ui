@@ -57,6 +57,10 @@
 			null
 	);
 
+	const activeTabLabel = $derived(
+		insightTabs.find((t) => t.id === cardState.insightType)?.label ?? cardState.insightType
+	);
+
 	const chartDatasets = $derived.by(() => {
 		if (!activeSeries) return [];
 		const points = activeSeries.values
@@ -64,8 +68,7 @@
 			.map((v) => ({ x: Date.parse(v.time!), y: v.value! }));
 		return [
 			{
-				label:
-					insightTabs.find((t) => t.id === cardState.insightType)?.label ?? cardState.insightType,
+				label: activeTabLabel,
 				data: points,
 				borderColor: seriesColor(1),
 				backgroundColor: withAlpha(seriesColor(1), 0.15),
@@ -125,7 +128,12 @@
 					Total: <strong>{activeSeries.sum.toLocaleString()}</strong>
 				</p>
 			{/if}
-			<TimeSeriesChart datasets={chartDatasets} loading={cardState.loading} />
+			<TimeSeriesChart
+				title="{activeTabLabel} requests, last {cardState.range}"
+				showTitle={false}
+				datasets={chartDatasets}
+				loading={cardState.loading}
+			/>
 		{/if}
 	</div>
 </Card>
