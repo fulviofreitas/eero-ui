@@ -16,7 +16,7 @@ Conventions that apply to every route below:
 
 | Method | Endpoint | Auth | Response | Notes |
 |---|---|---|---|---|
-| `GET` | `/api/health` | no | `{status, version, eero_client_version, experimental_writes}` | `experimental_writes` lets the UI hide gated controls |
+| `GET` | `/api/health` | no | `{status, version, eero_client_version, experimental_writes}` | `experimental_writes` lets the UI disable gated controls ("Disabled by operator") |
 
 ## 🔐 Authentication (`/api/auth`)
 

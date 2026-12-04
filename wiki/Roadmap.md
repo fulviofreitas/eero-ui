@@ -87,7 +87,7 @@ Every one of these is treated as rebooting every eero on the network (decision 5
 
 - Removed devices linger in instant metric queries for VictoriaMetrics' 5-minute lookback window.
 - Renaming a device starts a new metric series (the `name` label changes); charts key on `device_id` so this is cosmetic in the store only.
-- DNS and network rename predate the experimental-writes flag and are not behind it.
+- DNS predates the experimental-writes flag and is not behind it. Network rename is (`_NETWORK_NAME_GATE`).
 
 ## Contributing
 
