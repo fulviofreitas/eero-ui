@@ -117,8 +117,10 @@
 		loadingExtra = true;
 		try {
 			if ($networksStore.networks.length === 0) await networksStore.fetch();
-			// Best-effort: the palette still searches whatever loaded successfully.
-			await shellInventory.load(get(selectedNetworkId) ?? '');
+			// Best-effort: the palette still searches whatever loaded successfully. Eeros and
+			// profiles belong to a network, so there is nothing to load until one is selected.
+			const networkId = get(selectedNetworkId);
+			if (networkId) await shellInventory.load(networkId);
 		} finally {
 			loadingExtra = false;
 		}
