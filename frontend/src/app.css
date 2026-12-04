@@ -1082,7 +1082,8 @@ code {
 	flex-direction: column;
 	gap: 2px;
 }
-.rail .nav-item {
+/* Navigation row: the settings rail and the app sidebar (which makes it taller). */
+.nav-item {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
@@ -1094,15 +1095,15 @@ code {
 	font-weight: var(--weight-medium);
 	text-decoration: none;
 }
-.rail .nav-item:hover {
+.nav-item:hover {
 	background: var(--color-bg-muted);
 	color: var(--color-text-primary);
 }
-.rail .nav-item[aria-current='page'] {
+.nav-item[aria-current='page'] {
 	background: var(--color-accent-subtle);
 	color: var(--color-text-primary);
 }
-.rail .nav-item[aria-current='page'] svg {
+.nav-item[aria-current='page'] svg {
 	color: var(--color-accent);
 }
 .rail hr {
