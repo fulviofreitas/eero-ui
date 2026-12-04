@@ -134,7 +134,7 @@
 	/* Colour: text */
 	--color-text-primary: #e6edf3;
 	--color-text-secondary: #9198a1;
-	--color-text-muted: #7d8590;
+	--color-text-muted: #848d97;
 	--color-text-disabled: #6e7681;
 	--color-text-on-fill: #0d1117;
 	--color-text: var(--color-text-primary);
@@ -221,15 +221,16 @@
 	--color-text-disabled: #818b98;
 	--color-text-on-fill: #ffffff;
 
-	--color-accent: #0969da;
+	/* Accent, success and warning are tuned to 4.5:1 on --color-bg-tertiary and the accent tint. */
+	--color-accent: #0860c7;
 	--color-accent-hover: #0550ae;
 	--color-accent-subtle: rgb(9 105 218 / 0.1);
 	--color-focus: #0969da;
 
-	--color-success: #1a7f37;
+	--color-success: #197c36;
 	--color-success-bg: rgb(31 136 61 / 0.12);
 	--color-success-text: #116329;
-	--color-warning: #9a6700;
+	--color-warning: #936200;
 	--color-warning-bg: rgb(212 167 44 / 0.18);
 	--color-warning-text: #7d4e00;
 	--color-danger: #d1242f;

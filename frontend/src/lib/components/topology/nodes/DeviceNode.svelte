@@ -51,6 +51,9 @@
 			<Icon name={data.connectionType === 'wired' ? 'ethernet' : 'wifi'} size={12} />
 		</span>
 		<span class="device-label" title={data.label}>{data.label}</span>
+		{#if statusClass === 'offline'}
+			<span class="sr-only">Offline</span>
+		{/if}
 
 		{#if data.ip}
 			<span class="device-ip">{data.ip}</span>
@@ -98,7 +101,6 @@
 		transition:
 			border-color var(--transition-normal),
 			box-shadow var(--transition-normal),
-			opacity var(--transition-normal),
 			transform var(--transition-fast);
 	}
 
@@ -126,19 +128,19 @@
 		box-shadow: var(--focus-ring);
 	}
 
+	/* Offline, blocked and paused never fade the text: offline gets a dashed border (a cue that
+	   is not colour alone), blocked and paused carry a text badge. */
 	.device-node.offline {
-		border-color: var(--color-border-muted);
-		opacity: 0.65;
+		border-color: var(--color-border-control);
+		border-style: dashed;
 	}
 
 	.device-node.blocked {
 		border-color: var(--color-danger);
-		opacity: 0.6;
 	}
 
 	.device-node.paused {
 		border-color: var(--color-warning);
-		opacity: 0.8;
 	}
 
 	.device-content {
@@ -165,7 +167,7 @@
 	.device-ip {
 		font-size: var(--text-xs);
 		font-family: var(--font-mono);
-		color: var(--color-text-muted);
+		color: var(--color-text-secondary);
 	}
 
 	.device-badges {
@@ -179,7 +181,7 @@
 	.signal {
 		font-size: var(--text-xs);
 		font-family: var(--font-mono);
-		color: var(--color-text-muted);
+		color: var(--color-text-secondary);
 	}
 
 	.badge {
@@ -193,17 +195,17 @@
 
 	.badge-blocked {
 		background: var(--color-danger-bg);
-		color: var(--color-danger);
+		color: var(--color-danger-text);
 	}
 
 	.badge-paused {
 		background: var(--color-warning-bg);
-		color: var(--color-warning);
+		color: var(--color-warning-text);
 	}
 
 	.manufacturer {
 		font-size: var(--text-xs);
-		color: var(--color-text-muted);
+		color: var(--color-text-secondary);
 		margin-top: 2px;
 	}
 
