@@ -7,12 +7,14 @@
  * - an unknown section renders "Section not found" with a link back to Overview
  * - the DNS review dialog receives the pending `changes`
  * - settings-class rows carry their SafetyTags
+ * - every section has its own rail icon
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { entitlementsStore, uiStore, networksStore, confirmDialog } from '$stores';
+import { NETWORK_SECTIONS } from '#lib/components/network/sections/network-sections.js';
 
 const routeState = vi.hoisted(() => ({
 	params: { id: 'network-123' } as Record<string, string>
@@ -133,4 +135,12 @@ describe('network settings sections', () => {
 		expect(screen.getAllByText(/restarts network/i).length).toBeGreaterThan(0);
 		expect(screen.getAllByText(/not verified/i).length).toBeGreaterThan(0);
 	}, 30000);
+
+	it('gives every section its own rail icon', () => {
+		const icons = NETWORK_SECTIONS.map((section) => section.icon);
+		expect(new Set(icons).size).toBe(icons.length);
+		// `router` draws like a padlock, so neither it nor `lock` marks a section.
+		expect(icons).not.toContain('lock');
+		expect(icons).not.toContain('router');
+	});
 });
