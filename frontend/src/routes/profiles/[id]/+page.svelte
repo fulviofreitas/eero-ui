@@ -235,7 +235,7 @@
 				items={[
 					{ id: 'refresh', label: 'Refresh', icon: 'refresh', onSelect: () => fetchProfile(true) }
 				]}
-				triggerClass="btn"
+				triggerClass="btn btn-secondary dropdown-trigger"
 			>
 				{#snippet trigger()}
 					<Icon name="more-vertical" size={16} /> More
