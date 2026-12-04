@@ -366,4 +366,36 @@ describe('RoamingEventsCard', () => {
 		expect(text.indexOf('Living Room')).toBeLessThan(text.indexOf(' to '));
 		expect(text.indexOf(' to ')).toBeLessThan(text.indexOf('Office'));
 	});
+
+	it('explains the wait when loading takes longer than two seconds', async () => {
+		server.use(
+			http.get('/api/metrics/roaming', async () => {
+				await new Promise(() => {});
+				return HttpResponse.json(roamingFixture);
+			})
+		);
+
+		render(RoamingEventsCard, { props: { networkId: 'network-123' } });
+
+		expect(screen.queryByText(/still working/i)).not.toBeInTheDocument();
+		await waitFor(() => expect(screen.getByText(/still working/i)).toBeInTheDocument(), {
+			timeout: 4000
+		});
+	});
+
+	it('offers the top roamers as a filter group with an "All devices" reset', async () => {
+		render(RoamingEventsCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Most roaming devices')).toBeInTheDocument());
+
+		const group = screen.getByRole('group', { name: 'Filter by most roaming device' });
+		const all = screen.getByRole('button', { name: /All devices/ });
+		expect(group).toContainElement(all);
+		expect(all).toHaveAttribute('aria-pressed', 'true');
+
+		await fireEvent.click(screen.getByRole('button', { name: /Kitchen iPad \(14\)/ }));
+		await waitFor(() => expect(all).toHaveAttribute('aria-pressed', 'false'));
+
+		await fireEvent.click(all);
+		await waitFor(() => expect(screen.queryByText(/Showing Kitchen iPad/)).not.toBeInTheDocument());
+	});
 });

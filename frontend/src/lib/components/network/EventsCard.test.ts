@@ -45,7 +45,7 @@ describe('EventsCard', () => {
 
 		await waitFor(() =>
 			expect(
-				screen.getByText('Events are not available on this network right now.')
+				screen.getByText('Events are not available on this network right now')
 			).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();

@@ -83,7 +83,7 @@ describe('ChannelUtilizationCard', () => {
 
 		await waitFor(() =>
 			expect(
-				screen.getByText('Channel utilisation is not available on this network right now.')
+				screen.getByText('Channel utilisation is not available on this network right now')
 			).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();

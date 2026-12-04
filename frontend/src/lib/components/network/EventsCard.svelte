@@ -16,6 +16,7 @@
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import EventsTable from '$components/common/EventsTable.svelte';
 	import Button from '$components/common/Button.svelte';
+	import EmptyState from '$components/common/EmptyState.svelte';
 
 	interface Props {
 		networkId: string;
@@ -40,7 +41,7 @@
 	{#if cardState.loading && cardState.events.length === 0}
 		<Skeleton variant="table-rows" rows={5} columns={3} />
 	{:else if cardState.unavailable}
-		<p class="text-muted text-sm">Events are not available on this network right now.</p>
+		<EmptyState compact title="Events are not available on this network right now" />
 	{:else if cardState.error && cardState.events.length === 0}
 		<ErrorState message={cardState.error} onRetry={load} />
 	{:else}
@@ -58,7 +59,7 @@
 				retryLabel="Try loading older again"
 			/>
 		{:else if cardState.hasMore && cardState.events.length > 0}
-			<div class="load-more">
+			<div class="row load-more">
 				<Button type="button" onclick={loadMore} loading={cardState.loadingMore}>Load older</Button>
 			</div>
 		{/if}
@@ -68,7 +69,6 @@
 <style>
 	.load-more {
 		margin-top: var(--space-4);
-		display: flex;
 		justify-content: center;
 	}
 </style>

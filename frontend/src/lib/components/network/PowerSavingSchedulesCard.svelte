@@ -24,6 +24,7 @@
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import Button from '$components/common/Button.svelte';
+	import DataTable, { type DataTableColumn } from '$components/common/DataTable.svelte';
 	import { normalizeScheduleDays } from '#lib/utils/schedule-days.js';
 	import PowerSavingScheduleModal from './PowerSavingScheduleModal.svelte';
 
@@ -100,12 +101,24 @@
 		}
 	}
 
+	const columns: DataTableColumn<PowerSavingSchedule>[] = [
+		{ key: 'name', header: 'Name', required: true, primary: true, accessor: scheduleLabel },
+		{ key: 'days', header: 'Days', accessor: scheduleDays },
+		{ key: 'time', header: 'Time', accessor: scheduleTime },
+		{ key: 'enabled', header: 'Enabled', accessor: (row) => (row.enabled ? 'Yes' : 'No') },
+		{ key: 'actions', header: 'Actions', actions: true, render: scheduleActions }
+	];
+
+	function scheduleRowId(row: PowerSavingSchedule): string {
+		return getRowId(row, scheduleState.schedules.indexOf(row));
+	}
+
 	function requestDelete(schedule: PowerSavingSchedule) {
 		if (typeof schedule.id !== 'string') return;
 		const scheduleId = schedule.id;
 		const label = scheduleLabel(schedule);
 		uiStore.confirm({
-			title: 'Delete Power-Saving Schedule',
+			title: 'Delete power-saving schedule',
 			message: `Delete "${label}"?`,
 			details: ['This power-saving schedule will stop applying immediately.'],
 			confirmText: 'Delete',
@@ -122,10 +135,30 @@
 	}
 </script>
 
-<Card title="Power-Saving Schedules">
+{#snippet scheduleActions(schedule: PowerSavingSchedule)}
+	<span class="row row-actions">
+		<Button size="sm" onclick={() => openEditModal(schedule)} disabled={scheduleState.applying}>
+			Edit
+		</Button>
+		<Button
+			size="sm"
+			variant="danger-outline"
+			onclick={() => requestDelete(schedule)}
+			disabled={scheduleState.applying}
+		>
+			Delete
+		</Button>
+	</span>
+{/snippet}
+
+<Card
+	title="Power-saving schedules"
+	meta="When eeros lower their power use"
+	flush={scheduleState.schedules.length > 0}
+>
 	{#snippet actions()}
-		<Button variant="primary" onclick={openCreateModal} disabled={scheduleState.applying}>
-			Add Schedule
+		<Button size="sm" onclick={openCreateModal} disabled={scheduleState.applying}>
+			Add schedule
 		</Button>
 	{/snippet}
 
@@ -134,48 +167,21 @@
 	{:else if scheduleState.error}
 		<ErrorState message={scheduleState.error} onRetry={load} />
 	{:else if scheduleState.schedules.length === 0}
-		<EmptyState title="No schedules" description="This network has no power-saving schedules." />
+		<EmptyState
+			compact
+			title="No schedules"
+			description="This network has no power-saving schedules."
+		/>
 	{:else}
-		<table class="table">
-			<thead>
-				<tr>
-					<th>Name</th>
-					<th>Days</th>
-					<th>Time</th>
-					<th>Enabled</th>
-					<th class="actions-header">Actions</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each scheduleState.schedules as schedule, index (getRowId(schedule, index))}
-					<tr>
-						<td>{scheduleLabel(schedule)}</td>
-						<td>{scheduleDays(schedule)}</td>
-						<td>{scheduleTime(schedule)}</td>
-						<td>{schedule.enabled ? 'Yes' : 'No'}</td>
-						<td>
-							<div class="row-actions">
-								<Button
-									size="sm"
-									onclick={() => openEditModal(schedule)}
-									disabled={scheduleState.applying}
-								>
-									Edit
-								</Button>
-								<Button
-									size="sm"
-									variant="danger"
-									onclick={() => requestDelete(schedule)}
-									disabled={scheduleState.applying}
-								>
-									Delete
-								</Button>
-							</div>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+		<DataTable
+			id="power-saving-schedules"
+			label="Power-saving schedules"
+			{columns}
+			rows={scheduleState.schedules}
+			getRowId={scheduleRowId}
+			showColumnToggle={false}
+			emptyTitle="No schedules"
+		/>
 	{/if}
 </Card>
 
@@ -188,13 +194,7 @@
 />
 
 <style>
-	.actions-header {
-		text-align: right;
-	}
-
 	.row-actions {
-		display: flex;
 		justify-content: flex-end;
-		gap: var(--space-2);
 	}
 </style>

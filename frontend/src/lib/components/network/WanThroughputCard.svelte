@@ -82,7 +82,7 @@
 	}
 </script>
 
-<Card title="WAN Throughput">
+<Card title="WAN throughput">
 	{#snippet actions()}
 		<TimeRangeSelector
 			options={WAN_RANGE_OPTIONS}
@@ -97,7 +97,7 @@
 	{:else if !wanState.data}
 		<TimeSeriesChart title="WAN throughput" loading={true} />
 	{:else if wanState.enabled === false}
-		<p class="text-muted text-sm state-message" role="status">
+		<p class="text-muted text-sm" role="status">
 			WAN throughput is not enabled on this server.
 			<a
 				href="https://github.com/fulviofreitas/eero-ui/wiki/Configuration"
@@ -108,7 +108,7 @@
 			</a>
 		</p>
 	{:else if !hasPoints}
-		<p class="text-muted text-sm state-message" role="status">
+		<p class="text-muted text-sm" role="status">
 			WAN throughput is unavailable. The collector has not reported a total for this network in the
 			selected range.
 		</p>
@@ -116,19 +116,19 @@
 		{#if wanState.error}
 			<ErrorState message={wanState.error} onRetry={retry} />
 		{/if}
-		<div class="wan-latest" class:stale={isStale} data-stale={isStale ? 'true' : 'false'}>
-			<dl class="wan-summary">
-				<div>
-					<dt class="text-muted text-sm">Download</dt>
-					<dd>{formatMbps(latestDownload?.y)}</dd>
+		<div class="stack-sm" class:stale={isStale} data-stale={isStale ? 'true' : 'false'}>
+			<dl class="row wan-summary">
+				<div class="stat">
+					<dt class="stat-label">Download</dt>
+					<dd class="t-stat">{formatMbps(latestDownload?.y)}</dd>
 				</div>
-				<div>
-					<dt class="text-muted text-sm">Upload</dt>
-					<dd>{formatMbps(latestUpload?.y)}</dd>
+				<div class="stat">
+					<dt class="stat-label">Upload</dt>
+					<dd class="t-stat">{formatMbps(latestUpload?.y)}</dd>
 				</div>
 			</dl>
 			{#if lastReported}
-				<p class="text-muted text-sm last-reported">Last reported {lastReported}</p>
+				<p class="stat-meta">Last reported {lastReported}</p>
 			{/if}
 		</div>
 		<TimeSeriesChart
@@ -141,36 +141,17 @@
 </Card>
 
 <style>
-	.state-message {
-		margin: var(--space-4) 0 0;
-	}
-
-	.state-message a {
-		color: var(--color-accent);
-	}
-
-	.wan-latest {
-		margin-bottom: var(--space-4);
-	}
-
-	.wan-latest.stale {
+	.stale {
 		opacity: 0.6;
 	}
 
 	.wan-summary {
-		display: flex;
 		gap: var(--space-6);
 		margin: 0;
 	}
 
-	.wan-summary dd {
+	.wan-summary dd,
+	.stat-meta {
 		margin: 0;
-		font-size: 1.5rem;
-		font-weight: 600;
-		color: var(--color-text-primary);
-	}
-
-	.last-reported {
-		margin: var(--space-2) 0 0;
 	}
 </style>
