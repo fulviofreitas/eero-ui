@@ -3,8 +3,9 @@
 
   Network Diagnostics tab card. Shows past
   speed-test results (`GET /networks/{id}/speedtests?limit=10|25|50`) as a DataTable plus a
-  line chart, with the existing "Run Test" action (NetworkSpeedTestCard) reused unchanged - this
-  card is read-only history alongside it, not a replacement.
+  line chart, with the "Run test" action on NetworkSpeedTestCard above it - this card is read-only
+  history alongside it, not a replacement. Rates use the shared Mbps formatter; the Latency column
+  only shows when at least one entry has a latency.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -17,6 +18,7 @@
 	import TimeSeriesChart from '#lib/components/charts/TimeSeriesChart.svelte';
 	import { seriesColor, withAlpha } from '#lib/charts/defaults.js';
 	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
+	import { formatMbps } from '#lib/utils/format-rate.js';
 	import EmptyState from '$components/common/EmptyState.svelte';
 
 	interface Props {
@@ -36,7 +38,7 @@
 	let cardState = $derived($speedTestHistoryStore);
 	let results = $derived(cardState.results);
 
-	const columns: DataTableColumn<SpeedTestResult>[] = [
+	const allColumns: DataTableColumn<SpeedTestResult>[] = [
 		{
 			key: 'timestamp',
 			header: 'Time',
@@ -74,6 +76,12 @@
 			render: latencyCell
 		}
 	];
+
+	/** The eero cloud often leaves latency out: drop the column when no row has it. */
+	let hasLatency = $derived(results.some((row) => row.latency_ms !== null));
+	let columns = $derived(
+		hasLatency ? allColumns : allColumns.filter((column) => column.key !== 'latency_ms')
+	);
 
 	/** True when every row has all three numeric measurements null - a "no measurements" fixture
 	 * or history window rather than a real reading with some fields simply unpopulated. */
@@ -127,11 +135,11 @@
 {/snippet}
 
 {#snippet downloadCell(row: SpeedTestResult)}
-	{row.download_mbps !== null ? `${row.download_mbps.toFixed(1)} Mbps` : '—'}
+	{formatMbps(row.download_mbps)}
 {/snippet}
 
 {#snippet uploadCell(row: SpeedTestResult)}
-	{row.upload_mbps !== null ? `${row.upload_mbps.toFixed(1)} Mbps` : '—'}
+	{formatMbps(row.upload_mbps)}
 {/snippet}
 
 {#snippet latencyCell(row: SpeedTestResult)}
@@ -156,7 +164,6 @@
 		{#if hasAnyMeasurement || cardState.loading}
 			<TimeSeriesChart
 				title="Speed test download and upload, in Mbps"
-				showTitle={false}
 				datasets={chartDatasets}
 				yAxisLabel="Mbps"
 				loading={cardState.loading && results.length === 0}

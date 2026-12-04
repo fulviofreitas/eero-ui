@@ -40,7 +40,7 @@ describe('SpeedTestCard', () => {
 		});
 		expect(screen.getByText('512')).toBeInTheDocument();
 		expect(screen.getByText('48.9')).toBeInTheDocument();
-		expect(screen.getByText(/Last run .* latency 12 ms/)).toBeInTheDocument();
+		expect(screen.getByText(/Last tested .* latency 12 ms/)).toBeInTheDocument();
 		expect(screen.queryByText('No speed test yet')).not.toBeInTheDocument();
 	});
 
@@ -65,6 +65,21 @@ describe('SpeedTestCard', () => {
 		);
 	});
 
+	it('uses the same presentation as the Diagnostics card: small secondary Run test, Mbps unit', () => {
+		render(SpeedTestCard, {
+			props: {
+				network: baseNetwork,
+				speedTest: { ...result, download_mbps: 5482.04, upload_mbps: 5359 },
+				loading: false,
+				onRunTest: vi.fn()
+			}
+		});
+		const button = screen.getByRole('button', { name: 'Run test' });
+		expect(button).toHaveClass('btn-secondary', 'btn-sm');
+		expect(screen.getByText('5482').textContent).toBe('5482 Mbps');
+		expect(screen.getByText('5359')).toBeInTheDocument();
+	});
+
 	it('runs a test from the card header', async () => {
 		const onRunTest = vi.fn();
 		render(SpeedTestCard, {
@@ -84,7 +99,7 @@ describe('SpeedTestCard', () => {
 				onRunTest: vi.fn()
 			}
 		});
-		expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30');
-		expect(screen.getByText(/Running… 30s/)).toBeInTheDocument();
+		expect(screen.getByRole('progressbar')).toHaveAttribute('value', '30');
+		expect(screen.getByText(/Running · 30 s of up to 90 s/)).toBeInTheDocument();
 	});
 });

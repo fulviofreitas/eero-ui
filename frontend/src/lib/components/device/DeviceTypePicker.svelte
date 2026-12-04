@@ -108,7 +108,14 @@
 			<Button type="button" variant="primary" onclick={submitCustom} disabled={changing}>
 				Save
 			</Button>
-			<Button type="button" onclick={() => (customOpen = false)} disabled={changing}>Cancel</Button>
+			<Button
+				type="button"
+				variant="secondary"
+				onclick={() => (customOpen = false)}
+				disabled={changing}
+			>
+				Cancel
+			</Button>
 		</div>
 		{#if customError}
 			<p class="field-error" role="alert">{customError}</p>
