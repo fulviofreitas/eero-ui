@@ -96,11 +96,11 @@ Full documentation lives in the **[Wiki](../../wiki)**:
 |----------|-------------|
 | [🚀 Installation](../../wiki/Installation) | Docker & manual setup |
 | [⚙️ Configuration](../../wiki/Configuration) | Environment variables, write gates, upgrading to 6.0 |
-| [🏗️ Architecture](../../wiki/Architecture) | Two-process container, metrics pipeline, auth, error mapping |
+| [🏗️ Architecture](../../wiki/Architecture) | Two-process container, metrics pipeline, auth, error mapping, frontend shell and design system |
 | [📈 Metrics](../../wiki/Metrics) | The metric contract, collection, the optional exporter |
 | [📡 API Reference](../../wiki/API-Reference) | Every REST endpoint with gates, limits and status codes |
 | [🔒 Security](../../wiki/Security) | Credential file, CSRF, gates, metrics surface |
-| [🛠️ Development](../../wiki/Development) | Local dev & testing |
+| [🛠️ Development](../../wiki/Development) | Local dev, frontend conventions, screenshots & testing |
 | [🔄 CI/CD](../../wiki/CI-CD) | GitHub Actions workflows |
 | [🔧 Troubleshooting](../../wiki/Troubleshooting) | Expired sessions, empty charts, error types, rollback |
 | [🗺️ Roadmap](../../wiki/Roadmap) | Write verification status and future plans |

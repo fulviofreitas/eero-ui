@@ -8,11 +8,11 @@ Welcome to the **Eero UI** documentation! This wiki contains detailed guides for
 |------|-------------|
 | [[Installation]] | Docker & manual setup guides |
 | [[Configuration]] | Environment variables & settings |
-| [[Architecture]] | System design & data flow |
+| [[Architecture]] | System design, data flow & frontend shell |
 | [[Metrics]] | Built-in metrics, the metric contract, the optional exporter |
 | [[API-Reference]] | REST API endpoints |
 | [[Security]] | Security considerations & best practices |
-| [[Development]] | Local dev setup & testing |
+| [[Development]] | Local dev setup, frontend conventions & testing |
 | [[CI-CD]] | GitHub Actions workflows |
 | [[Troubleshooting]] | Common issues & fixes |
 | [[Roadmap]] | Future plans & known issues |
