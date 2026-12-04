@@ -6,7 +6,8 @@
   Per-port action controls are an
   unverified, non-settings write - self-contained here (like
   `BackupInternetCard`'s toggle), gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`,
-  every write goes through a `ConfirmDialog` naming "not verified end-to-end".
+  every write goes through a `ConfirmDialog` naming "not verified end-to-end", and each port's
+  action control carries the "Not verified" tag (on the control, never on the card).
   A 422 `port_protected` response (the backend refuses a disruptive action
   against a gateway's WAN/uplink port) is rendered inline against that port's
   own card, not as a toast - every other failure is a toast.
@@ -20,7 +21,7 @@
 	import Button from '$components/common/Button.svelte';
 	import Card from '$components/common/Card.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
-	import Icon from '$components/common/Icon.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import { experimentalWrites } from '#lib/stores/entitlements.js';
 
 	interface Props {
@@ -94,11 +95,6 @@
 
 {#if ports && ports.length > 0}
 	<Card title="Ethernet ports" meta="Port actions apply to one port at a time" class="span-12">
-		{#snippet actions()}
-			<span class="tag-safety tag-unverified">
-				<Icon name="help-circle" size={14} />Not verified
-			</span>
-		{/snippet}
 		<div class="tile-grid ports">
 			{#each ports as port, i (portKey(port.port_name, i))}
 				{@const key = portKey(port.port_name, i)}
@@ -106,8 +102,8 @@
 					<div class="row-between">
 						<span class="t-label">{port.port_name || `Port ${i + 1}`}</span>
 						<span class="row">
-							{#if port.is_wan_port}<span class="badge badge-info">WAN</span>{/if}
-							{#if port.is_lte}<span class="badge badge-warning">LTE</span>{/if}
+							{#if port.is_wan_port}<span class="badge badge-neutral">WAN</span>{/if}
+							{#if port.is_lte}<span class="badge badge-neutral">LTE</span>{/if}
 						</span>
 					</div>
 					<StatusBadge
@@ -122,6 +118,7 @@
 							? `To ${port.neighbor_location}${port.neighbor_port ? ` (${port.neighbor_port})` : ''}`
 							: '—'}
 					</span>
+					<div><SafetyTag kind="unverified" /></div>
 					<div class="row port-action">
 						<select
 							class="select select-sm"
@@ -135,6 +132,7 @@
 						</select>
 						<Button
 							size="sm"
+							variant="secondary"
 							onclick={() => requestPortAction(port.port_name, i)}
 							disabled={!$experimentalWrites || !port.port_name}
 							loading={applyingPort === key}

@@ -96,7 +96,7 @@
 		<SettingRow
 			label="Node action"
 			help="Power-cycles every Ethernet port, optionally followed by a reboot."
-			safety={['restarts', 'unverified']}
+			safety={['restarts']}
 			disabledReason={$experimentalWrites
 				? undefined
 				: 'Disabled by operator: set EERO_DASHBOARD_EXPERIMENTAL_WRITES=true to enable.'}
