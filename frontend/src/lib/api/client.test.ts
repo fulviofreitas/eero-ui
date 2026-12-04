@@ -470,3 +470,23 @@ describe('api client', () => {
 		});
 	});
 });
+
+describe('buildUrl', () => {
+	it('builds same-origin /api URLs with query parameters', async () => {
+		const { buildUrl } = await import('./client');
+		const url = new URL(buildUrl('/api/networks/n1', { range: '24h', skip: undefined as never }));
+		expect(url.origin).toBe(window.location.origin);
+		expect(url.pathname).toBe('/api/networks/n1');
+		expect(url.searchParams.get('range')).toBe('24h');
+		expect(url.searchParams.has('skip')).toBe(false);
+	});
+
+	it('refuses URLs that leave the origin or the /api prefix', async () => {
+		const { buildUrl } = await import('./client');
+		expect(() => buildUrl('//evil.example/api/x')).toThrow();
+		expect(() => buildUrl('https://evil.example/api/x')).toThrow();
+		expect(() => buildUrl('/api/../admin')).toThrow();
+		expect(() => buildUrl('/api/networks/../../login')).toThrow();
+		expect(() => buildUrl('/other')).toThrow();
+	});
+});

@@ -105,10 +105,20 @@ interface RequestConfig {
 }
 
 /**
- * Build URL with query parameters
+ * Build a same-origin `/api/...` URL with query parameters.
+ *
+ * Paths are built from fixed templates plus ids, so they are never meant to leave the
+ * backend proxy. The resolved URL is still checked after normalisation (which folds `..`
+ * segments and would honour a scheme or `//host` prefix): anything that is not on this
+ * page's origin, under `/api/`, is refused before a request is made.
  */
-function buildUrl(path: string, params?: Record<string, string | number | boolean>): string {
-	const url = new URL(path, window.location.origin);
+export function buildUrl(path: string, params?: Record<string, string | number | boolean>): string {
+	const origin = window.location.origin;
+	const url = new URL(path, origin);
+
+	if (url.origin !== origin || !url.pathname.startsWith(`${API_BASE}/`)) {
+		throw new Error(`Refusing to request a URL outside ${API_BASE}: ${path}`);
+	}
 
 	if (params) {
 		Object.entries(params).forEach(([key, value]) => {
