@@ -1,7 +1,8 @@
 """Tests for profile schedules (phase-6.0-revamp.md WP7, family 1).
 
 eero-api 8.4.4 (#213): create/delete/clear/bedtime are live-verified and not
-gated; update stays behind the experimental-writes flag. The SDK's
+gated; eero-api 8.5.3 live-verified update too (2026-12-03), so no
+schedule route is behind the experimental-writes flag. The SDK's
 create/update/bedtime return the PROFILE envelope (never a schedule), which
 ``profile_envelope`` models.
 """
@@ -242,20 +243,8 @@ class TestCreateProfileSchedule:
 
 
 class TestUpdateProfileSchedule:
-    async def test_disabled_by_default_returns_403(
+    async def test_updates_matched_schedule_without_experimental_flag(
         self, auth_client, authenticated_client
-    ):
-        authenticated_client.update_schedule = AsyncMock()
-
-        response = await auth_client.put(
-            "/api/profiles/profile-1/schedules/sched-1", json={"name": "New name"}
-        )
-
-        assert response.status_code == 403
-        authenticated_client.update_schedule.assert_not_called()
-
-    async def test_updates_matched_schedule_and_returns_reread(
-        self, auth_client, authenticated_client, experimental_writes_enabled
     ):
         authenticated_client.get_schedules = AsyncMock(
             side_effect=[
@@ -281,7 +270,7 @@ class TestUpdateProfileSchedule:
         assert call_args.kwargs["name"] == "Renamed"
 
     async def test_days_are_normalised_before_sending(
-        self, auth_client, authenticated_client, experimental_writes_enabled
+        self, auth_client, authenticated_client
     ):
         authenticated_client.get_schedules = AsyncMock(
             return_value=make_raw_response([make_schedule()])
@@ -301,9 +290,7 @@ class TestUpdateProfileSchedule:
             "Saturday",
         ]
 
-    async def test_no_op_when_unchanged(
-        self, auth_client, authenticated_client, experimental_writes_enabled
-    ):
+    async def test_no_op_when_unchanged(self, auth_client, authenticated_client):
         authenticated_client.get_schedules = AsyncMock(
             return_value=make_raw_response([make_schedule()])
         )
@@ -318,7 +305,7 @@ class TestUpdateProfileSchedule:
         authenticated_client.update_schedule.assert_not_called()
 
     async def test_no_op_when_stored_days_are_lowercase(
-        self, auth_client, authenticated_client, experimental_writes_enabled
+        self, auth_client, authenticated_client
     ):
         authenticated_client.get_schedules = AsyncMock(
             return_value=make_raw_response([make_schedule(days=["monday", "tuesday"])])
@@ -335,7 +322,7 @@ class TestUpdateProfileSchedule:
         authenticated_client.update_schedule.assert_not_called()
 
     async def test_unknown_schedule_id_returns_404(
-        self, auth_client, authenticated_client, experimental_writes_enabled
+        self, auth_client, authenticated_client
     ):
         authenticated_client.get_schedules = AsyncMock(
             return_value=make_raw_response([make_schedule()])
@@ -349,7 +336,7 @@ class TestUpdateProfileSchedule:
         assert response.status_code == 404
 
     async def test_profile_envelope_is_never_passed_to_update(
-        self, auth_client, authenticated_client, experimental_writes_enabled
+        self, auth_client, authenticated_client
     ):
         """A collection entry that is really the profile (url not under
         /schedules/) is not resolvable and never reaches update_schedule."""
