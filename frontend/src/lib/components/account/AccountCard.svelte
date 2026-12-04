@@ -15,7 +15,9 @@
     note naming the env var, rather than a generic error toast. Two-step UI:
     request the change, then enter the verification code.
 
-  Every write goes through a `ConfirmDialog` naming "not verified end-to-end".
+  Every write goes through a `ConfirmDialog` naming "not verified end-to-end", and each write row
+  carries the "Not verified" tag. The Profile and Session cards leave out facts eero did not
+  report (no "—" rows, no "None" role badge); the role is plain text.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -25,7 +27,6 @@
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
 	import SettingRow from '$components/common/SettingRow.svelte';
-	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import { statusLabel } from '$components/common/StatusBadge.svelte';
 	import { experimentalWrites } from '#lib/stores/entitlements.js';
 
@@ -48,6 +49,45 @@
 		'Disabled by operator — set EERO_DASHBOARD_ACCOUNT_IDENTITY_WRITES=true to enable, in addition to EERO_DASHBOARD_EXPERIMENTAL_WRITES. One eero-ui session is the whole eero account.';
 
 	let identityDisabledNote = $state<string | null>(null);
+
+	/** eero reports no role as "none"/"unknown" (or nothing): treat those as unknown, not a role. */
+	const UNKNOWN_VALUES = new Set(['', 'none', 'null', 'unknown', 'n/a']);
+	function known(value: string | null | undefined): string | null {
+		const text = value?.trim() ?? '';
+		return UNKNOWN_VALUES.has(text.toLowerCase()) ? null : text;
+	}
+
+	// Profile and Session facts: a row whose value is unknown is left out rather than shown as "—".
+	let profileFacts = $derived(
+		[
+			{ label: 'Name', value: known(account.userName), mono: false },
+			{ label: 'E-mail', value: known(account.userEmail), mono: false },
+			{ label: 'Phone', value: known(account.userPhone), mono: false },
+			{
+				label: 'Role',
+				value: known(account.userRole) ? statusLabel(account.userRole!) : null,
+				mono: false
+			}
+		].filter((fact) => fact.value !== null)
+	);
+	let networksFact = $derived.by(() => {
+		const networks = $networksStore.networks;
+		if (networks.length === 0) return null;
+		return networks.length === 1 && networks[0].name
+			? `${networks.length} · ${networks[0].name}`
+			: String(networks.length);
+	});
+	let sessionFacts = $derived(
+		[
+			{
+				label: 'Session',
+				value: 'Kept on the server; this browser holds only a secure cookie',
+				mono: false
+			},
+			{ label: 'Networks', value: networksFact, mono: false },
+			{ label: 'Account ID', value: known(account.accountId), mono: true }
+		].filter((fact) => fact.value !== null)
+	);
 
 	let consentLabel = $derived(
 		account.marketingEmailsConsent === null
@@ -206,62 +246,37 @@
   Two cards: Profile (read-only facts) and Account details (the write rows). Write controls
   render only when the experimental-writes gate is open; otherwise one operator note explains why.
 -->
+{#snippet facts(list: { label: string; value: string | null; mono: boolean }[])}
+	<dl class="kv">
+		{#each list as fact (fact.label)}
+			<div>
+				<dt>{fact.label}</dt>
+				<dd class:mono={fact.mono}>{fact.value}</dd>
+			</div>
+		{/each}
+	</dl>
+{/snippet}
+
 <div class="grid">
 	<Card title="Profile" class="span-6">
-		<dl class="kv">
-			<div>
-				<dt>Name</dt>
-				<dd>{account.userName ?? '—'}</dd>
-			</div>
-			<div>
-				<dt>E-mail</dt>
-				<dd>{account.userEmail ?? '—'}</dd>
-			</div>
-			<div>
-				<dt>Phone</dt>
-				<dd>{account.userPhone ?? '—'}</dd>
-			</div>
-			<div>
-				<dt>Role</dt>
-				<dd>
-					{#if account.userRole}
-						<span class="badge badge-info">{statusLabel(account.userRole)}</span>
-					{:else}
-						—
-					{/if}
-				</dd>
-			</div>
-		</dl>
+		{#if profileFacts.length > 0}
+			{@render facts(profileFacts)}
+		{:else}
+			<p class="t-meta">eero has not shared your profile details yet.</p>
+		{/if}
 	</Card>
 
 	<Card title="Session" class="span-6">
-		<dl class="kv">
-			<div>
-				<dt>Session</dt>
-				<dd>Kept on the server; this browser holds only a secure cookie</dd>
-			</div>
-			<div>
-				<dt>Networks</dt>
-				<dd>
-					{$networksStore.networks.length}{$networksStore.networks.length === 1 &&
-					$networksStore.networks[0].name
-						? ` · ${$networksStore.networks[0].name}`
-						: ''}
-				</dd>
-			</div>
-			<div>
-				<dt>Account ID</dt>
-				<dd class="mono">{account.accountId ?? '—'}</dd>
-			</div>
-		</dl>
+		{@render facts(sessionFacts)}
 	</Card>
 
 	<Card title="Account details" meta="Changes are sent to eero" flush class="span-12">
-		{#snippet actions()}
-			<SafetyTag kind="unverified" />
-		{/snippet}
 		<div class="setting-list">
-			<SettingRow label="Name" help="Shown to other members of your networks.">
+			<SettingRow
+				label="Name"
+				help="Shown to other members of your networks."
+				safety={['unverified']}
+			>
 				{#snippet control()}
 					{#if $experimentalWrites}
 						<form
@@ -278,7 +293,11 @@
 								aria-label="Display name"
 								maxlength={64}
 							/>
-							<Button type="submit" disabled={writeState.applying || !nameValue.trim()}>
+							<Button
+								type="submit"
+								variant="secondary"
+								disabled={writeState.applying || !nameValue.trim()}
+							>
 								Save
 							</Button>
 						</form>
@@ -290,10 +309,11 @@
 				label="Marketing e-mails"
 				help={`Product news and offers from eero. Currently ${consentLabel.toLowerCase()}.`}
 				value={consentLabel}
+				safety={['unverified']}
 			>
 				{#snippet control()}
 					{#if $experimentalWrites}
-						<Button onclick={requestToggleConsent}>
+						<Button variant="secondary" onclick={requestToggleConsent}>
 							{account.marketingEmailsConsent ? 'Opt out' : 'Opt in'}
 						</Button>
 					{/if}
@@ -303,6 +323,7 @@
 			<SettingRow
 				label="Change e-mail"
 				help="A code is sent to the new address to confirm the change."
+				safety={['unverified']}
 			>
 				{#snippet control()}
 					{#if $experimentalWrites}
@@ -319,7 +340,11 @@
 									placeholder="Verification code"
 									aria-label="E-mail verification code"
 								/>
-								<Button type="submit" disabled={writeState.applying || !emailCode.trim()}>
+								<Button
+									type="submit"
+									variant="secondary"
+									disabled={writeState.applying || !emailCode.trim()}
+								>
 									Verify
 								</Button>
 								<Button
@@ -345,6 +370,7 @@
 								/>
 								<Button
 									type="submit"
+									variant="secondary"
 									disabled={writeState.applying || !emailValue.trim()}
 									label="Change e-mail"
 								>
@@ -356,7 +382,11 @@
 				{/snippet}
 			</SettingRow>
 
-			<SettingRow label="Change phone" help="A code is sent by SMS to confirm the change.">
+			<SettingRow
+				label="Change phone"
+				help="A code is sent by SMS to confirm the change."
+				safety={['unverified']}
+			>
 				{#snippet control()}
 					{#if $experimentalWrites}
 						{#if writeState.phoneChangePending}
@@ -372,7 +402,11 @@
 									placeholder="Verification code"
 									aria-label="Phone verification code"
 								/>
-								<Button type="submit" disabled={writeState.applying || !phoneCode.trim()}>
+								<Button
+									type="submit"
+									variant="secondary"
+									disabled={writeState.applying || !phoneCode.trim()}
+								>
 									Verify
 								</Button>
 								<Button
@@ -414,6 +448,7 @@
 								/>
 								<Button
 									type="submit"
+									variant="secondary"
 									disabled={writeState.applying || !phoneValue.trim()}
 									label="Change phone number"
 								>
