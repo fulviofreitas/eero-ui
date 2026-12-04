@@ -32,13 +32,19 @@ describe('Toast', () => {
 		expect(ids).toContain('toast-5');
 	});
 
-	it('uses role="alert" for error toasts and role="status" otherwise', () => {
+	it('uses role="alert" for error toasts and one persistent polite region for the others', () => {
 		uiStore.error('bad thing', 0);
 		uiStore.success('good thing', 0);
-		const { container } = render(Toast);
+		const { container, getAllByRole } = render(Toast);
 
 		expect(container.querySelector('.toast.error')?.getAttribute('role')).toBe('alert');
-		expect(container.querySelector('.toast.success')?.getAttribute('role')).toBe('status');
+		// The visible success toast is not itself live, so it is not announced twice.
+		expect(container.querySelector('.toast.success')?.hasAttribute('role')).toBe(false);
+		const status = getAllByRole('status');
+		expect(status).toHaveLength(1);
+		expect(status[0]).toHaveAttribute('aria-live', 'polite');
+		expect(status[0]).toHaveTextContent('good thing');
+		expect(status[0]).not.toHaveTextContent('bad thing');
 	});
 
 	it('dismisses via the close button', async () => {

@@ -133,6 +133,19 @@ describe('CommandPalette', () => {
 		await waitFor(() => expect(screen.getByText('Networks')).toBeInTheDocument());
 	});
 
+	it('announces the result count in a polite status region', async () => {
+		await renderOpen();
+		const status = screen.getByRole('status');
+		expect(status).toHaveAttribute('aria-live', 'polite');
+		expect(status).toHaveTextContent('');
+
+		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'lap' } });
+		await waitFor(() => expect(status).toHaveTextContent(/^\d+ results?$/));
+
+		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'zzzzqqq' } });
+		await waitFor(() => expect(status).toHaveTextContent('No matches'));
+	});
+
 	it('supports ArrowDown/ArrowUp/Home/End navigation and Enter navigates via goto', async () => {
 		await renderOpen();
 		const input = screen.getByRole('combobox');
