@@ -72,6 +72,6 @@ Uses Vitest with Testing Library and MSW for API mocking:
 
 This project depends on [eero-api](https://github.com/fulviofreitas/eero-api), a modern async Python client for the Eero API.
 
-The dependency is automatically installed from GitHub when you install the backend.
+The dependency is installed from PyPI (`eero-api>=8.5.3,<9.0.0`, pinned in `backend/pyproject.toml`) when you install the backend.
 
-> ⚠️ Do not copy eero-api code locally. Always reference it from GitHub.
+> ⚠️ Do not copy eero-api code locally. Always depend on the published package.
