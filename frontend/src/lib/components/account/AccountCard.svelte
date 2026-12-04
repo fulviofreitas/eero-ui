@@ -430,7 +430,7 @@
 				{#if identityDisabledNote}
 					<p class="callout callout-warning" role="note">{identityDisabledNote}</p>
 				{/if}
-				<ExperimentalGate>{null}</ExperimentalGate>
+				<ExperimentalGate />
 			</div>
 		{/if}
 	</Card>
