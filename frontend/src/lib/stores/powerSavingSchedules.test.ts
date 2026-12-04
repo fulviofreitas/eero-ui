@@ -1,6 +1,5 @@
 /**
- * Tests for the power-saving schedules store (phase-6.0-revamp.md § 5,
- * § 7 WP8, family 8).
+ * Tests for the power-saving schedules store.
  *
  * Coverage:
  * - fetch loads the schedule list

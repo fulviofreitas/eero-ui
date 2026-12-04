@@ -1,10 +1,10 @@
 /**
- * The Diagnostics tab shows the WAN throughput card before speed-test history, and swaps it for a
+ * The Diagnostics section shows the WAN throughput card before speed-test history, and swaps it for a
  * one-line note in bridge mode (no request made). A null connection_mode still shows the card.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { http, HttpResponse } from 'msw';
 import { entitlementsStore, networksStore, wanThroughputStore } from '$stores';
 import { server } from '../../../../tests/mocks/server';
@@ -12,9 +12,9 @@ import { wanFixture } from '../../../../tests/mocks/handlers';
 
 vi.mock('$app/state', () => ({
 	page: {
-		url: new URL('http://localhost/network/network-123'),
-		params: { id: 'network-123' },
-		route: { id: '/network/[id]' },
+		url: new URL('http://localhost/network/network-123/diagnostics'),
+		params: { id: 'network-123', section: 'diagnostics' },
+		route: { id: '/network/[id]/[section]' },
 		status: 200,
 		error: null,
 		data: {},
@@ -41,14 +41,15 @@ function networkWithMode(mode: string | null) {
 }
 
 async function openDiagnostics() {
-	const Page = (await import('./+page.svelte')).default;
-	render(Page);
+	const Harness = (await import('../../../../tests/utils/RouteHarness.svelte')).default;
+	const Layout = (await import('./+layout.svelte')).default;
+	const Page = (await import('./[section]/+page.svelte')).default;
+	render(Harness, { props: { Layout, Page } });
 	await waitFor(
 		() =>
 			expect(screen.getByRole('heading', { level: 1, name: 'Home Network' })).toBeInTheDocument(),
 		{ timeout: 15000 }
 	);
-	await fireEvent.click(screen.getByRole('tab', { name: 'Diagnostics' }));
 }
 
 describe('network detail page - diagnostics WAN throughput', () => {
@@ -69,11 +70,11 @@ describe('network detail page - diagnostics WAN throughput', () => {
 		);
 		await openDiagnostics();
 
-		await waitFor(() => expect(screen.getByText('Speed Test History')).toBeInTheDocument(), {
+		await waitFor(() => expect(screen.getByText('Speed test history')).toBeInTheDocument(), {
 			timeout: 15000
 		});
 		expect(screen.getByText('WAN throughput is not collected in bridge mode.')).toBeInTheDocument();
-		expect(screen.queryByRole('heading', { name: 'WAN Throughput' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'WAN throughput' })).not.toBeInTheDocument();
 		expect(wanRequests).toBe(0);
 	}, 20000);
 
@@ -81,8 +82,8 @@ describe('network detail page - diagnostics WAN throughput', () => {
 		server.use(networkWithMode('NAT'));
 		await openDiagnostics();
 
-		const wan = await screen.findByRole('heading', { name: 'WAN Throughput' }, { timeout: 15000 });
-		const history = await screen.findByRole('heading', { name: 'Speed Test History' });
+		const wan = await screen.findByRole('heading', { name: 'WAN throughput' }, { timeout: 15000 });
+		const history = await screen.findByRole('heading', { name: 'Speed test history' });
 		expect(wan.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(screen.queryByText(/not collected in bridge mode/)).not.toBeInTheDocument();
 	}, 20000);
@@ -92,7 +93,7 @@ describe('network detail page - diagnostics WAN throughput', () => {
 		await openDiagnostics();
 
 		expect(
-			await screen.findByRole('heading', { name: 'WAN Throughput' }, { timeout: 15000 })
+			await screen.findByRole('heading', { name: 'WAN throughput' }, { timeout: 15000 })
 		).toBeInTheDocument();
 	}, 20000);
 });

@@ -1,12 +1,12 @@
 /**
  * Blocked Applications Store
  *
- * A profile's blocked-application policy (phase-6.0-revamp.md § 7 WP7,
- * family 10): `GET/PUT /profiles/{id}/blocked-applications`. Premium-gated
+ * A profile's blocked-application policy: `GET/PUT /profiles/{id}/blocked-applications`.
+ * Premium-gated
  * (Plus/Secure) - a 402 is recorded as `premiumRequired` rather than
  * `error`, matching `contentFilter.ts`.
  *
- * The write is an unverified, non-settings write (plan § 5): pessimistic,
+ * The write is an unverified, non-settings write: pessimistic,
  * gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, never retried, sends the
  * FULL desired application list (read-first from the store) and stores the
  * response's read-back list.

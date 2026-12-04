@@ -1,9 +1,9 @@
 <!--
   NetworkScanCard
 
-  Network Diagnostics tab card (phase-6.0-revamp.md § 7 WP6, deliverable 6): the network's
+  Network Diagnostics tab card: the network's
   channel/neighbour scan result (`GET /networks/{id}/scan`), a Verified read whose entry shape
-  is unfixtured upstream - rendered defensively via GenericRecordList.
+  is unfixtured upstream - rendered defensively via RecordTable.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -11,7 +11,8 @@
 	import Card from '$components/common/Card.svelte';
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
-	import GenericRecordList from '$components/common/GenericRecordList.svelte';
+	import EmptyState from '$components/common/EmptyState.svelte';
+	import RecordTable from './RecordTable.svelte';
 
 	interface Props {
 		networkId: string;
@@ -45,19 +46,20 @@
 	onMount(load);
 </script>
 
-<Card title="Network Scan">
+<Card title="Network scan" meta="Neighbouring Wi-Fi networks seen by your eeros">
 	{#if loading}
 		<Skeleton variant="table-rows" rows={3} columns={3} />
 	{:else if unavailable}
-		<p class="text-muted text-sm">Network scan is not available on this network right now.</p>
+		<EmptyState compact title="Network scan is not available on this network right now" />
 	{:else if error}
 		<ErrorState message={error} onRetry={load} />
 	{:else}
-		<GenericRecordList
+		<RecordTable
+			id="network-scan"
+			label="Network scan"
 			records={scan}
 			emptyTitle="No scan data"
 			emptyDescription="No neighbouring networks were detected in the last scan."
-			recordLabel={(_r, i) => `Network ${i + 1}`}
 		/>
 	{/if}
 </Card>

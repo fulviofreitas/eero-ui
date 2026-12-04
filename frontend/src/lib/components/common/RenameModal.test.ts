@@ -63,4 +63,31 @@ describe('RenameModal', () => {
 
 		expect((screen.getByLabelText('New name') as HTMLInputElement).value).toBe('My Network');
 	});
+
+	it('renders no notes by default', () => {
+		render(RenameModal, { props: props() });
+		expect(screen.queryByRole('note')).toBeNull();
+		expect(screen.getByLabelText('New name')).not.toHaveAttribute('aria-describedby');
+	});
+
+	it('renders safety notes under the field and describes the input with them', () => {
+		render(RenameModal, {
+			props: props({
+				notes: [
+					{ kind: 'unverified', text: 'Check the name afterwards.' },
+					{ kind: 'restarts', text: 'Every eero restarts.' }
+				]
+			})
+		});
+		const notes = screen.getAllByRole('note');
+		expect(notes).toHaveLength(2);
+		expect(notes[0]).toHaveClass('callout-info');
+		expect(notes[0]).toHaveTextContent('Not verified');
+		expect(notes[0].querySelector('.tag-unverified')).not.toBeNull();
+		expect(notes[1]).toHaveClass('callout-warning');
+		expect(notes[1]).toHaveTextContent('Restarts network');
+		expect(screen.getByLabelText('New name')).toHaveAccessibleDescription(
+			'Not verified Check the name afterwards. Restarts network Every eero restarts.'
+		);
+	});
 });

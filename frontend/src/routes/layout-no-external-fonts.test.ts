@@ -1,6 +1,6 @@
 /**
- * Tests that the root layout never requests fonts from an external CDN (see
- * .claude/tasks/phase-6.0-revamp.md § 6.2 Tier 4 — self-host Inter and JetBrains Mono).
+ * Tests that the root layout never requests fonts from an external CDN (Inter and JetBrains Mono
+ * are self-hosted).
  *
  * Fonts are self-hosted via @font-face in app.css (frontend/static/fonts/*.woff2); the
  * `<svelte:head>` Google Fonts `<link>`s were removed. A render-blocking external font request
@@ -42,7 +42,7 @@ describe('root layout - no external font requests', () => {
 
 		render(Layout);
 
-		await waitFor(() => expect(document.querySelector('.app-layout')).toBeInTheDocument());
+		await waitFor(() => expect(document.querySelector('.app')).toBeInTheDocument());
 
 		const fontLinks = Array.from(document.querySelectorAll('link')).filter((link) => {
 			const href = link.getAttribute('href') ?? '';

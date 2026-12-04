@@ -1,14 +1,12 @@
 /**
- * Tests for SecurityWanCard (phase-6.0-revamp.md § 7 WP6, deliverable 12;
- * consistency pass, 2026-10-07).
+ * Tests for SecurityWanCard (consistency pass, 2026-10-07).
  *
  * Coverage:
  * - loads and renders every family section with its `data-family` attribute
- * - a controls snippet renders inside its named section (WP8 seam, WAN only
- *   - "wifi-security"/"network" controls are folded into this card's own rows)
+ * - `section` renders only that section's cards; settings-class rows carry SafetyTags
  * - a 5xx renders ErrorState with a working retry
- * - gate-off hides the DDNS toggle button / Thread buttons / every row control
- *   on this card, leaving value-only rows
+ * - gate-off shows every gated row control disabled with "Disabled by operator" (SQM
+ *   excepted), and the Thread buttons disabled with the same reason
  * - gate-on: the DDNS/Thread toggles go through ConfirmDialog naming "not
  *   verified end-to-end" before any PUT fires; a successful toggle re-fetches;
  *   `changed:false` renders an informational message, not a success toast;
@@ -28,7 +26,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { http, HttpResponse } from 'msw';
-import { createRawSnippet } from 'svelte';
 import SecurityWanCard from './SecurityWanCard.svelte';
 import { securityWanStore, entitlementsStore, uiStore, confirmDialog } from '$stores';
 import { resetSettingsLock } from '#lib/stores/settingsLock.js';
@@ -82,16 +79,44 @@ describe('SecurityWanCard', () => {
 		}
 	});
 
-	it('renders a controls snippet inside its named section', async () => {
-		const controls = createRawSnippet(() => ({
-			render: () => `<button>Edit WAN</button>`
-		}));
+	it('renders only the cards of the requested section', async () => {
+		render(SecurityWanCard, { props: { networkId: 'network-123', section: 'wifi' } });
 
-		render(SecurityWanCard, {
-			props: { networkId: 'network-123', wanControls: controls }
-		});
+		await waitFor(() =>
+			expect(screen.getByRole('heading', { name: 'Wi-Fi security' })).toBeInTheDocument()
+		);
+		expect(screen.queryByRole('heading', { name: 'Internet settings' })).toBeNull();
+		expect(screen.queryByRole('heading', { name: 'DHCP' })).toBeNull();
+		expect(screen.queryByRole('heading', { name: 'Firmware' })).toBeNull();
+	});
 
-		await waitFor(() => expect(screen.getByText('Edit WAN')).toBeInTheDocument());
+	it.each([
+		['wifi', ['Wi-Fi security']],
+		['internet', ['Connection mode', 'Internet settings', 'Secondary WAN access']],
+		['lan', ['DHCP', 'Subnets']],
+		['system', ['Firmware', 'Power saving', 'Thread']]
+	] as const)('section %s renders its cards', async (section, titles) => {
+		render(SecurityWanCard, { props: { networkId: 'network-123', section } });
+		for (const title of titles) {
+			expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+		}
+	});
+
+	it('tags settings-class rows "Restarts network" and "Not verified"', async () => {
+		await renderWithWrites(true);
+		for (const label of ['WPA3', 'Band steering', 'UPnP', 'IPv6', 'NAT port randomisation']) {
+			const row = screen
+				.getByText(label, { selector: '.setting-label > span' })
+				.closest('.setting-row')!;
+			expect(row.textContent).toContain('Restarts network');
+			expect(row.textContent).toContain('Not verified');
+		}
+		// SQM is verified upstream: it restarts the network but is not "Not verified".
+		const sqm = screen
+			.getByText('SQM', { selector: '.setting-label > span' })
+			.closest('.setting-row')!;
+		expect(sqm.textContent).toContain('Restarts network');
+		expect(sqm.textContent).not.toContain('Not verified');
 	});
 
 	it('renders ErrorState with a working retry on a 5xx', async () => {
@@ -125,9 +150,11 @@ describe('SecurityWanCard', () => {
 		await waitFor(() => expect(screen.getByText('UPnP')).toBeInTheDocument());
 	});
 
-	it('hides the DDNS toggle button when the experimental-writes gate is off', async () => {
+	it('disables the DDNS switch with a reason when the experimental-writes gate is off', async () => {
 		await renderWithWrites(false);
-		expect(screen.queryByRole('button', { name: /dynamic dns/i })).not.toBeInTheDocument();
+		const toggle = screen.getByRole('switch', { name: 'Dynamic DNS' });
+		expect(toggle).toBeDisabled();
+		expect(toggle.closest('.setting-row')!.textContent).toContain('Disabled by operator');
 	});
 
 	it('gate-on: the DDNS toggle goes through ConfirmDialog naming "not verified end-to-end"', async () => {
@@ -141,7 +168,7 @@ describe('SecurityWanCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: /enable dynamic dns/i }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Dynamic DNS' }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -168,13 +195,11 @@ describe('SecurityWanCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: /enable dynamic dns/i }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Dynamic DNS' }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
-		await waitFor(() =>
-			expect(screen.getByRole('button', { name: /disable dynamic dns/i })).toBeInTheDocument()
-		);
+		await waitFor(() => expect(screen.getByRole('switch', { name: 'Dynamic DNS' })).toBeChecked());
 	});
 
 	it('shows an informational message, not a success toast, when the backend reports changed:false', async () => {
@@ -186,7 +211,7 @@ describe('SecurityWanCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: /enable dynamic dns/i }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Dynamic DNS' }));
 		const dialog = get(confirmDialog);
 		const infoSpy = vi.spyOn(uiStore, 'info');
 		const successSpy = vi.spyOn(uiStore, 'success');
@@ -209,20 +234,20 @@ describe('SecurityWanCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: /enable dynamic dns/i }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Dynamic DNS' }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
 		await waitFor(() => expect(get(uiStore).toasts.some((t) => t.type === 'error')).toBe(true));
 	});
 
-	it('hides the Thread enable/disable and regenerate-credentials buttons when the gate is off', async () => {
+	it('disables the Thread buttons with a reason when the gate is off', async () => {
 		await renderWithWrites(false);
-		expect(screen.queryByRole('button', { name: /disable thread/i })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: /enable thread/i })).not.toBeInTheDocument();
-		expect(
-			screen.queryByRole('button', { name: 'Regenerate Credentials' })
-		).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /able thread/i })).toBeDisabled();
+		const regenerate = screen.getByRole('button', { name: 'Regenerate credentials' });
+		expect(regenerate).toBeDisabled();
+		expect(regenerate).toHaveAttribute('aria-describedby', 'thread-reason');
+		expect(document.getElementById('thread-reason')?.textContent).toBe('Disabled by operator');
 	});
 
 	it('gate-on: toggling Thread goes through ConfirmDialog naming "not verified end-to-end"', async () => {
@@ -301,20 +326,21 @@ describe('SecurityWanCard', () => {
 		render(SecurityWanCard, { props: { networkId: 'network-123' } });
 		await waitFor(() => expect(screen.getByText('UPnP')).toBeInTheDocument());
 
-		expect(screen.getByText('WPA3 (2.4 GHz)')).toBeInTheDocument();
-		expect(screen.getByText('WPA3 (5 GHz)')).toBeInTheDocument();
-		expect(screen.getByText('WPA3 (6 GHz)')).toBeInTheDocument();
+		expect(screen.getByText('WPA3 on 2.4 GHz')).toBeInTheDocument();
+		expect(screen.getByText('WPA3 on 5 GHz')).toBeInTheDocument();
+		expect(screen.getByText('WPA3 on 6 GHz')).toBeInTheDocument();
 
-		const row24 = screen.getByText('WPA3 (2.4 GHz)').closest('.setting-row');
-		const row6 = screen.getByText('WPA3 (6 GHz)').closest('.setting-row');
+		const row24 = screen.getByText('WPA3 on 2.4 GHz').closest('.setting-row');
+		const row6 = screen.getByText('WPA3 on 6 GHz').closest('.setting-row');
 		expect(row24).not.toBeNull();
 		expect(row6).not.toBeNull();
-		expect(row24!.querySelector('.badge')?.textContent?.trim()).toBe('WPA3');
-		expect(row6!.querySelector('.badge')?.textContent?.trim()).toBe('WPA2');
-		expect(row6).toHaveClass('readonly');
+		expect(row24!.querySelector('select')).not.toBeNull();
+		expect(row6!.querySelector('.setting-value')?.textContent?.trim()).toBe('WPA2 only');
+		expect(row6!.querySelector('select')).toBeNull();
+		expect(row6).toHaveClass('is-readonly');
 	});
 
-	it('renders the fast transition badge as Disabled from {fast_transition: false}', async () => {
+	it('renders fast transition as Off from {fast_transition: false}', async () => {
 		server.use(
 			http.get('/api/networks/:networkId/security', () =>
 				HttpResponse.json({
@@ -336,7 +362,7 @@ describe('SecurityWanCard', () => {
 
 		const row = screen.getByText('Fast transition').closest('.setting-row');
 		expect(row).not.toBeNull();
-		expect(row!.querySelector('.badge')?.textContent?.trim()).toBe('Disabled');
+		expect(row!.querySelector('.setting-value')?.textContent?.trim()).toBe('Off');
 	});
 
 	it('lists IPv6 custom name servers in a mono list, read-only', async () => {
@@ -361,7 +387,7 @@ describe('SecurityWanCard', () => {
 
 		const row = screen.getByText('IPv6 name servers').closest('.setting-row');
 		expect(row).not.toBeNull();
-		expect(row).toHaveClass('readonly');
+		expect(row).toHaveClass('is-readonly');
 		expect(screen.getByText('1.1.1.1, 8.8.8.8')).toBeInTheDocument();
 	});
 
@@ -413,10 +439,12 @@ describe('SecurityWanCard', () => {
 		expect(screen.queryByRole('link', { name: /view release notes/i })).not.toBeInTheDocument();
 	});
 
-	it('renders exactly one "Disabled by operator" note when the gate is off', async () => {
+	it('gives every gated row the visible reason "Disabled by operator" when the gate is off', async () => {
 		await renderWithWrites(false);
-		expect(screen.getAllByText(/disabled by operator/i)).toHaveLength(1);
-		expect(screen.getByText('EERO_DASHBOARD_EXPERIMENTAL_WRITES=true')).toBeInTheDocument();
+		const reasons = screen.getAllByText('Disabled by operator', { selector: '.disabled-reason' });
+		// WPA3, 2.4/5 GHz, band steering, FT, MLO, hide 5 GHz, Passpoint, proxied nodes, IPv6,
+		// UPnP, NAT, DDNS, preferred update hour, the DHCP save, the Thread buttons.
+		expect(reasons.length).toBeGreaterThanOrEqual(15);
 	});
 
 	it('renders no "Disabled by operator" note when the gate is on', async () => {
@@ -482,7 +510,7 @@ describe('SecurityWanCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Regenerate Credentials' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Regenerate credentials' }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -510,42 +538,73 @@ describe('SecurityWanCard', () => {
 
 		it('renders SQM exactly once', async () => {
 			await renderWithWrites(true);
-			expect(screen.getAllByText('SQM')).toHaveLength(1);
+			expect(screen.getAllByText('SQM', { selector: '.setting-label > span' })).toHaveLength(1);
 		});
 
-		it('renders Band Steering exactly once', async () => {
+		it('renders Band steering exactly once', async () => {
 			await renderWithWrites(true);
-			expect(screen.getAllByText('Band Steering')).toHaveLength(1);
+			expect(screen.getAllByText('Band steering')).toHaveLength(1);
 		});
 	});
 
-	describe('experimental gate off: value-only rows', () => {
-		it('renders no checkbox/select controls in the wifi-security or network sections', async () => {
+	describe('experimental gate off: disabled controls with a reason', () => {
+		it('disables every checkbox/select/radio in the wifi-security and network sections', async () => {
 			const { container } = await renderWithWrites(false);
 
 			const wifiSection = container.querySelector('[data-family="wifi-security"]');
 			const networkSection = container.querySelector('[data-family="network"]');
-			// SQM is verified upstream (eero-api 8.4.3) and stays available with the gate off.
-			const gated = (el: Element | null) =>
-				Array.from(el!.querySelectorAll('input[type="checkbox"], select')).filter(
-					(c) => c.getAttribute('aria-label') !== 'SQM'
-				);
-			expect(gated(wifiSection)).toHaveLength(0);
-			expect(gated(networkSection)).toHaveLength(0);
+			const controls = (el: Element | null) =>
+				Array.from(el!.querySelectorAll('input, select')) as (
+					HTMLInputElement | HTMLSelectElement
+				)[];
+			expect(controls(wifiSection).length).toBeGreaterThan(0);
+			expect(controls(wifiSection).every((c) => c.disabled)).toBe(true);
+			expect(controls(networkSection).every((c) => c.disabled)).toBe(true);
 
 			// Values are still shown.
 			expect(screen.getByText('UPnP')).toBeInTheDocument();
 		});
 	});
 
+	describe('handler guard: gated handlers never write while the gate is off', () => {
+		// The controls are disabled when the gate is off; these tests force a control back on
+		// to prove the handler itself refuses to open a confirm or call the store.
+		it('a forced UPnP toggle opens no confirm and snaps the switch back', async () => {
+			await renderWithWrites(false);
+			const spy = vi.spyOn(securityWanStore, 'updateSecurityField');
+			const upnp = screen.getByRole('switch', { name: 'UPnP' }) as HTMLInputElement;
+			const before = upnp.checked;
+			upnp.disabled = false;
+			await fireEvent.click(upnp);
+			expect(get(confirmDialog)).toBeNull();
+			expect(spy).not.toHaveBeenCalled();
+			expect(upnp.checked).toBe(before);
+			spy.mockRestore();
+		});
+
+		it('forced Thread buttons open no confirm', async () => {
+			await renderWithWrites(false);
+			const toggle = vi.spyOn(securityWanStore, 'updateThread');
+			const regen = vi.spyOn(securityWanStore, 'regenerateThreadCredentials');
+			for (const name of [/(en|dis)able thread/i, 'Regenerate credentials']) {
+				const button = screen.getByRole('button', { name }) as HTMLButtonElement;
+				button.disabled = false;
+				await fireEvent.click(button);
+			}
+			expect(get(confirmDialog)).toBeNull();
+			expect(toggle).not.toHaveBeenCalled();
+			expect(regen).not.toHaveBeenCalled();
+			toggle.mockRestore();
+			regen.mockRestore();
+		});
+	});
+
 	describe('SQM (verified upstream, not experimental-gated)', () => {
-		it('shows the SQM toggle with the experimental-writes gate off, but not UPnP', async () => {
+		it('keeps the SQM switch enabled with the experimental-writes gate off, but not UPnP', async () => {
 			await renderWithWrites(false);
 
-			expect(screen.getByRole('switch', { name: 'SQM' })).toBeInTheDocument();
-			expect(screen.queryByRole('switch', { name: 'UPnP' })).toBeNull();
-			// Other write controls are still gated, so the card-level note stays.
-			expect(screen.getByText(/EERO_DASHBOARD_EXPERIMENTAL_WRITES/)).toBeInTheDocument();
+			expect(screen.getByRole('switch', { name: 'SQM' })).not.toBeDisabled();
+			expect(screen.getByRole('switch', { name: 'UPnP' })).toBeDisabled();
 		});
 
 		it('gate-off: toggling SQM still opens the reboot confirm and PUTs only after confirm', async () => {
@@ -595,9 +654,9 @@ describe('SecurityWanCard', () => {
 			await renderWithWrites(true);
 
 			const select24 = screen.getByRole('combobox', {
-				name: 'WPA3 (2.4 GHz)'
+				name: 'WPA3 on 2.4 GHz'
 			}) as HTMLSelectElement;
-			const select5 = screen.getByRole('combobox', { name: 'WPA3 (5 GHz)' }) as HTMLSelectElement;
+			const select5 = screen.getByRole('combobox', { name: 'WPA3 on 5 GHz' }) as HTMLSelectElement;
 			expect(select24.value).toBe('WPA2');
 			expect(select5.value).toBe('WPA3');
 		});
@@ -619,7 +678,7 @@ describe('SecurityWanCard', () => {
 				})
 			);
 
-			const select24 = screen.getByRole('combobox', { name: 'WPA3 (2.4 GHz)' });
+			const select24 = screen.getByRole('combobox', { name: 'WPA3 on 2.4 GHz' });
 			await fireEvent.change(select24, { target: { value: 'WPA2_WPA3' } });
 
 			const dialog = get(confirmDialog);
@@ -668,13 +727,13 @@ describe('SecurityWanCard', () => {
 			);
 		}
 
-		it('renders the hour as a one-hour window, read-only with the gate off', async () => {
+		it('renders the hour as a one-hour window, disabled with the gate off', async () => {
 			server.use(securityWithHour(3));
 
 			await renderWithWrites(false);
 
-			expect(screen.getByText('03:00–04:00')).toBeInTheDocument();
-			expect(screen.queryByRole('combobox', { name: 'Preferred update hour' })).toBeNull();
+			expect(screen.getByText('03:00–04:00', { selector: '.setting-value' })).toBeInTheDocument();
+			expect(screen.getByRole('combobox', { name: 'Preferred update hour' })).toBeDisabled();
 		});
 
 		it('gate-on: a new hour is confirmed first, then PUT once with that hour', async () => {
@@ -739,13 +798,13 @@ describe('SecurityWanCard', () => {
 			);
 		}
 
-		it('shows Hidden and hides the switch when the gate is off', async () => {
+		it('shows Hidden and disables the switch when the gate is off', async () => {
 			server.use(advancedWithHide5g(true));
 
 			await renderWithWrites(false);
 
 			await waitFor(() => expect(screen.getByText('Hidden')).toBeInTheDocument());
-			expect(screen.queryByRole('switch', { name: 'Hide 5 GHz' })).toBeNull();
+			expect(screen.getByRole('switch', { name: 'Hide 5 GHz' })).toBeDisabled();
 		});
 
 		it('gate-on: hiding is a danger confirm naming the 5 GHz disconnect', async () => {

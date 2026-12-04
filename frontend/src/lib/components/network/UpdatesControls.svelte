@@ -1,8 +1,7 @@
 <!--
   UpdatesControls
 
-  WP8 settings-class write control for the "updates" family
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 11): "Apply update". Attaches
+  Settings-class write control for the "updates" family: "Apply update". Attaches
   to SecurityWanCard's `updatesControls` snippet seam. Shown only when
   `security.updates.available` is truthy.
 
@@ -20,11 +19,9 @@
 
 	interface Props {
 		networkId: string;
-		/** Suppress this control's own "disabled by operator" note - the parent card renders one summary note instead. */
-		silent?: boolean;
 	}
 
-	let { networkId, silent = false }: Props = $props();
+	let { networkId }: Props = $props();
 
 	let wanState = $derived($securityWanStore);
 
@@ -40,7 +37,7 @@
 			message: 'Apply the pending firmware update to every node on this network?',
 			details: [
 				'Every eero on this network will restart, one at a time or all together depending on ' +
-					'the update, and all connected devices will lose internet access while it applies.',
+					'the update, and all connected devices will lose internet access for a short time.',
 				'If you are connected to this network right now, you will lose your own connection ' +
 					'while it restarts.'
 			],
@@ -63,25 +60,12 @@
 </script>
 
 {#if updateAvailable}
-	<ExperimentalGate {silent}>
-		<div class="updates-controls">
-			{#if note}<p class="field-note">{note}</p>{/if}
+	<ExperimentalGate>
+		<span class="row">
+			{#if note}<span class="t-meta">{note}</span>{/if}
 			<Button type="button" variant="primary" onclick={requestApply} loading={wanState.applying}>
-				Apply Update
+				Apply update
 			</Button>
-		</div>
+		</span>
 	</ExperimentalGate>
 {/if}
-
-<style>
-	.updates-controls {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.field-note {
-		font-size: 0.8125rem;
-		color: var(--color-text-secondary);
-	}
-</style>

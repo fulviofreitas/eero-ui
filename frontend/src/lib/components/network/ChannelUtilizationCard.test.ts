@@ -1,6 +1,5 @@
 /**
- * Tests for ChannelUtilizationCard (phase-6.0-revamp.md § 7 WP6,
- * deliverable 8).
+ * Tests for ChannelUtilizationCard.
  *
  * Coverage:
  * - loads and renders on mount at the default range (24h)
@@ -83,7 +82,7 @@ describe('ChannelUtilizationCard', () => {
 
 		await waitFor(() =>
 			expect(
-				screen.getByText('Channel utilisation is not available on this network right now.')
+				screen.getByText('Channel utilisation is not available on this network right now')
 			).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();

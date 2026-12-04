@@ -1,5 +1,5 @@
 /**
- * Tests for DeviceRow.svelte's action menu (plan § 5, § 8.2, WP5 A6):
+ * Tests for DeviceRow.svelte's action menu:
  * - Block is pessimistic and unverified: the confirm dialog it queues via
  *   `uiStore.confirm()` carries wording that says so, so an operator isn't
  *   left assuming the write is as trustworthy as unblock/rename.
@@ -64,6 +64,18 @@ describe('DeviceRow action menu', () => {
 		const dialog = get(uiStore).confirmDialog!;
 		expect(dialog.danger).toBe(true);
 		expect(dialog.details?.join(' ')).toMatch(/not verified/i);
+	});
+
+	it('copies the MAC address from the row menu', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		const device = makeDevice();
+		render(DeviceRow, { props: { device } });
+
+		await openActionMenu();
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Copy MAC/ }));
+
+		expect(writeText).toHaveBeenCalledWith(device.mac);
 	});
 
 	it('unblock (Verified, § 5) never queues a confirm dialog', async () => {

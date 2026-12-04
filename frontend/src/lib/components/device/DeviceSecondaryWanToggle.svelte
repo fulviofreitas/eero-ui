@@ -1,12 +1,11 @@
 <!--
   DeviceSecondaryWanToggle
 
-  Per-device secondary-WAN-access deny toggle (phase-6.0-revamp.md § 5,
-  § 7 WP8, family 10): `PUT /devices/{id}/secondary-wan-access`. Rendered
-  on the device detail page, next to the block/unblock action.
+  Per-device secondary-WAN-access deny toggle: `PUT /devices/{id}/secondary-wan-access`. Rendered
+  in the device detail page's Danger zone.
 
   Settings-class by its own SDK docstring - treated as a mesh reboot: gated
-  behind ExperimentalGate, confirmed through a danger dialog naming the
+  on the experimental-writes flag (disabled with a visible reason when off), confirmed through a danger dialog naming the
   reboot and the operator's own disconnection, pessimistic (no optimistic
   flip). No getter is exposed on `DeviceDetail`, so this control tracks its
   own local last-known state rather than the device's true current value -
@@ -14,8 +13,9 @@
 -->
 <script lang="ts">
 	import { devicesStore, uiStore } from '$stores';
-	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
+	import { experimentalWrites } from '#lib/stores/entitlements.js';
 	import Button from '$components/common/Button.svelte';
+	import SettingRow from '$components/common/SettingRow.svelte';
 
 	interface Props {
 		deviceId: string;
@@ -28,12 +28,13 @@
 
 	const REBOOT_DETAILS = [
 		'Every eero on this network will restart, and all connected devices will lose internet ' +
-			'access for a minute or two.',
+			'access for a short time.',
 		'If you are connected to this network right now, you will lose your own connection while ' +
 			'it restarts.'
 	];
 
 	function requestToggle() {
+		if (!$experimentalWrites) return;
 		const nextDeny = !denied;
 		uiStore.confirm({
 			title: 'Update Secondary WAN Access',
@@ -63,8 +64,25 @@
 	}
 </script>
 
-<ExperimentalGate>
-	<Button type="button" onclick={requestToggle} loading={applying}>
-		{denied ? 'Allow Secondary WAN Access' : 'Deny Secondary WAN Access'}
-	</Button>
-</ExperimentalGate>
+<SettingRow
+	label="Secondary WAN access"
+	help="Deny keeps this device on the primary internet connection only; backup internet will not carry its traffic."
+	safety={['restarts']}
+	value={denied ? 'Denied' : 'Allowed'}
+	disabledReason={$experimentalWrites
+		? undefined
+		: 'Disabled by operator: set EERO_DASHBOARD_EXPERIMENTAL_WRITES=true to enable.'}
+>
+	{#snippet control({ describedBy, disabled })}
+		<Button
+			size="sm"
+			variant="danger-outline"
+			onclick={requestToggle}
+			loading={applying}
+			{disabled}
+			aria-describedby={describedBy}
+		>
+			{denied ? 'Allow secondary WAN access' : 'Deny secondary WAN access'}
+		</Button>
+	{/snippet}
+</SettingRow>

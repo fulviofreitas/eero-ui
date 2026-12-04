@@ -1,7 +1,7 @@
 <!--
   BackupInternetCard
 
-  Network Advanced tab card (phase-6.0-revamp.md § 7 WP6, deliverable 11):
+  Network Advanced tab card:
   backup-internet (cellular failover) status, cellular usage/events (`GET
   /networks/{id}/backup-internet`) and configured backup Wi-Fi access points
   (`/backup-access-points`). Plus-gated - wrapped in `<PremiumGate>` by the
@@ -10,10 +10,10 @@
   unfixtured upstream and rendered defensively - usage as InfoRows plus an
   itemised list (never `JSON.stringify`), events via the shared `EventsTable`.
 
-  Write controls (phase-6.0-revamp.md § 7 WP7, family 11 and family 5): the
+  Write controls: the
   enable/disable toggle on the Status section, and add/edit/delete/reorder/
   discover/check on the Backup Access Points section, are all unverified,
-  non-settings writes (plan § 5) - pessimistic, gated on
+  non-settings writes - pessimistic, gated on
   `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write goes through a
   `ConfirmDialog` naming "not verified end-to-end".
 -->
@@ -33,6 +33,7 @@
 	import Icon from '$components/common/Icon.svelte';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import BackupAccessPointModal from './BackupAccessPointModal.svelte';
 	import { formatBytes } from '#lib/utils/format-bytes.js';
 	import { formatRelativeTime } from '#lib/utils/format-datetime.js';
@@ -72,7 +73,11 @@
 	}
 
 	function humanizeKey(key: string): string {
-		return key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+		const text = key
+			.replace(/_bytes$/i, '')
+			.replace(/_/g, ' ')
+			.trim();
+		return text.charAt(0).toUpperCase() + text.slice(1);
 	}
 
 	/** Bytes-shaped keys (anything matching /bytes/i) are humanised via formatBytes; everything
@@ -299,7 +304,10 @@
 	}
 </script>
 
-<Card title="Backup Internet">
+<Card title="Backup internet" meta="Cellular or hotspot failover · eero Plus">
+	{#snippet actions()}
+		<SafetyTag kind="unverified" />
+	{/snippet}
 	{#if cardState.premiumRequired}
 		<div class="premium-note" role="note">
 			<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
@@ -316,7 +324,7 @@
 		<ErrorState message={cardState.error} onRetry={load} />
 	{:else}
 		<section class="backup-section">
-			<h4>Status</h4>
+			<h3 class="t-eyebrow">Status</h3>
 			<div class="badge-row-actions">
 				<span class="badge {cardState.status?.enabled ? 'badge-success' : 'badge-neutral'}">
 					{cardState.status?.enabled ? 'Enabled' : 'Disabled'}
@@ -330,7 +338,7 @@
 		</section>
 
 		<section class="backup-section">
-			<h4>Cellular Usage</h4>
+			<h3 class="t-eyebrow">Cellular usage</h3>
 			{#if !cellularUsage}
 				<EmptyState title="No cellular usage data" />
 			{:else}
@@ -354,7 +362,7 @@
 		</section>
 
 		<section class="backup-section">
-			<h4>Cellular Events</h4>
+			<h3 class="t-eyebrow">Cellular events</h3>
 			<EventsTable
 				id="backup-internet-cellular-events"
 				events={eventRecords}
@@ -364,17 +372,17 @@
 
 		<section class="backup-section">
 			<div class="badge-row">
-				<h4>Backup Access Points</h4>
+				<h3 class="t-eyebrow">Backup access points</h3>
 				<ExperimentalGate>
 					<div class="ap-header-actions">
 						<Button onclick={requestDiscover} disabled={cardState.applying}>Discover</Button>
-						<Button onclick={requestCheck} disabled={cardState.applying}>Check Connectivity</Button>
+						<Button onclick={requestCheck} disabled={cardState.applying}>Check connectivity</Button>
 						<Button
 							variant="primary"
 							onclick={() => openAddApModal()}
 							disabled={cardState.applying}
 						>
-							Add Access Point
+							Add access point
 						</Button>
 					</div>
 				</ExperimentalGate>
@@ -407,7 +415,7 @@
 									onclick={() => openAddApModal(ssid)}
 									disabled={cardState.applying}
 								>
-									Use this SSID
+									Use this network
 								</Button>
 							</li>
 						{/each}
@@ -417,6 +425,7 @@
 
 			<DataTable
 				id="backup-access-points"
+				label="Backup access points"
 				columns={apColumns}
 				rows={cardState.accessPoints}
 				getRowId={getApRowId}
@@ -474,7 +483,7 @@
 			</Button>
 			<Button
 				size="sm"
-				variant="danger"
+				variant="danger-outline"
 				onclick={() => requestDeleteAp(row)}
 				disabled={cardState.applying}
 			>
@@ -487,6 +496,7 @@
 <style>
 	.ap-header-actions {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
 
@@ -570,11 +580,7 @@
 		margin-bottom: 0;
 	}
 
-	.backup-section h4 {
-		font-size: var(--text-sm);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
+	.backup-section h3 {
 		margin: 0 0 var(--space-2);
 	}
 

@@ -2,10 +2,8 @@
  * Shared Chart.js configuration.
  *
  * Single registration point plus a theme-aware options/palette factory for every chart
- * component (`SpeedtestChart`, `ClientCountChart`, `BandwidthChart`, `TimeSeriesChart`,
- * `PieChart`, `BarGauge`). Consolidates what used to be six independent `ChartJS.register`
- * calls and (at least) three unrelated palettes, one of them Chart.js's stock demo colours
- * (`SpeedtestChart.svelte:28-36` pre-refactor).
+ * component (`ClientCountChart`, `BandwidthChart`, `TimeSeriesChart`, `PieChart`), and the
+ * humanised axis formatters (Mbps, bytes, counts).
  *
  * Canvas cannot parse `var(--token)` strings (`PieChart.svelte:66` used to pass
  * `var(--color-bg-secondary)` straight into a canvas fill and silently rendered nothing
@@ -31,6 +29,13 @@ import {
 } from 'chart.js';
 import 'chartjs-adapter-date-fns';
 import { theme as themeStore } from '$stores';
+import { formatBytes } from '#lib/utils/format-bytes.js';
+import { prefersReducedMotion } from '#lib/motion.js';
+
+/** No draw-in or update animation when the user asks for reduced motion. */
+function motionOptions(): { animation?: false } {
+	return prefersReducedMotion() ? { animation: false } : {};
+}
 
 let registered = false;
 
@@ -120,6 +125,22 @@ export function seriesColor(index: number, colors: ThemeColors = readThemeColors
 	];
 }
 
+/**
+ * A named data series token (`--series-download`, `--series-upload`, `--series-1`…), resolved
+ * to a colour Chart.js can paint. Download and upload always use these, never status colours.
+ */
+export function seriesToken(
+	name: 'download' | 'upload' | 1 | 2 | 3 | 4 | 5 | 6,
+	colors: ThemeColors = readThemeColors()
+): string {
+	const fallback = colors.series[name === 'download' ? 0 : name === 'upload' ? 1 : name - 1];
+	if (typeof document === 'undefined') return fallback;
+	const value = getComputedStyle(document.documentElement)
+		.getPropertyValue(`--series-${name}`)
+		.trim();
+	return value.length > 0 && !value.startsWith('var(') ? value : fallback;
+}
+
 /** Adds alpha to a `#rrggbb` colour. Falls through unchanged for any other format. */
 export function withAlpha(color: string, alpha: number): string {
 	const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
@@ -135,12 +156,16 @@ export function withAlpha(color: string, alpha: number): string {
 function lineChartPlugins(
 	title: string,
 	valueSuffix: string,
-	colors: ThemeColors
+	colors: ThemeColors,
+	showLegend: boolean,
+	formatValue?: AxisFormatter
 ): ChartOptions<'line'>['plugins'] {
 	return {
 		legend: {
+			display: showLegend,
 			position: 'top',
-			labels: { color: colors.text }
+			align: 'start',
+			labels: { color: colors.text, usePointStyle: true, pointStyle: 'circle', boxHeight: 8 }
 		},
 		title: {
 			display: !!title,
@@ -157,6 +182,7 @@ function lineChartPlugins(
 				label: (context) => {
 					const value = context.parsed.y;
 					if (value === null || value === undefined) return '';
+					if (formatValue) return `${context.dataset.label}: ${formatValue(value)}`;
 					return `${context.dataset.label}: ${value.toFixed(2)} ${valueSuffix}`.trim();
 				}
 			}
@@ -165,25 +191,81 @@ function lineChartPlugins(
 }
 
 /** The `scales` block shared by every line/time-series chart, theme-aware. */
-function lineChartScales(yAxisLabel: string, colors: ThemeColors): ChartOptions<'line'>['scales'] {
+function lineChartScales(
+	yAxisLabel: string,
+	colors: ThemeColors,
+	yTickFormat?: AxisFormatter
+): ChartOptions<'line'>['scales'] {
+	// Signal strength is negative: anchoring it at zero would flatten the line.
+	const beginAtZero = yAxisLabel.trim().toLowerCase() !== 'dbm';
 	return {
 		x: {
 			type: 'time',
 			time: {
 				tooltipFormat: 'PPpp',
-				displayFormats: { hour: 'HH:mm', day: 'MMM d' }
+				displayFormats: { minute: 'HH:mm', hour: 'HH:mm', day: 'MMM d' }
 			},
-			title: { display: true, text: 'Time', color: colors.text },
 			grid: { color: colors.grid },
-			ticks: { color: colors.text }
+			border: { display: false },
+			ticks: { color: colors.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }
 		},
 		y: {
-			beginAtZero: true,
-			title: { display: !!yAxisLabel, text: yAxisLabel, color: colors.text },
+			beginAtZero,
+			// A humanised tick ("900 Mbps", "1.2 GB") already carries the unit, so the axis
+			// title is only drawn when the ticks are bare numbers.
+			title: { display: !!yAxisLabel && !yTickFormat, text: yAxisLabel, color: colors.text },
 			grid: { color: colors.grid },
-			ticks: { color: colors.text }
+			border: { display: false },
+			ticks: {
+				color: colors.text,
+				maxTicksLimit: 5,
+				...(yTickFormat ? { callback: (value: string | number) => yTickFormat(Number(value)) } : {})
+			}
 		}
 	};
+}
+
+/** Formats one axis or tooltip value, e.g. 1.2e9 → "1.1 GB". */
+export type AxisFormatter = (value: number) => string;
+
+/** Rate axis: "948 Mbps". */
+export function formatAxisMbps(value: number): string {
+	if (!Number.isFinite(value)) return '—';
+	const rounded = Math.abs(value) >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
+	return `${rounded} Mbps`;
+}
+
+/** Byte axis: "1.4 GB" (binary steps, the same formatter the data-usage cards use). */
+export function formatAxisBytes(value: number): string {
+	return formatBytes(value, value >= 1024 ** 3 ? 1 : 0);
+}
+
+/** Count axis: whole numbers only, so a client count never reads "2.5". */
+export function formatAxisCount(value: number): string {
+	return Number.isInteger(value) ? String(value) : '';
+}
+
+/** Signal axis: "-55 dBm". */
+export function formatAxisDbm(value: number): string {
+	return Number.isFinite(value) ? `${Math.round(value)} dBm` : '—';
+}
+
+/** Axis formatter for a known unit label ("Mbps" → rate), or undefined for bare numbers. */
+export function axisFormatterFor(unit: string | undefined): AxisFormatter | undefined {
+	switch ((unit ?? '').trim().toLowerCase()) {
+		case 'mbps':
+			return formatAxisMbps;
+		case 'bytes':
+			return formatAxisBytes;
+		case 'dbm':
+			return formatAxisDbm;
+		case 'devices':
+		case 'clients':
+		case 'count':
+			return formatAxisCount;
+		default:
+			return undefined;
+	}
 }
 
 /** Base options shared by every line/time-series chart, theme-aware. */
@@ -193,17 +275,24 @@ export function lineChartOptions(
 		yAxisLabel?: string;
 		valueSuffix?: string;
 		colors?: ThemeColors;
+		/** Draw Chart.js's own legend (default). Off when the card renders `.chart-legend`. */
+		showLegend?: boolean;
+		/** Humanised y ticks and tooltip values; defaults to the formatter for `yAxisLabel`. */
+		yTickFormat?: AxisFormatter;
 	} = {}
 ): ChartOptions<'line'> {
-	const { title = '', yAxisLabel = '', valueSuffix = '' } = opts;
+	const { title = '', yAxisLabel = '', valueSuffix = '', showLegend = true } = opts;
 	const colors = opts.colors ?? readThemeColors();
+	const yTickFormat = opts.yTickFormat ?? axisFormatterFor(yAxisLabel);
 
 	return {
+		...motionOptions(),
 		responsive: true,
 		maintainAspectRatio: false,
 		interaction: { mode: 'index', intersect: false },
-		plugins: lineChartPlugins(title, valueSuffix, colors),
-		scales: lineChartScales(yAxisLabel, colors)
+		elements: { point: { radius: 0, hoverRadius: 3 }, line: { borderWidth: 2 } },
+		plugins: lineChartPlugins(title, valueSuffix, colors, showLegend, yTickFormat),
+		scales: lineChartScales(yAxisLabel, colors, yTickFormat)
 	};
 }
 
@@ -219,6 +308,7 @@ export function doughnutChartOptions(
 	const colors = opts.colors ?? readThemeColors();
 
 	return {
+		...motionOptions(),
 		responsive: true,
 		maintainAspectRatio: false,
 		cutout,

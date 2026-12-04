@@ -1,5 +1,5 @@
 /**
- * Tests for DataUsageCard (phase-6.0-revamp.md § 7 WP6, deliverable 7).
+ * Tests for DataUsageCard.
  *
  * Coverage:
  * - loads and renders totals on mount at the default range (7d)
@@ -78,7 +78,7 @@ describe('DataUsageCard', () => {
 		render(DataUsageCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() =>
-			expect(screen.getByText('Data usage requires eero Plus/Secure')).toBeInTheDocument()
+			expect(screen.getByText(/data usage requires eero plus or eero secure/i)).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});

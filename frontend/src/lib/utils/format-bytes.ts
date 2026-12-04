@@ -1,6 +1,6 @@
 /**
- * Human-readable byte formatting for data-usage cards (phase-6.0-revamp.md
- * § 7 WP6, deliverable 7). `null`/`undefined`/negative/non-finite inputs
+ * Human-readable byte formatting for data-usage cards. `null`/`undefined`/negative/non-finite
+ * inputs
  * render as an em dash rather than `NaN` or `-1 B` - a data-usage total that
  * the backend could not populate is a legitimate, common case (the upstream
  * shape is not guaranteed), not a bug to hide.

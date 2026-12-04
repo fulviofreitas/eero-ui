@@ -1,5 +1,5 @@
 /**
- * Tests for AccountCard (phase-6.0-revamp.md § 7 WP7, family 9).
+ * Tests for AccountCard.
  *
  * Coverage:
  * - renders the current account info from authStore
@@ -55,7 +55,7 @@ describe('AccountCard', () => {
 		expect(screen.getByText('Test User')).toBeInTheDocument();
 		expect(screen.getByText('user@example.com')).toBeInTheDocument();
 		expect(screen.getByText('+15551234567')).toBeInTheDocument();
-		expect(screen.getByText('owner')).toBeInTheDocument();
+		expect(screen.getByText('Owner')).toBeInTheDocument();
 	});
 
 	it('hides the write controls when the experimental-writes gate is off', () => {
@@ -152,7 +152,7 @@ describe('AccountCard', () => {
 				render(AccountCard);
 
 				expect(screen.getByText('Opted in')).toBeInTheDocument();
-				expect(screen.getByRole('button', { name: 'Opt Out' })).toBeInTheDocument();
+				expect(screen.getByRole('button', { name: 'Opt out' })).toBeInTheDocument();
 			});
 
 			it('shows "Opted out" and offers "Opt In" when the read-back value is false', async () => {
@@ -162,7 +162,7 @@ describe('AccountCard', () => {
 				render(AccountCard);
 
 				expect(screen.getByText('Opted out')).toBeInTheDocument();
-				expect(screen.getByRole('button', { name: 'Opt In' })).toBeInTheDocument();
+				expect(screen.getByRole('button', { name: 'Opt in' })).toBeInTheDocument();
 			});
 
 			it('toggling consent PUTs /api/account/consents then re-fetches /api/auth/status', async () => {
@@ -180,7 +180,7 @@ describe('AccountCard', () => {
 				);
 				mockAuthenticated(true);
 
-				await fireEvent.click(screen.getByRole('button', { name: 'Opt In' }));
+				await fireEvent.click(screen.getByRole('button', { name: 'Opt in' }));
 				const dialog = get(confirmDialog);
 				await dialog!.onConfirm();
 

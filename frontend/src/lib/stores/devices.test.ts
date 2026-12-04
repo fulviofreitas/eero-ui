@@ -3,7 +3,7 @@
  *
  * Tests cover:
  * - assignToProfile: optimistic update, success, rollback on failure
- * - blockDevice: PESSIMISTIC (Unverified, plan § 5) - no optimistic flip,
+ * - blockDevice: PESSIMISTIC - no optimistic flip,
  *   422 (no known MAC) surfaces a usable message, and writes never retry
  * - unblockDevice / setNickname: still optimistic (Verified), roll back on
  *   a 4xx
@@ -333,7 +333,7 @@ describe('devicesStore', () => {
 		});
 	});
 
-	describe('blockMany / unblockMany (WP9 § 6.2 Tier 3 - bulk block/unblock)', () => {
+	describe('blockMany / unblockMany (bulk block/unblock)', () => {
 		it('blockMany aggregates per-device outcomes, keeping the 422 (no MAC) path per-row', async () => {
 			server.use(
 				http.get('/api/devices', () =>
@@ -428,5 +428,28 @@ describe('devicesStore', () => {
 			expect(fetchSpy).toHaveBeenCalledTimes(1);
 			fetchSpy.mockRestore();
 		});
+	});
+});
+
+describe('ipv4SortKey', () => {
+	it('orders IPv4 addresses numerically', async () => {
+		const { ipv4SortKey } = await import('./devices');
+		const ips = ['192.168.4.100', '192.168.4.9', '10.0.0.1', '192.168.4.21'];
+		expect([...ips].sort((a, b) => ipv4SortKey(a) - ipv4SortKey(b))).toEqual([
+			'10.0.0.1',
+			'192.168.4.9',
+			'192.168.4.21',
+			'192.168.4.100'
+		]);
+	});
+
+	it('sorts missing or malformed addresses first', async () => {
+		const { ipv4SortKey } = await import('./devices');
+		expect(ipv4SortKey(undefined)).toBe(-1);
+		expect(ipv4SortKey(null)).toBe(-1);
+		expect(ipv4SortKey('')).toBe(-1);
+		expect(ipv4SortKey('fe80::1')).toBe(-1);
+		expect(ipv4SortKey('300.1.1.1')).toBe(-1);
+		expect(ipv4SortKey('0.0.0.0')).toBe(0);
 	});
 });

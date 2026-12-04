@@ -1,5 +1,5 @@
 /**
- * Tests for DataUsageMiniCard (phase-6.0-revamp.md § 7 WP6, deliverable 7) -
+ * Tests for DataUsageMiniCard -
  * the per-device/eero/profile variant of DataUsageCard.
  *
  * Coverage:
@@ -110,7 +110,7 @@ describe('DataUsageMiniCard', () => {
 		});
 
 		await waitFor(() =>
-			expect(screen.getByText('Data usage requires eero Plus/Secure')).toBeInTheDocument()
+			expect(screen.getByText('Data usage needs an eero Plus subscription.')).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});

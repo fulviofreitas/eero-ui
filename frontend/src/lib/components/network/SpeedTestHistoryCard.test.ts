@@ -1,5 +1,5 @@
 /**
- * Tests for SpeedTestHistoryCard (phase-6.0-revamp.md § 7 WP6, deliverable 1).
+ * Tests for SpeedTestHistoryCard.
  *
  * Coverage:
  * - loads and renders history rows on mount (default limit 10)
@@ -126,7 +126,7 @@ describe('SpeedTestHistoryCard', () => {
 		const { container } = render(SpeedTestHistoryCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() =>
-			expect(screen.getByText('No speed-test measurements in these entries.')).toBeInTheDocument()
+			expect(screen.getByText('No speed-test measurements in these entries')).toBeInTheDocument()
 		);
 		expect(container.querySelector('canvas')).toBeNull();
 		expect(container.querySelector('table')).toBeNull();
@@ -152,7 +152,7 @@ describe('SpeedTestHistoryCard', () => {
 		await waitFor(() => expect(screen.getByText('50.0 Mbps')).toBeInTheDocument());
 		expect(container.querySelector('canvas')).not.toBeNull();
 		expect(
-			screen.queryByText('No speed-test measurements in these entries.')
+			screen.queryByText('No speed-test measurements in these entries')
 		).not.toBeInTheDocument();
 	});
 });

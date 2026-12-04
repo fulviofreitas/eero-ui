@@ -1,7 +1,7 @@
 <!--
   SpeedTestHistoryCard
 
-  Network Diagnostics tab card (phase-6.0-revamp.md § 7 WP6, deliverable 1). Shows past
+  Network Diagnostics tab card. Shows past
   speed-test results (`GET /networks/{id}/speedtests?limit=10|25|50`) as a DataTable plus a
   line chart, with the existing "Run Test" action (NetworkSpeedTestCard) reused unchanged - this
   card is read-only history alongside it, not a replacement.
@@ -17,6 +17,7 @@
 	import TimeSeriesChart from '#lib/components/charts/TimeSeriesChart.svelte';
 	import { seriesColor, withAlpha } from '#lib/charts/defaults.js';
 	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
+	import EmptyState from '$components/common/EmptyState.svelte';
 
 	interface Props {
 		networkId: string;
@@ -137,7 +138,7 @@
 	{row.latency_ms !== null ? `${row.latency_ms.toFixed(0)} ms` : '—'}
 {/snippet}
 
-<Card title="Speed Test History">
+<Card title="Speed test history">
 	{#snippet actions()}
 		<TimeRangeSelector
 			options={limitOptions}
@@ -150,10 +151,12 @@
 	{#if cardState.error && results.length === 0}
 		<ErrorState message={cardState.error} onRetry={() => load()} />
 	{:else if results.length > 0 && !hasAnyMeasurement && !cardState.loading}
-		<p class="text-muted text-sm no-measurements">No speed-test measurements in these entries.</p>
+		<EmptyState compact title="No speed-test measurements in these entries" />
 	{:else}
 		{#if hasAnyMeasurement || cardState.loading}
 			<TimeSeriesChart
+				title="Speed test download and upload, in Mbps"
+				showTitle={false}
 				datasets={chartDatasets}
 				yAxisLabel="Mbps"
 				loading={cardState.loading && results.length === 0}
@@ -162,6 +165,7 @@
 		<div class="speedtest-history-table">
 			<DataTable
 				id="speedtest-history"
+				label="Speed test history"
 				{columns}
 				rows={results}
 				{getRowId}
@@ -183,11 +187,7 @@
 	   needs its own min-width - otherwise a narrow card (this card is a half-column by default)
 	   still squeezes the Time column and clips the date (maintainer screenshot showed the date cut
 	   off, leaving only ", 11:45:38 AM"). */
-	.speedtest-history-table :global(.data-table) {
+	.speedtest-history-table :global(.table-wrap:not([data-view='list']) .data-table) {
 		min-width: 480px;
-	}
-
-	.no-measurements {
-		margin: var(--space-4) 0 0;
 	}
 </style>

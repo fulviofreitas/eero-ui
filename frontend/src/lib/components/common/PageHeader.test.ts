@@ -29,4 +29,19 @@ describe('PageHeader', () => {
 		render(PageHeader, { props: { title: 'Devices', actions: buttonSnippet('Refresh') } });
 		expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
 	});
+
+	it('renders the title with the page title role and a meta line', () => {
+		const { container } = render(PageHeader, { props: { title: 'Devices', meta: '42 devices' } });
+		expect(screen.getByRole('heading', { level: 1 })).toHaveClass('t-page-title');
+		expect(container.querySelector('.page-header .t-meta')).toHaveTextContent('42 devices');
+	});
+
+	it('renders a status snippet next to the title and actions in .page-actions', () => {
+		const status = createRawSnippet(() => ({ render: () => '<span>Online</span>' }));
+		const { container } = render(PageHeader, {
+			props: { title: 'Home', status, actions: buttonSnippet('Restart') }
+		});
+		expect(container.querySelector('.page-title-row')).toHaveTextContent('Online');
+		expect(container.querySelector('.page-actions')).toHaveTextContent('Restart');
+	});
 });

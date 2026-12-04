@@ -24,7 +24,8 @@ describe('EventsTable', () => {
 			}
 		});
 
-		expect(screen.getByText('device_connected')).toBeInTheDocument();
+		expect(screen.getByText('Device connected')).toBeInTheDocument();
+		expect(screen.queryByText('device_connected')).not.toBeInTheDocument();
 		expect(screen.getByText('iPhone joined the network')).toBeInTheDocument();
 		// Compact, one-line date+time - never the clipped full toLocaleString() form.
 		expect(screen.queryByText(/\d{1,2}\/\d{1,2}\/\d{4},/)).not.toBeInTheDocument();

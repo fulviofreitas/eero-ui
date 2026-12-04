@@ -1,13 +1,12 @@
 /**
- * Tests for the notifications store (phase-6.0-revamp.md § 7 WP6,
- * deliverable 13).
+ * Tests for the notifications store.
  *
  * Coverage:
  * - fetch loads settings/unread and the first history page
  * - a 5xx is recorded as error
  * - loadMore appends older history using the last entry's timestamp as cursor
  * - clear resets to the initial state
- * - updateSettings (phase-6.0-revamp.md § 7 WP7, family 3) sends the full
+ * - updateSettings sends the full
  *   settings map and applies the read-back; detects a no-op by comparing
  *   requested keys against what it already had (the backend response
  *   carries no top-level `changed` flag for this route)

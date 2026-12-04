@@ -1,5 +1,5 @@
 /**
- * Tests for InsightsCard (phase-6.0-revamp.md § 7 WP6, deliverable 6).
+ * Tests for InsightsCard.
  *
  * Coverage:
  * - loads and renders the default insight type/range on mount
@@ -110,7 +110,7 @@ describe('InsightsCard', () => {
 		render(InsightsCard, { props: { scope: 'network', id: 'network-123' } });
 
 		await waitFor(() =>
-			expect(screen.getByText('Insights requires eero Plus/Secure')).toBeInTheDocument()
+			expect(screen.getByText('Insights needs an eero Plus subscription.')).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});

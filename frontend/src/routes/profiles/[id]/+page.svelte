@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { shellInventory } from '#lib/components/shell/inventory.js';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -9,6 +10,13 @@
 	import DetailHeader from '$components/common/DetailHeader.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import Button from '$components/common/Button.svelte';
+	import Card from '$components/common/Card.svelte';
+	import Dropdown from '$components/common/Dropdown.svelte';
+	import ErrorState from '$components/common/ErrorState.svelte';
+	import Icon from '$components/common/Icon.svelte';
+	import SettingRow from '$components/common/SettingRow.svelte';
+	import PremiumGroup from '$components/common/PremiumGroup.svelte';
+	import { experimentalWrites } from '#lib/stores/entitlements.js';
 	import ProfileStatusCard from '#lib/components/profile/ProfileStatusCard.svelte';
 	import ProfileDevicesSection from '#lib/components/profile/ProfileDevicesSection.svelte';
 	import ProfileSchedulesCard from '#lib/components/profile/ProfileSchedulesCard.svelte';
@@ -34,6 +42,10 @@
 
 	let profileId = $derived(page.params.id);
 	let devices = $derived(profile?.devices || []);
+	let onlineCount = $derived(devices.filter((d) => d.connected && !d.paused).length);
+	let subtitle = $derived(
+		`${devices.length} device${devices.length !== 1 ? 's' : ''} · ${onlineCount} online`
+	);
 
 	onMount(async () => {
 		await fetchProfile();
@@ -148,6 +160,7 @@
 		renaming = true;
 		try {
 			profile = await api.profiles.rename(profileId, trimmed);
+			void shellInventory.refresh();
 			uiStore.success(`Profile renamed to "${trimmed}"`);
 			showRenameModal = false;
 		} catch (err) {
@@ -167,6 +180,7 @@
 			onConfirm: async () => {
 				try {
 					await api.profiles.delete(profileId);
+					void shellInventory.refresh();
 					uiStore.success('Profile deleted');
 					goto('/profiles');
 				} catch (err) {
@@ -178,158 +192,164 @@
 </script>
 
 <!--
-  Profile Detail Page
+  Profile detail
 
-  Detailed view of a profile with associated devices.
-
-  WP5 (6.0 revamp) note: decomposed into lib/components/profile/* feature components; this
-  file is now data fetching + layout + composition only. Behaviour unchanged except:
-  breadcrumb navigation via DetailHeader (item 5) and skeleton-first loading (item 4) in place
-  of the previous back-link + full-block spinner.
+  Header (Rename, Pause or Resume internet, More), a paused callout, Devices, Schedules, the
+  Filtering group (content filter, categories, blocked applications; eero Plus), Insights and
+  data usage (eero Plus), Technical, and the Danger zone (Delete profile).
+  Data fetching and composition only; skeleton-first with stale-while-revalidate.
 -->
 <svelte:head><title>{profile?.name || 'Profile'} | Eero Dashboard</title></svelte:head>
 
-<div class="profile-detail-page">
-	{#if loading && !profile}
-		<Skeleton variant="card" height="100px" />
-		<Skeleton variant="table-rows" rows={4} columns={5} />
-	{:else if error}
-		<div class="error-state">
-			<p class="text-danger">Error: {error}</p>
-			<div class="error-actions">
-				<Button onclick={() => fetchProfile(true)}>Try Again</Button>
-				<Button variant="ghost" onclick={() => goto('/profiles')}>Back to Profiles</Button>
+{#if loading && !profile}
+	<Skeleton variant="card" height="96px" />
+	<Skeleton variant="table-rows" rows={4} columns={5} />
+{:else if error}
+	<ErrorState
+		title="Could not load this profile"
+		message={error}
+		onRetry={() => fetchProfile(true)}
+		retryLabel="Try again"
+	/>
+{:else if profile}
+	<DetailHeader title={profile.name || 'Unknown profile'} {subtitle}>
+		{#snippet status()}
+			<StatusBadge status={profile!.paused ? 'paused' : 'active'} />
+		{/snippet}
+		{#snippet actions()}
+			<Button icon="edit" onclick={openRenameModal} disabled={actionLoading}>Rename</Button>
+			<Button
+				variant="primary"
+				icon={profile!.paused ? 'play' : 'pause'}
+				aria-pressed={profile!.paused}
+				onclick={handleTogglePause}
+				loading={actionLoading}
+			>
+				{profile!.paused ? 'Resume internet' : 'Pause internet'}
+			</Button>
+			<Dropdown
+				label="More actions"
+				items={[
+					{ id: 'refresh', label: 'Refresh', icon: 'refresh', onSelect: () => fetchProfile(true) }
+				]}
+				triggerClass="btn"
+			>
+				{#snippet trigger()}
+					<Icon name="more-vertical" size={16} /> More
+				{/snippet}
+			</Dropdown>
+		{/snippet}
+	</DetailHeader>
+
+	<ProfileStatusCard paused={profile.paused} name={profile.name ?? undefined} />
+
+	<ProfileDevicesSection
+		{devices}
+		deviceCount={profile.device_count}
+		{loading}
+		onPauseDevice={handlePauseDevice}
+		onGoToDevice={goToDevice}
+		onRefresh={() => fetchProfile(true)}
+	/>
+
+	{#if profile.id}
+		<ProfileSchedulesCard profileId={profile.id} onChanged={() => fetchProfile(true)} />
+
+		<section class="section" aria-labelledby="filtering">
+			<div class="section-header">
+				<h2 class="t-section-title" id="filtering">Filtering</h2>
+				<span class="badge badge-premium">eero Plus</span>
 			</div>
-		</div>
-	{:else if profile}
-		<DetailHeader
-			backHref="/profiles"
-			backLabel="Back to profiles"
-			title={profile.name || 'Unknown Profile'}
-		>
-			{#snippet status()}
-				<StatusBadge status={profile!.paused ? 'paused' : 'online'} />
-				<span class="text-muted">•</span>
-				<span class="text-muted">{devices.length} device{devices.length !== 1 ? 's' : ''}</span>
-			{/snippet}
-			{#snippet actions()}
-				<Button icon="refresh" onclick={() => fetchProfile(true)} disabled={actionLoading}>
-					Refresh
-				</Button>
+			{#if $experimentalWrites}
+				<div class="callout callout-info">
+					<Icon name="help-circle" size={16} />
+					<div>
+						<p class="callout-title">Filtering writes are not verified</p>
+						<p>
+							Their effect on the network is not characterised, including whether eeros restart.
+							Each change confirms first and the result is read back afterwards.
+						</p>
+					</div>
+				</div>
+			{/if}
+			<PremiumGroup>
+				<PremiumGate feature="Content filter">
+					<div class="span-4"><ProfileContentFilterCard profileId={profile.id} /></div>
+				</PremiumGate>
+				<PremiumGate feature="Content categories">
+					<div class="span-4"><ProfileContentCategoriesCard profileId={profile.id} /></div>
+				</PremiumGate>
+				<PremiumGate feature="Blocked applications">
+					<div class="span-4"><ProfileBlockedApplicationsCard profileId={profile.id} /></div>
+				</PremiumGate>
+			</PremiumGroup>
+		</section>
 
-				<Button icon="edit" onclick={openRenameModal} disabled={actionLoading}>Rename</Button>
-
-				<Button variant="danger" onclick={handleDeleteProfile} disabled={actionLoading}>
-					Delete
-				</Button>
-
-				<Button
-					variant={profile!.paused ? 'primary' : 'warning'}
-					icon={profile!.paused ? 'play' : 'pause'}
-					onclick={handleTogglePause}
-					loading={actionLoading}
-				>
-					{profile!.paused ? 'Resume Internet' : 'Pause Internet'}
-				</Button>
-			{/snippet}
-		</DetailHeader>
-
-		<ProfileStatusCard paused={profile.paused} />
-
-		{#if profile.id}
-			<div class="info-grid premium-grid">
+		<section class="section" aria-labelledby="insights">
+			<div class="section-header">
+				<h2 class="t-section-title" id="insights">Insights and data usage</h2>
+				<span class="badge badge-premium">eero Plus</span>
+			</div>
+			<PremiumGroup>
 				<PremiumGate feature="Profile insights">
-					<InsightsCard scope="profile" id={profile.id} />
+					<div class="span-6"><InsightsCard scope="profile" id={profile.id} /></div>
 				</PremiumGate>
 				{#if $selectedNetworkId}
 					<PremiumGate feature="Data usage">
-						<DataUsageMiniCard
-							networkId={$selectedNetworkId}
-							entity="profile"
-							entityId={profile.id}
-							title="Data Usage"
-						/>
+						<div class="span-6">
+							<DataUsageMiniCard
+								networkId={$selectedNetworkId}
+								entity="profile"
+								entityId={profile.id}
+								title="Data usage"
+							/>
+						</div>
 					</PremiumGate>
 				{/if}
-			</div>
-		{/if}
-
-		<ProfileDevicesSection
-			{devices}
-			deviceCount={profile.device_count}
-			{loading}
-			onPauseDevice={handlePauseDevice}
-			onGoToDevice={goToDevice}
-			onRefresh={() => fetchProfile(true)}
-		/>
-
-		{#if profile.id}
-			<ProfileSchedulesCard profileId={profile.id} onChanged={() => fetchProfile(true)} />
-			<PremiumGate feature="Content filtering">
-				<ProfileContentFilterCard profileId={profile.id} />
-			</PremiumGate>
-			<PremiumGate feature="Content categories">
-				<ProfileContentCategoriesCard profileId={profile.id} />
-			</PremiumGate>
-			<PremiumGate feature="Blocked applications">
-				<ProfileBlockedApplicationsCard profileId={profile.id} />
-			</PremiumGate>
-		{/if}
-
-		<TechnicalCard
-			ids={[
-				{ label: 'Profile ID', value: profile.id },
-				{ label: 'Network ID', value: $selectedNetworkId }
-			]}
-			apiUrl={profile.url}
-		/>
-
-		<RenameModal
-			open={showRenameModal}
-			title="Rename Profile"
-			initialValue={profile?.name ?? ''}
-			submitting={renaming}
-			onClose={() => (showRenameModal = false)}
-			onSubmit={handleRenameProfile}
-		/>
+			</PremiumGroup>
+		</section>
 	{/if}
-</div>
+
+	<TechnicalCard
+		ids={[
+			{ label: 'Profile ID', value: profile.id },
+			{ label: 'Network ID', value: $selectedNetworkId }
+		]}
+		apiUrl={profile.url}
+	/>
+
+	<Card title="Danger zone" danger flush>
+		<div class="setting-list">
+			<SettingRow
+				label="Delete profile"
+				help={`Removes ${profile.name || 'this profile'} and its schedules. Devices stay on the network without a profile.`}
+			>
+				{#snippet control()}
+					<Button
+						variant="danger"
+						icon="trash"
+						onclick={handleDeleteProfile}
+						disabled={actionLoading}
+					>
+						Delete profile
+					</Button>
+				{/snippet}
+			</SettingRow>
+		</div>
+	</Card>
+
+	<RenameModal
+		open={showRenameModal}
+		title="Rename Profile"
+		initialValue={profile?.name ?? ''}
+		submitting={renaming}
+		onClose={() => (showRenameModal = false)}
+		onSubmit={handleRenameProfile}
+	/>
+{/if}
 
 <style>
-	.profile-detail-page {
-		max-width: 1000px;
-		/* Standard vertical rhythm between stacked page blocks (consistency pass) - no child
-		   needs its own margin-top/margin-bottom. */
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-	}
-
-	.error-state {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-4);
-		padding: var(--space-12);
-		color: var(--color-text-secondary);
-		text-align: center;
-	}
-
-	.error-actions {
-		display: flex;
-		gap: var(--space-3);
-	}
-
-	.info-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
-		gap: var(--space-4);
-	}
-
-	@media (max-width: 768px) {
-		.info-grid {
-			grid-template-columns: 1fr;
-		}
+	.callout p {
+		margin: 0;
 	}
 </style>

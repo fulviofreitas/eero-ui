@@ -1,6 +1,5 @@
 /**
- * Tests for WanControls (phase-6.0-revamp.md § 5, § 7 WP8, family 10:
- * multistaticip form + bulk secondary-WAN deny table).
+ * Tests for WanControls (multistaticip form + bulk secondary-WAN deny table).
  *
  * Coverage:
  * - gate-off hides every control
@@ -50,7 +49,7 @@ describe('WanControls', () => {
 
 		render(WanControls, { props: { networkId: 'network-123' } });
 
-		expect(screen.queryByRole('button', { name: /save multi-static-ip/i })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /save multi-static ip/i })).not.toBeInTheDocument();
 		expect(screen.getByText(/EERO_DASHBOARD_EXPERIMENTAL_WRITES/i)).toBeInTheDocument();
 	});
 
@@ -67,7 +66,7 @@ describe('WanControls', () => {
 		await fireEvent.input(screen.getByLabelText('Subnet IP'), {
 			target: { value: '203.0.113.0' }
 		});
-		await fireEvent.input(screen.getByLabelText('Subnet Mask'), {
+		await fireEvent.input(screen.getByLabelText('Subnet mask'), {
 			target: { value: '255.255.255.248' }
 		});
 
@@ -84,7 +83,7 @@ describe('WanControls', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: /save multi-static-ip/i }));
+		await fireEvent.click(screen.getByRole('button', { name: /save multi-static ip/i }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -115,7 +114,7 @@ describe('WanControls', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: /save multi-static-ip/i }));
+		await fireEvent.click(screen.getByRole('button', { name: /save multi-static ip/i }));
 		const dialog = get(confirmDialog);
 		const infoSpy = vi.spyOn(uiStore, 'info');
 		const successSpy = vi.spyOn(uiStore, 'success');

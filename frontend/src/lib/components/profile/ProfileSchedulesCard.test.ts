@@ -1,5 +1,5 @@
 /**
- * Tests for ProfileSchedulesCard (phase-6.0-revamp.md § 7 WP7, family 1).
+ * Tests for ProfileSchedulesCard.
  *
  * Coverage:
  * - the list renders once loaded
@@ -67,9 +67,9 @@ describe('ProfileSchedulesCard', () => {
 
 		await waitFor(() => expect(screen.getByText('School nights')).toBeInTheDocument());
 
-		expect(screen.getByRole('button', { name: 'Add Schedule' })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Add Bedtime' })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Clear All' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Add schedule' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Add bedtime' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Clear all' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
 		expect(screen.queryByRole('note')).not.toBeInTheDocument();
@@ -108,11 +108,11 @@ describe('ProfileSchedulesCard', () => {
 		render(ProfileSchedulesCard, { props: { profileId: 'profile-1' } });
 		await waitFor(() => expect(screen.getByText('School nights')).toBeInTheDocument());
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Clear All' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
 		expect((get(confirmDialog)!.details ?? []).join(' ')).not.toMatch(/not verified/i);
 		uiStore.closeConfirm();
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Add Bedtime' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Add bedtime' }));
 		expect((get(confirmDialog)!.details ?? []).join(' ')).not.toMatch(/not verified/i);
 	});
 
@@ -139,15 +139,15 @@ describe('ProfileSchedulesCard', () => {
 		render(ProfileSchedulesCard, { props: { profileId: 'profile-1' } });
 		await waitFor(() => expect(screen.getByText('School nights')).toBeInTheDocument());
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Add Schedule' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Add schedule' }));
 		await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Mon' })).toBeInTheDocument());
 		expect(document.querySelector('.update-note')).toBeNull();
 	});
 
 	it.each([
 		['delete', 'Delete'],
-		['clear all', 'Clear All'],
-		['bedtime', 'Add Bedtime']
+		['clear all', 'Clear all'],
+		['bedtime', 'Add bedtime']
 	])('a confirmed %s write calls onChanged so the profile is refreshed', async (_name, label) => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');

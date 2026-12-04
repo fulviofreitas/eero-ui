@@ -1,14 +1,13 @@
 <!--
   GuestNetworkCard
 
-  Network detail "Guest Network" section. Extracted from routes/network/[id]/+page.svelte
-  (WP5 decomposition). Presentational only - the optimistic toggle-with-rollback logic (plan
-  § 5, "Verified" write class) lives in the parent route, which owns the `network` state that
-  every other card on the page also reads.
+  Wi-Fi & security: the guest network on/off switch. Presentational only - the optimistic
+  toggle-with-rollback ("Verified" write class) lives in the Wi-Fi section, which owns
+  the network state every other card reads.
 -->
 <script lang="ts">
-	import Icon from '$components/common/Icon.svelte';
-	import Button from '$components/common/Button.svelte';
+	import Card from '$components/common/Card.svelte';
+	import StatusBadge from '$components/common/StatusBadge.svelte';
 
 	interface Props {
 		enabled: boolean;
@@ -19,60 +18,26 @@
 	let { enabled, loading, onToggle }: Props = $props();
 </script>
 
-<section class="card info-card">
-	<h2>Guest Network</h2>
-	<div class="guest-network-section">
-		<div class="guest-status">
-			<span class="guest-icon">
-				<Icon name={enabled ? 'check' : 'x'} size={16} />
-			</span>
-			<span class="guest-label">{enabled ? 'Enabled' : 'Disabled'}</span>
-		</div>
-		<Button variant={enabled ? 'secondary' : 'primary'} onclick={onToggle} {loading}>
-			{enabled ? 'Disable' : 'Enable'} Guest Network
-		</Button>
-	</div>
-</section>
-
-<style>
-	.info-card {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.info-card h2 {
-		font-size: 1rem;
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.guest-network-section {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-4);
-	}
-
-	.guest-status {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.guest-icon {
-		font-size: 1.5rem;
-	}
-
-	.guest-label {
-		font-size: 1.125rem;
-		font-weight: 500;
-	}
-
-	@media (max-width: 768px) {
-		.guest-network-section {
-			flex-direction: column;
-			align-items: stretch;
-		}
-	}
-</style>
+<Card title="Guest network" meta="A separate Wi-Fi network for visitors">
+	{#snippet actions()}
+		<label class="row" for="guest-network-switch">
+			<span class="t-label">{enabled ? 'On' : 'Off'}</span>
+			<input
+				id="guest-network-switch"
+				class="switch"
+				type="checkbox"
+				role="switch"
+				aria-label="Guest network"
+				checked={enabled}
+				disabled={loading}
+				onchange={onToggle}
+			/>
+		</label>
+	{/snippet}
+	<StatusBadge
+		variant="status"
+		status={enabled ? 'online' : 'offline'}
+		tone={enabled ? 'success' : 'neutral'}
+		label={enabled ? 'Guests can join' : 'Guest network is off'}
+	/>
+</Card>

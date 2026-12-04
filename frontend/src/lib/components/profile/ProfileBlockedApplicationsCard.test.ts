@@ -1,6 +1,5 @@
 /**
- * Tests for ProfileBlockedApplicationsCard (phase-6.0-revamp.md § 7 WP7,
- * family 10).
+ * Tests for ProfileBlockedApplicationsCard.
  *
  * Coverage:
  * - loads and renders blocked applications on mount

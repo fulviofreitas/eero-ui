@@ -1,17 +1,19 @@
 <!--
   GuestPasswordCard
 
-  Network detail "Wi-Fi & Guest" tab card (phase-6.0-revamp.md § 7 WP6, deliverable 2), next to
+  Network detail "Wi-Fi & Guest" tab card, next to
   GuestNetworkCard's enable/disable toggle. Shows only `has_password` - the eero cloud API never
   returns the raw password, so this UI never displays or logs one after submit either. Both
-  "Set password" and "Clear" are Verified writes (plan § 5): optimistic `has_password` flip with
+  "Set password" and "Clear" are Verified writes: optimistic `has_password` flip with
   rollback, behind a ConfirmDialog naming that guest clients disconnect while the change applies.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { guestPasswordStore, uiStore } from '$stores';
 	import { ApiClientError } from '$api/client';
-	import Icon from '$components/common/Icon.svelte';
+	import Card from '$components/common/Card.svelte';
+	import ErrorState from '$components/common/ErrorState.svelte';
+	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import Button from '$components/common/Button.svelte';
 
@@ -130,53 +132,12 @@
 	}
 </script>
 
-<section class="card info-card guest-password-card">
-	<h2>Guest Network Password</h2>
-
-	{#if guestState.loading && !status}
-		<Skeleton variant="text" lines={2} />
-	{:else if guestState.error && !status}
-		<p class="text-danger text-sm">{guestState.error}</p>
-		<Button type="button" onclick={() => guestPasswordStore.fetch(networkId)}>Retry</Button>
-	{:else if status}
-		<div class="guest-password-status">
-			<Icon name={status.has_password ? 'check' : 'x'} size={16} />
-			<span>{status.has_password ? 'Password is set' : 'No password set (open network)'}</span>
-		</div>
-
-		<div class="guest-password-form">
-			<label for="guest-password-input" class="sr-only">New guest password</label>
-			<input
-				id="guest-password-input"
-				type={showPassword ? 'text' : 'password'}
-				placeholder="New password (8-63 characters)"
-				bind:value={password}
-				disabled={guestState.applying}
-				autocomplete="new-password"
-			/>
+<Card title="Guest password" meta="Wi-Fi password for the guest network">
+	{#snippet footer()}
+		{#if status}
 			<Button
 				type="button"
-				aria-pressed={showPassword}
-				label={showPassword ? 'Hide password' : 'Show password'}
-				onclick={() => (showPassword = !showPassword)}
-			>
-				{showPassword ? 'Hide' : 'Show'}
-			</Button>
-			<Button type="button" onclick={handleGenerate} disabled={guestState.applying}>
-				Generate
-			</Button>
-		</div>
-
-		{#if validationError}
-			<p class="guest-password-error" role="alert">{validationError}</p>
-		{/if}
-		{#if submitError}
-			<p class="guest-password-error" role="alert">{submitError}</p>
-		{/if}
-
-		<div class="guest-password-actions">
-			<Button
-				type="button"
+				variant="danger-outline"
 				onclick={requestClearPassword}
 				disabled={!status.has_password}
 				loading={guestState.applying}
@@ -190,54 +151,60 @@
 				disabled={!canSet}
 				loading={guestState.applying}
 			>
-				Set Password
+				Set password
 			</Button>
+		{/if}
+	{/snippet}
+
+	{#if guestState.loading && !status}
+		<Skeleton variant="text" lines={2} />
+	{:else if guestState.error && !status}
+		<ErrorState
+			compact
+			message={guestState.error}
+			onRetry={() => guestPasswordStore.fetch(networkId)}
+		/>
+	{:else if status}
+		<div class="stack">
+			<StatusBadge
+				variant="status"
+				status={status.has_password ? 'online' : 'warning'}
+				tone={status.has_password ? 'success' : 'warning'}
+				label={status.has_password ? 'Password is set' : 'No password set (open network)'}
+			/>
+
+			<div class="field">
+				<label for="guest-password-input" class="field-label">New guest password</label>
+				<div class="input-group">
+					<input
+						id="guest-password-input"
+						class="input mono"
+						type={showPassword ? 'text' : 'password'}
+						placeholder="8–63 characters"
+						bind:value={password}
+						disabled={guestState.applying}
+						autocomplete="new-password"
+					/>
+					<Button
+						type="button"
+						aria-pressed={showPassword}
+						label={showPassword ? 'Hide password' : 'Show password'}
+						onclick={() => (showPassword = !showPassword)}
+					>
+						{showPassword ? 'Hide' : 'Show'}
+					</Button>
+					<Button type="button" onclick={handleGenerate} disabled={guestState.applying}>
+						Generate
+					</Button>
+				</div>
+			</div>
+
+			{#if validationError}
+				<p class="field-error" role="alert">{validationError}</p>
+			{/if}
+			{#if submitError}
+				<p class="field-error" role="alert">{submitError}</p>
+			{/if}
 		</div>
 	{/if}
-</section>
-
-<style>
-	.info-card h2 {
-		font-size: 1rem;
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.guest-password-card {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-
-	.guest-password-status {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.875rem;
-	}
-
-	.guest-password-form {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.guest-password-form input {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.guest-password-error {
-		color: var(--color-danger);
-		background: var(--color-danger-bg);
-		border-radius: var(--radius-md);
-		padding: var(--space-2) var(--space-3);
-		font-size: 0.875rem;
-	}
-
-	.guest-password-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-2);
-	}
-</style>
+</Card>

@@ -1,6 +1,5 @@
 /**
- * Tests for the profiles list view after the DataTable migration
- * (phase-6.0-revamp.md § 6.2 Tier 2 / § 7 WP3).
+ * Tests for the profiles list view after the DataTable migration.
  *
  * MSW's default fixture (tests/mocks/handlers.ts) returns profiles in API order "Kids", "Guests"
  * - deliberately non-alphabetical, so a passing default-sort assertion proves DataTable (not the
@@ -20,20 +19,47 @@ import Page from './+page.svelte';
 
 function bodyRowFirstCellText() {
 	return Array.from(screen.getByRole('table').querySelectorAll('tbody tr')).map((row) =>
-		row.querySelector('td')?.textContent?.trim()
+		row.querySelector('td a')?.textContent?.trim()
 	);
 }
 
 async function renderListView() {
 	render(Page);
 	await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
-	await fireEvent.click(screen.getByTitle('List view'));
+	await fireEvent.click(screen.getByRole('button', { name: 'List' }));
 	await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
 }
 
 describe('profiles page - list view', () => {
 	beforeEach(() => {
 		server.resetHandlers();
+	});
+
+	it('pauses a profile from its card optimistically, without a confirm', async () => {
+		let paused = 0;
+		server.use(
+			http.post('/api/profiles/:profileId/pause', () => {
+				paused++;
+				return HttpResponse.json({
+					success: true,
+					profile_id: 'p',
+					action: 'pause',
+					message: null
+				});
+			})
+		);
+		render(Page);
+		await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
+		const layout = screen.getByRole('group', { name: 'Layout' });
+		expect(within(layout).getByRole('button', { name: 'Grid' })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+
+		const pause = screen.getByRole('button', { name: /Pause internet for Kids/ });
+		await fireEvent.click(pause);
+		await waitFor(() => expect(paused).toBe(1));
+		expect(screen.getByRole('button', { name: /Resume internet for Kids/ })).toBeInTheDocument();
 	});
 
 	it('defaults to sorting by name ascending', async () => {

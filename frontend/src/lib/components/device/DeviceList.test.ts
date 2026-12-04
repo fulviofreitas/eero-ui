@@ -1,5 +1,5 @@
 /**
- * Tests for DeviceList after the DataTable migration (phase-6.0-revamp.md § 6.2 Tier 2).
+ * Tests for DeviceList after the DataTable migration.
  *
  * Covers what the migration must preserve: field-scoped search, live filter counts,
  * keyboard-driven sort (DataTable's `<button aria-sort>`, not the old mouse-only `<th>`), the
@@ -105,7 +105,7 @@ function resetStores() {
 
 async function renderLoaded() {
 	render(DeviceList);
-	await waitFor(() => expect(screen.getByText('3 filtered')).toBeInTheDocument());
+	await waitFor(() => expect(screen.getByText(/Showing 3 of 3/)).toBeInTheDocument());
 }
 
 function bodyRowNames() {
@@ -123,22 +123,62 @@ describe('DeviceList', () => {
 	it('loads and renders all devices with live filter counts', async () => {
 		await renderLoaded();
 
-		expect(screen.getByText('3 total')).toBeInTheDocument();
+		expect(screen.getByText(/3 devices · 2 connected · 1 offline · 0 blocked/)).toBeInTheDocument();
 		// dev-1 (wireless, connected), dev-2 (wired, connected), dev-3 (wireless, disconnected)
-		expect(screen.getByRole('button', { name: /Connected \(2\)/ })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: /Offline \(1\)/ })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: /Blocked \(0\)/ })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: /Wireless \(1\)/ })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: /Wired \(1\)/ })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /^Connected 2$/ })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /^Offline 1$/ })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /^Blocked 0$/ })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /^Wireless 1$/ })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /^Wired 1$/ })).toBeInTheDocument();
+	});
+
+	it('filters with segmented controls that expose the choice with aria-pressed', async () => {
+		await renderLoaded();
+
+		const status = screen.getByRole('group', { name: 'Status filter' });
+		const all = within(status).getByRole('button', { name: /^All 3$/ });
+		const offline = within(status).getByRole('button', { name: /^Offline 1$/ });
+		expect(all).toHaveAttribute('aria-pressed', 'true');
+		expect(offline).toHaveAttribute('aria-pressed', 'false');
+
+		await fireEvent.click(offline);
+		expect(offline).toHaveAttribute('aria-pressed', 'true');
+		expect(all).toHaveAttribute('aria-pressed', 'false');
+		await waitFor(() => expect(screen.getByText(/Showing 1 of 3/)).toBeInTheDocument());
+
+		const band = screen.getByRole('group', { name: 'Band filter' });
+		expect(within(band).getByRole('button', { name: /^All bands$/ })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+		expect(screen.getByRole('group', { name: 'Connection type filter' })).toBeInTheDocument();
+	});
+
+	it('shows the bulk bar with an unverified note only in selection mode', async () => {
+		await renderLoaded();
+		expect(screen.queryByRole('region', { name: 'Bulk actions' })).toBeNull();
+
+		const select = screen.getByRole('button', { name: /^Select$/ });
+		expect(select).toHaveAttribute('aria-pressed', 'false');
+		await fireEvent.click(select);
+
+		const bar = screen.getByRole('region', { name: 'Bulk actions' });
+		expect(within(bar).getByText('0 selected')).toBeInTheDocument();
+		expect(within(bar).getByRole('button', { name: /Block selected/ })).toBeDisabled();
+		expect(within(bar).getByText(/not verified/)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /Cancel selection/ })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
 	});
 
 	it('filters by field-scoped search (device=)', async () => {
 		await renderLoaded();
 
-		const search = screen.getByPlaceholderText(/Search devices/);
+		const search = screen.getByLabelText('Search devices');
 		await fireEvent.input(search, { target: { value: 'device=laptop' } });
 
-		await waitFor(() => expect(screen.getByText('1 filtered')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText(/Showing 1 of 3/)).toBeInTheDocument());
 		expect(screen.getByText('Laptop')).toBeInTheDocument();
 		expect(screen.queryByText('iPhone')).not.toBeInTheDocument();
 	});
@@ -146,18 +186,18 @@ describe('DeviceList', () => {
 	it('clearing the search restores the full list', async () => {
 		await renderLoaded();
 
-		const search = screen.getByPlaceholderText(/Search devices/);
+		const search = screen.getByLabelText('Search devices');
 		await fireEvent.input(search, { target: { value: 'ip=10.0.5' } });
-		await waitFor(() => expect(screen.getByText('0 filtered')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText(/Showing 0 of 3/)).toBeInTheDocument());
 
 		await fireEvent.click(screen.getByTitle('Clear search'));
-		await waitFor(() => expect(screen.getByText('3 filtered')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText(/Showing 3 of 3/)).toBeInTheDocument());
 	});
 
 	it('sorts via the keyboard-accessible column header and updates aria-sort', async () => {
 		await renderLoaded();
 
-		const ipHeader = () => screen.getByRole('columnheader', { name: /^IP Address/ });
+		const ipHeader = () => screen.getByRole('columnheader', { name: /^IP address/ });
 		const sortButton = () => within(ipHeader()).getByRole('button');
 
 		expect(ipHeader()).toHaveAttribute('aria-sort', 'none');
@@ -182,7 +222,7 @@ describe('DeviceList', () => {
 		await fireEvent.click(screen.getByLabelText('Select row dev-3'), { shiftKey: true });
 
 		await waitFor(() =>
-			expect(screen.getByRole('button', { name: /Assign to Profile \(3\)/ })).toBeInTheDocument()
+			expect(screen.getByRole('button', { name: /Assign to profile \(3\)/ })).toBeInTheDocument()
 		);
 	});
 
@@ -191,7 +231,7 @@ describe('DeviceList', () => {
 		expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument();
 	});
 
-	// Skeleton-first loading (phase-6.0-revamp.md § 6.1/6.2 Tier 3, WP9): the table shows a
+	// Skeleton-first loading: the table shows a
 	// row-shaped skeleton only while there is no data yet, and keeps rendering existing rows
 	// (stale-while-revalidate) while a refresh is in flight.
 	it('shows a skeleton, not an empty table, before the first fetch resolves', async () => {
@@ -207,7 +247,7 @@ describe('DeviceList', () => {
 		expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
 		expect(screen.queryByRole('table')).toBeNull();
 
-		await waitFor(() => expect(screen.getByText('3 filtered')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText(/Showing 3 of 3/)).toBeInTheDocument());
 		expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
 	});
 

@@ -1,6 +1,5 @@
 /**
- * Tests for the profile-devices table after the DataTable migration
- * (phase-6.0-revamp.md § 6.2 Tier 2 / § 7 WP3).
+ * Tests for the profile-devices table after the DataTable migration.
  *
  * `$app/state`'s `page` is mocked here to supply a route param, since the shared stub in
  * tests/mocks/app-state.ts always resolves `params` to `{}` (see that file's own comment).
@@ -59,7 +58,7 @@ beforeAll(async () => {
 	Page = (await import('./+page.svelte')).default;
 }, 60000);
 
-// R2 (WP5 reviewer fix): the row no longer carries `onRowClick`/`role="button"` - a nested
+// R2: the row no longer carries `onRowClick`/`role="button"` - a nested
 // <button> (the device-name link) inside an interactive row is invalid a11y. Body rows are
 // still read via `querySelector` (not `getAllByRole('row')`) purely because that's simplest
 // given the existing helper shape, not because of any residual role override.
@@ -90,12 +89,12 @@ describe('profile detail page - devices list view', () => {
 	async function renderListView() {
 		render(Page);
 		await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
-		await fireEvent.click(screen.getByTitle('List view'));
+		await fireEvent.click(screen.getByRole('button', { name: 'List' }));
 		await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
 	}
 
 	// 15s timeout (default 5s): the profile detail page now also pulls in
-	// InsightsCard/DataUsageMiniCard (phase-6.0-revamp.md § 7 WP6, deliverable
+	// InsightsCard/DataUsageMiniCard (deliverable
 	// 6/7), which transitively load Chart.js - the first cold transform of
 	// that tree inside this test's dynamic `importPage()` can exceed 5s.
 	it('defaults to sorting by name ascending', async () => {

@@ -2,16 +2,20 @@
   NetworkHealthCard
 
   Network detail "Network Health" section - renders the arbitrary `network.health` object
-  returned by the API as status tiles. Extracted from routes/network/[id]/+page.svelte
-  (WP5 decomposition), including its formatting helpers (acronym map, label/value/status
+  returned by the API as status tiles. Extracted from routes/network/[id]/+page.svelte,
+  including its formatting helpers (acronym map, label/value/status
   inference), which are used nowhere else in the route.
 -->
 <script lang="ts">
+	import Card from '$components/common/Card.svelte';
+	import StatusBadge from '$components/common/StatusBadge.svelte';
+
 	interface Props {
 		health: Record<string, unknown>;
+		class?: string;
 	}
 
-	let { health }: Props = $props();
+	let { health, class: className }: Props = $props();
 
 	const ACRONYM_MAP: Record<string, string> = {
 		dns: 'DNS',
@@ -95,284 +99,89 @@
 		return 'neutral';
 	}
 
-	function getStatusIcon(status: 'good' | 'warning' | 'bad' | 'neutral'): string {
-		switch (status) {
-			case 'good':
-				return '●';
-			case 'warning':
-				return '◐';
-			case 'bad':
-				return '○';
-			default:
-				return '◌';
-		}
+	const TONES = { good: 'success', warning: 'warning', bad: 'danger', neutral: 'neutral' } as const;
+
+	/** Readable value: "connected" -> "Connected", true -> "Yes", 99.95 (a percentage key) -> "99.95%". */
+	function humanValue(key: string, val: unknown): string {
+		if (val === null || val === undefined || val === '') return '—';
+		if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+		if (typeof val === 'number') return /percent/i.test(key) ? `${val}%` : val.toLocaleString();
+		if (typeof val === 'object') return formatValue(val);
+		const text = String(val).replace(/_/g, ' ').trim();
+		const lower = text.toLowerCase();
+		if (lower === 'green') return 'Good';
+		if (lower === 'yellow') return 'Degraded';
+		if (lower === 'red') return 'Down';
+		return lower.charAt(0).toUpperCase() + lower.slice(1);
 	}
+
+	function toneOf(val: unknown) {
+		if (typeof val === 'string') {
+			const lower = val.toLowerCase();
+			if (lower === 'green') return 'success';
+			if (lower === 'yellow') return 'warning';
+			if (lower === 'red') return 'danger';
+		}
+		return TONES[getHealthStatus(val)];
+	}
+
+	/** Values that read as a state get a status dot and text; plain numbers stay plain. */
+	function isState(val: unknown): boolean {
+		return typeof val === 'boolean' || typeof val === 'string';
+	}
+
+	let flat = $derived(
+		Object.entries(health ?? {}).filter(
+			([, value]) => value !== null && value !== undefined && typeof value !== 'object'
+		)
+	);
+	let nested = $derived(
+		Object.entries(health ?? {}).filter(
+			([, value]) => value !== null && typeof value === 'object' && !Array.isArray(value)
+		) as [string, Record<string, unknown>][]
+	);
 </script>
 
+{#snippet valueCell(key: string, value: unknown)}
+	{#if isState(value)}
+		<StatusBadge
+			variant="status"
+			status={String(value)}
+			tone={toneOf(value)}
+			label={humanValue(key, value)}
+		/>
+	{:else}
+		<span class="num">{humanValue(key, value)}</span>
+	{/if}
+{/snippet}
+
 {#if health && Object.keys(health).length > 0}
-	<section class="card info-card health-section">
-		<h2>Network Health</h2>
-		<div class="health-grid">
-			{#each Object.entries(health) as [key, value]}
-				{@const status = getHealthStatus(value)}
-				{#if typeof value === 'boolean'}
-					<div class="health-tile" class:status-good={value} class:status-bad={!value}>
-						<div class="health-tile-icon">
-							<span class="status-ring {status}">{getStatusIcon(status)}</span>
+	<Card title="Network health" meta="Reported by the eero cloud" class={className}>
+		<div class="stack">
+			{#if flat.length > 0}
+				<dl class="kv">
+					{#each flat as [key, value] (key)}
+						<div>
+							<dt>{formatLabel(key)}</dt>
+							<dd>{@render valueCell(key, value)}</dd>
 						</div>
-						<div class="health-tile-content">
-							<span class="health-tile-label">{formatLabel(key)}</span>
-							<span class="health-tile-status {status}">{value ? 'Active' : 'Inactive'}</span>
-						</div>
-					</div>
-				{:else if typeof value === 'object' && value !== null}
-					{@const parsed = formatHealthObject(value)}
-					<div class="health-tile health-tile-complex">
-						<div class="health-tile-header">
-							<span class="health-tile-label">{formatLabel(key)}</span>
-						</div>
-						<div class="health-tile-details">
-							{#each parsed.entries as [subKey, subVal]}
-								{@const subStatus = getHealthStatus(subVal)}
-								<div class="health-detail-row">
-									<span class="detail-key">{formatLabel(subKey)}</span>
-									<span class="detail-value {subStatus}">
-										<span class="detail-dot {subStatus}"></span>
-										{formatValue(subVal)}
-									</span>
-								</div>
-							{/each}
-						</div>
-					</div>
-				{:else if value !== null && value !== undefined}
-					{@const valStatus = getHealthStatus(value)}
-					<div class="health-tile">
-						<div class="health-tile-icon">
-							<span class="status-ring {valStatus}">{getStatusIcon(valStatus)}</span>
-						</div>
-						<div class="health-tile-content">
-							<span class="health-tile-label">{formatLabel(key)}</span>
-							<span class="health-tile-status {valStatus}">{value}</span>
-						</div>
-					</div>
-				{/if}
+					{/each}
+				</dl>
+			{/if}
+			{#each nested as [key, value] (key)}
+				{@const parsed = formatHealthObject(value)}
+				<div class="subsection">
+					<h3 class="t-eyebrow">{formatLabel(key)}</h3>
+					<dl class="kv">
+						{#each parsed.entries as [subKey, subVal] (subKey)}
+							<div>
+								<dt>{formatLabel(subKey)}</dt>
+								<dd>{@render valueCell(subKey, subVal)}</dd>
+							</div>
+						{/each}
+					</dl>
+				</div>
 			{/each}
 		</div>
-	</section>
+	</Card>
 {/if}
-
-<style>
-	.info-card {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.info-card h2 {
-		font-size: 1rem;
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.health-section {
-		grid-column: span 2;
-	}
-
-	.health-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-		gap: var(--space-3);
-	}
-
-	.health-tile {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		background-color: var(--color-bg-primary);
-		border-radius: var(--radius-lg);
-		border: 1px solid var(--color-border-muted);
-		transition:
-			border-color var(--transition-fast),
-			transform var(--transition-fast);
-	}
-
-	.health-tile:hover {
-		border-color: var(--color-border);
-		transform: translateY(-1px);
-	}
-
-	.health-tile.status-good {
-		border-left: 3px solid var(--color-success);
-	}
-
-	.health-tile.status-bad {
-		border-left: 3px solid var(--color-danger);
-	}
-
-	.health-tile-icon {
-		flex-shrink: 0;
-	}
-
-	.status-ring {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 36px;
-		height: 36px;
-		border-radius: 50%;
-		font-size: 1.25rem;
-		font-weight: 600;
-	}
-
-	.status-ring.good {
-		background: var(--color-success-bg);
-		color: var(--color-success);
-	}
-
-	.status-ring.bad {
-		background: var(--color-danger-bg);
-		color: var(--color-danger);
-	}
-
-	.status-ring.warning {
-		background: var(--color-warning-bg);
-		color: var(--color-warning);
-	}
-
-	.status-ring.neutral {
-		background: var(--color-bg-tertiary);
-		color: var(--color-text-muted);
-	}
-
-	.health-tile-content {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-
-	.health-tile-label {
-		font-size: 0.8125rem;
-		font-weight: 500;
-		color: var(--color-text-primary);
-		line-height: 1.3;
-	}
-
-	.health-tile-status {
-		font-size: 0.75rem;
-		font-weight: 500;
-	}
-
-	.health-tile-status.good {
-		color: var(--color-success);
-	}
-
-	.health-tile-status.bad {
-		color: var(--color-danger);
-	}
-
-	.health-tile-status.warning {
-		color: var(--color-warning);
-	}
-
-	.health-tile-status.neutral {
-		color: var(--color-text-secondary);
-	}
-
-	.health-tile-complex {
-		flex-direction: column;
-		align-items: stretch;
-		gap: var(--space-3);
-		border-left: 3px solid var(--color-accent);
-	}
-
-	.health-tile-header {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.health-tile-header .health-tile-label {
-		font-size: 0.875rem;
-		font-weight: 600;
-	}
-
-	.health-tile-details {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.health-detail-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		padding: var(--space-2) var(--space-3);
-		background: var(--color-bg-secondary);
-		border-radius: var(--radius-sm);
-	}
-
-	.detail-key {
-		font-size: 0.75rem;
-		color: var(--color-text-secondary);
-	}
-
-	.detail-value {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.8125rem;
-		font-weight: 500;
-	}
-
-	.detail-dot {
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-	}
-
-	.detail-dot.good {
-		background: var(--color-success);
-		box-shadow: 0 0 4px var(--color-success);
-	}
-
-	.detail-dot.bad {
-		background: var(--color-danger);
-		box-shadow: 0 0 4px var(--color-danger);
-	}
-
-	.detail-dot.warning {
-		background: var(--color-warning);
-	}
-
-	.detail-dot.neutral {
-		background: var(--color-text-muted);
-	}
-
-	.detail-value.good {
-		color: var(--color-success);
-	}
-
-	.detail-value.bad {
-		color: var(--color-danger);
-	}
-
-	.detail-value.warning {
-		color: var(--color-warning);
-	}
-
-	.detail-value.neutral {
-		color: var(--color-text-primary);
-	}
-
-	@media (max-width: 768px) {
-		.health-section {
-			grid-column: span 1;
-		}
-
-		.health-grid {
-			grid-template-columns: 1fr;
-		}
-	}
-</style>

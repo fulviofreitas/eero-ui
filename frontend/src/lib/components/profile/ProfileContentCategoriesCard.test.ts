@@ -69,9 +69,9 @@ describe('ProfileContentCategoriesCard', () => {
 	it('renders 10 toggles when DNS policies are enabled and writes are allowed', async () => {
 		await renderEnabled();
 
-		expect(screen.getAllByRole('checkbox')).toHaveLength(10);
-		expect(screen.getByRole('checkbox', { name: 'SafeSearch' })).toBeChecked();
-		expect(screen.getByRole('checkbox', { name: 'Gaming' })).not.toBeChecked();
+		expect(screen.getAllByRole('switch')).toHaveLength(10);
+		expect(screen.getByRole('switch', { name: 'SafeSearch' })).toBeChecked();
+		expect(screen.getByRole('switch', { name: 'Gaming' })).not.toBeChecked();
 	});
 
 	it('capable but not enabled: shows an informational note and no toggles', async () => {
@@ -83,7 +83,7 @@ describe('ProfileContentCategoriesCard', () => {
 		await waitFor(() =>
 			expect(screen.getByText(/DNS policies are not enabled/)).toBeInTheDocument()
 		);
-		expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+		expect(screen.queryAllByRole('switch')).toHaveLength(0);
 	});
 
 	it('not capable: shows the unavailable note and no toggles', async () => {
@@ -93,7 +93,7 @@ describe('ProfileContentCategoriesCard', () => {
 		await waitFor(() =>
 			expect(screen.getByText(/not available on this network/)).toBeInTheDocument()
 		);
-		expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+		expect(screen.queryAllByRole('switch')).toHaveLength(0);
 	});
 
 	it('gate off: no write controls, read-only readout and operator note instead', async () => {
@@ -104,7 +104,7 @@ describe('ProfileContentCategoriesCard', () => {
 		await waitFor(() =>
 			expect(screen.getByLabelText('Current content categories')).toBeInTheDocument()
 		);
-		expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+		expect(screen.queryAllByRole('switch')).toHaveLength(0);
 		expect(screen.getAllByRole('note').length).toBeGreaterThan(0);
 	});
 
@@ -118,7 +118,7 @@ describe('ProfileContentCategoriesCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('checkbox', { name: 'Gaming' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Gaming' }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -129,16 +129,16 @@ describe('ProfileContentCategoriesCard', () => {
 		expect((dialog!.details ?? []).join(' ')).toMatch(/nodes restart/);
 		expect(puts).toBe(0);
 		// Pessimistic: the checkbox did not move.
-		expect(screen.getByRole('checkbox', { name: 'Gaming' })).not.toBeChecked();
+		expect(screen.getByRole('switch', { name: 'Gaming' })).not.toBeChecked();
 	});
 
 	it('confirming applies the change and reflects the read-back', async () => {
 		await renderEnabled();
 
-		await fireEvent.click(screen.getByRole('checkbox', { name: 'Gaming' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Gaming' }));
 		await get(confirmDialog)!.onConfirm();
 
-		await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Gaming' })).toBeChecked());
+		await waitFor(() => expect(screen.getByRole('switch', { name: 'Gaming' })).toBeChecked());
 		expect(get(uiStore).toasts.some((t) => t.type === 'success')).toBe(true);
 	});
 
@@ -155,13 +155,13 @@ describe('ProfileContentCategoriesCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('checkbox', { name: 'Gaming' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Gaming' }));
 		await get(confirmDialog)!.onConfirm();
 
 		await waitFor(() => expect(get(uiStore).toasts.some((t) => t.type === 'warning')).toBe(true));
 		expect(get(uiStore).toasts.some((t) => t.type === 'success')).toBe(false);
 		expect(screen.getByRole('alert')).toHaveTextContent(/did not apply/);
-		expect(screen.getByRole('checkbox', { name: 'Gaming' })).not.toBeChecked();
+		expect(screen.getByRole('switch', { name: 'Gaming' })).not.toBeChecked();
 	});
 
 	it('409 dns_policies_disabled shows the specific error and falls back to the info state', async () => {
@@ -175,7 +175,7 @@ describe('ProfileContentCategoriesCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('checkbox', { name: 'Gaming' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Gaming' }));
 		await get(confirmDialog)!.onConfirm();
 
 		await waitFor(() =>
@@ -186,7 +186,7 @@ describe('ProfileContentCategoriesCard', () => {
 				)
 			).toBe(true)
 		);
-		await waitFor(() => expect(screen.queryAllByRole('checkbox')).toHaveLength(0));
+		await waitFor(() => expect(screen.queryAllByRole('switch')).toHaveLength(0));
 		expect(screen.getByRole('note')).toHaveTextContent(/DNS policies are not enabled/);
 	});
 
@@ -201,7 +201,7 @@ describe('ProfileContentCategoriesCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('checkbox', { name: 'Gaming' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Gaming' }));
 		await get(confirmDialog)!.onConfirm();
 
 		await waitFor(() =>
@@ -211,6 +211,6 @@ describe('ProfileContentCategoriesCard', () => {
 				)
 			).toBe(true)
 		);
-		expect(screen.getAllByRole('checkbox')).toHaveLength(10);
+		expect(screen.getAllByRole('switch')).toHaveLength(10);
 	});
 });

@@ -1,7 +1,7 @@
 <!--
   ChannelUtilizationCard
 
-  Network Diagnostics tab card (phase-6.0-revamp.md § 7 WP6, deliverable 8):
+  Network Diagnostics tab card:
   Wi-Fi channel utilisation (`GET /networks/{id}/channel-utilization`) with a
   band selector, an eero selector and a time range. `eero_id` is an integer
   in the backend, distinct from the eero's opaque `id`/`url` string - options
@@ -21,8 +21,9 @@
 	import Card from '$components/common/Card.svelte';
 	import TimeRangeSelector from '$components/common/TimeRangeSelector.svelte';
 	import ErrorState from '$components/common/ErrorState.svelte';
+	import EmptyState from '$components/common/EmptyState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
-	import GenericRecordList from '$components/common/GenericRecordList.svelte';
+	import RecordTable from './RecordTable.svelte';
 
 	interface Props {
 		networkId: string;
@@ -112,25 +113,32 @@
 	});
 </script>
 
-<Card title="Channel Utilisation">
+<Card title="Channel utilisation">
 	{#snippet actions()}
 		<TimeRangeSelector options={rangeOptions} value={cu.range} onChange={(r) => load(r)} />
 	{/snippet}
 
-	<div class="filters">
-		<label class="filter">
-			<span class="text-muted text-sm">Band</span>
-			<select value={cu.band ?? ''} onchange={(e) => handleBandChange(e.currentTarget.value)}>
+	<div class="row filters">
+		<div class="field">
+			<label class="field-label" for="cu-band">Band</label>
+			<select
+				id="cu-band"
+				class="select select-auto"
+				value={cu.band ?? ''}
+				onchange={(e) => handleBandChange(e.currentTarget.value)}
+			>
 				<option value="">All bands</option>
 				{#each bandOptions as option (option.value)}
 					<option value={option.value}>{option.label}</option>
 				{/each}
 			</select>
-		</label>
+		</div>
 		{#if eeroOptions.length > 0}
-			<label class="filter">
-				<span class="text-muted text-sm">Eero</span>
+			<div class="field">
+				<label class="field-label" for="cu-eero">eero</label>
 				<select
+					id="cu-eero"
+					class="select select-auto"
 					value={cu.eeroId === null ? '' : String(cu.eeroId)}
 					onchange={(e) => handleEeroChange(e.currentTarget.value)}
 				>
@@ -139,46 +147,29 @@
 						<option value={option.value}>{option.label}</option>
 					{/each}
 				</select>
-			</label>
+			</div>
 		{/if}
 	</div>
 
 	{#if cu.loading && !cu.data}
 		<Skeleton variant="table-rows" rows={3} columns={3} />
 	{:else if cu.unavailable}
-		<p class="text-muted text-sm">
-			Channel utilisation is not available on this network right now.
-		</p>
+		<EmptyState compact title="Channel utilisation is not available on this network right now" />
 	{:else if cu.error}
 		<ErrorState message={cu.error} onRetry={() => load()} />
 	{:else}
-		<GenericRecordList
+		<RecordTable
+			id="channel-utilisation"
+			label="Channel utilisation"
 			{records}
 			emptyTitle="No channel utilisation data"
-			recordLabel={(_r, i) => `Sample ${i + 1}`}
 		/>
 	{/if}
 </Card>
 
 <style>
 	.filters {
-		display: flex;
-		gap: var(--space-4);
+		flex-wrap: wrap;
 		margin-bottom: var(--space-4);
-	}
-
-	.filter {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
-
-	.filter select {
-		padding: var(--space-1) var(--space-2);
-		border: 1px solid var(--color-border);
-		background: var(--color-bg-primary);
-		border-radius: var(--radius-sm);
-		color: var(--color-text-primary);
-		font-size: 0.8rem;
 	}
 </style>

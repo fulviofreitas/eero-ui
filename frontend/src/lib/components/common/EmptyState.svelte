@@ -1,8 +1,9 @@
 <!--
   EmptyState
 
-  Standard "nothing here" placeholder for lists/tables — replaces bespoke empty-state markup
-  in DeviceList and elsewhere.
+  The one "nothing here" block (app.css `.state`): an icon, a title saying what would appear
+  here, one line of explanation and, optionally, the one action that fills it. `compact` trims
+  the padding for use inside small cards.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -14,54 +15,19 @@
 		title: string;
 		description?: string;
 		action?: Snippet;
+		compact?: boolean;
 	}
 
-	let { icon = 'inbox', title, description, action }: Props = $props();
+	let { icon = 'inbox', title, description, action, compact = false }: Props = $props();
 </script>
 
-<div class="empty-state">
-	<span class="empty-icon"><Icon name={icon} size={32} /></span>
-	<p class="empty-title">{title}</p>
+<div class={['state', compact && 'compact'].filter(Boolean).join(' ')}>
+	<span class="icon-wrap"><Icon name={icon} size={20} /></span>
+	<p class="state-title">{title}</p>
 	{#if description}
-		<p class="empty-description text-muted">{description}</p>
+		<p class="state-body">{description}</p>
 	{/if}
 	{#if action}
-		<div class="empty-action">
-			{@render action()}
-		</div>
+		{@render action()}
 	{/if}
 </div>
-
-<style>
-	.empty-state {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-2);
-		padding: var(--space-12);
-		text-align: center;
-		color: var(--color-text-secondary);
-	}
-
-	.empty-icon {
-		color: var(--color-text-muted);
-		margin-bottom: var(--space-2);
-	}
-
-	.empty-title {
-		margin: 0;
-		font-weight: 500;
-		color: var(--color-text-primary);
-	}
-
-	.empty-description {
-		margin: 0;
-		font-size: var(--text-sm);
-		max-width: 320px;
-	}
-
-	.empty-action {
-		margin-top: var(--space-2);
-	}
-</style>

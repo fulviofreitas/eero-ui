@@ -1,5 +1,5 @@
 /**
- * Tests for NetworkScanCard (phase-6.0-revamp.md § 7 WP6, deliverable 6).
+ * Tests for NetworkScanCard.
  *
  * Coverage:
  * - renders scan entries once loaded

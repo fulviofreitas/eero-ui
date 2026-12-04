@@ -1,6 +1,5 @@
 /**
- * Tests for NetworkPasswordCard (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 12: network Wi-Fi password set/clear).
+ * Tests for NetworkPasswordCard (network Wi-Fi password set/clear).
  *
  * Coverage:
  * - Generate fills the password field with a 16-character value
@@ -30,7 +29,7 @@ describe('NetworkPasswordCard', () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
 
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		expect(input.value).toHaveLength(16);
 	});
 
@@ -52,7 +51,7 @@ describe('NetworkPasswordCard', () => {
 		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 
 		expect(get(confirmDialog)).not.toBeNull();
 		expect(putCalls).toBe(0);
@@ -73,10 +72,10 @@ describe('NetworkPasswordCard', () => {
 		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		const generated = input.value;
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
@@ -87,10 +86,10 @@ describe('NetworkPasswordCard', () => {
 
 	it('disables Clear until the open-network acknowledgement checkbox is checked', async () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
-		expect(screen.getByRole('button', { name: 'Clear Password' })).toBeDisabled();
+		expect(screen.getByRole('button', { name: 'Clear password' })).toBeDisabled();
 
 		await fireEvent.click(screen.getByRole('checkbox'));
-		expect(screen.getByRole('button', { name: 'Clear Password' })).not.toBeDisabled();
+		expect(screen.getByRole('button', { name: 'Clear password' })).not.toBeDisabled();
 	});
 
 	it('Clear goes through ConfirmDialog carrying "network becomes OPEN" wording', async () => {
@@ -111,7 +110,7 @@ describe('NetworkPasswordCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Clear Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear password' }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -125,7 +124,7 @@ describe('NetworkPasswordCard', () => {
 
 	it('S3: input is type=password by default, auto-reveals after Generate, and toggles back', async () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		expect(input.type).toBe('password');
 		expect(input.autocomplete).toBe('new-password');
 
@@ -141,10 +140,10 @@ describe('NetworkPasswordCard', () => {
 	it('S3: clears the password field when the Set confirmation is cancelled', async () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		expect(input.value).toHaveLength(16);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 		const dialog = get(confirmDialog);
 		dialog!.onCancel?.();
 
@@ -163,7 +162,7 @@ describe('NetworkPasswordCard', () => {
 		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 

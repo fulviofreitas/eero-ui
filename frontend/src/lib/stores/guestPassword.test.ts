@@ -1,6 +1,5 @@
 /**
- * Tests for the guest network password store (phase-6.0-revamp.md § 7 WP6,
- * deliverable 2).
+ * Tests for the guest network password store.
  *
  * Coverage:
  * - fetch loads the current guest network status

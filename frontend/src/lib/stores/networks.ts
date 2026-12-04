@@ -23,9 +23,9 @@ interface NetworksState {
 /**
  * State for an in-progress or completed speed test on one network.
  *
- * Speed test is a **Verified** write (plan § 5), but its result is not in
+ * Speed test is a **Verified** write, but its result is not in
  * the POST response on eero-api v8 - `run_speed_test` returns 202 with
- * `data: null` (plan decision 4). The store starts the test, then polls
+ * `data: null`. The store starts the test, then polls
  * `GET /networks/{id}/speedtests?limit=1` every 5s for up to 90s, comparing
  * the polled result's timestamp against the time the test was started so a
  * stale (pre-test) history entry is never mistaken for the new result.
@@ -304,14 +304,14 @@ function createNetworksStore() {
 		/**
 		 * Rename a network.
 		 *
-		 * Settings-class write (plan § 5): a rename is assumed to reboot the
-		 * mesh (decision 5), so this is pessimistic, runs under the shared
-		 * per-network `settingsLock` (also used by `dns.ts` - both PUT the
-		 * same `settings` link and must never overlap), and skips the write
+		 * Settings-class write: a rename is assumed to restart the mesh, so
+		 * this is pessimistic, runs under the shared per-network
+		 * `settingsLock` (also used by `dns.ts` - both PUT the same
+		 * `settings` link and must never overlap), and skips the write
 		 * entirely - client-side, before ever touching the lock or the API -
-		 * when the requested name matches the current one. The confirmation
-		 * dialog naming the reboot lives in the calling component, matching
-		 * the DNS settings card's pattern.
+		 * when the requested name matches the current one. There is no
+		 * separate confirm dialog: the calling rename dialog shows the
+		 * restart and "not verified" notes inline, and Save writes directly.
 		 */
 		async renameNetwork(
 			networkId: string,
@@ -341,8 +341,8 @@ function createNetworksStore() {
 		/**
 		 * Run a speed test and poll for its result.
 		 *
-		 * Verified write (plan § 5) - the POST itself is safe to fire, but its
-		 * result is not in the response (decision 4), so this polls
+		 * Verified write - the POST itself is safe to fire, but its
+		 * result is not in the response, so this polls
 		 * `GET /networks/{id}/speedtests?limit=1` every 5s for up to 90s,
 		 * accepting only a result timestamped at/after the server's
 		 * `started_at` (REVIEWER finding, High - never the browser's

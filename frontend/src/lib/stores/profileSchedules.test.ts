@@ -1,6 +1,5 @@
 /**
- * Tests for the profile schedules store (phase-6.0-revamp.md § 7 WP7,
- * family 1).
+ * Tests for the profile schedules store.
  *
  * Coverage:
  * - fetch loads the schedule list

@@ -1,69 +1,55 @@
 <!--
   TimeRangeSelector
 
-  Extracted from the byte-identical `.time-range-selector` markup duplicated across
-  SpeedtestChart, ClientCountChart and BandwidthChart. Generic over the option value type so
-  each caller keeps its own literal union (`'24h' | '7d' | '30d'`, etc.).
+  Time-range toggle for charts, rendered by SegmentedControl. Generic over the option value type
+  so each caller keeps its own literal union (`'24h' | '7d' | '30d'`, etc.).
+
+  Time ranges always come from one set, in one order: 1h, 6h, 24h, 7d, 30d. Options are shown in
+  that order whatever order the caller passes them in; `timeRangeOptions(['24h', '7d'])` builds
+  an options list from that set.
 -->
+<script module lang="ts">
+	export const TIME_RANGES = ['1h', '6h', '24h', '7d', '30d'] as const;
+	export type TimeRange = (typeof TIME_RANGES)[number];
+
+	/** Options for the given ranges, in canonical order, labelled as the range itself. */
+	export function timeRangeOptions<V extends TimeRange>(
+		values: readonly V[]
+	): { value: V; label: string }[] {
+		return TIME_RANGES.filter((r): r is V => (values as readonly string[]).includes(r)).map(
+			(value) => ({ value, label: value })
+		);
+	}
+
+	function rangeOrder(value: string): number {
+		const index = (TIME_RANGES as readonly string[]).indexOf(value);
+		return index === -1 ? TIME_RANGES.length : index;
+	}
+</script>
+
 <script lang="ts" generics="T extends string">
-	interface RangeOption<T> {
-		value: T;
+	import SegmentedControl from './SegmentedControl.svelte';
+
+	interface RangeOption<V> {
+		value: V;
 		label: string;
 	}
 
-	interface Props<T> {
+	interface Props {
 		options: RangeOption<T>[];
 		value: T;
 		onChange: (value: T) => void;
-		/** Accessible name for the group; defaults to a generic label. */
+		/** Accessible name for the group; defaults to "Time range". */
 		label?: string;
 	}
 
-	let { options, value, onChange, label = 'Time range' }: Props<T> = $props();
+	let { options, value, onChange, label = 'Time range' }: Props = $props();
+
+	const items = $derived(
+		[...options]
+			.sort((a, b) => rangeOrder(a.value) - rangeOrder(b.value))
+			.map((o) => ({ id: o.value, label: o.label }))
+	);
 </script>
 
-<div class="time-range-selector" role="group" aria-label={label}>
-	{#each options as option (option.value)}
-		<button
-			type="button"
-			class:active={value === option.value}
-			aria-pressed={value === option.value}
-			onclick={() => onChange(option.value)}
-		>
-			{option.label}
-		</button>
-	{/each}
-</div>
-
-<style>
-	.time-range-selector {
-		display: flex;
-		gap: var(--space-1);
-	}
-
-	.time-range-selector button {
-		padding: var(--space-1) var(--space-3);
-		border: 1px solid var(--color-border);
-		background: var(--color-bg-primary);
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		font-size: 0.75rem;
-		font-weight: 500;
-		color: var(--color-text-secondary);
-		transition:
-			background-color var(--transition-fast),
-			border-color var(--transition-fast),
-			color var(--transition-fast);
-	}
-
-	.time-range-selector button:hover {
-		background: var(--color-bg-tertiary);
-		color: var(--color-text-primary);
-	}
-
-	.time-range-selector button.active {
-		background: var(--color-accent);
-		color: var(--color-on-accent);
-		border-color: var(--color-accent);
-	}
-</style>
+<SegmentedControl {items} {value} {onChange} {label} />

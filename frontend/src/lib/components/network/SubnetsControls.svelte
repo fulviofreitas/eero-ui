@@ -1,8 +1,7 @@
 <!--
   SubnetsControls
 
-  WP8 settings-class write controls for the "subnets" family
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 9): edit and delete for
+  Settings-class write controls for the "subnets" family: edit and delete for
   non-main subnets. Attaches to SecurityWanCard's `subnetsControls` snippet
   seam.
 
@@ -23,16 +22,14 @@
 
 	interface Props {
 		networkId: string;
-		/** Suppress this control's own "disabled by operator" note - the parent card renders one summary note instead. */
-		silent?: boolean;
 	}
 
-	let { networkId, silent = false }: Props = $props();
+	let { networkId }: Props = $props();
 
 	const MAIN_SUBNET_TYPE = 'main';
 	const REBOOT_DETAILS = [
 		'Every eero on this network will restart, and all connected devices will lose internet ' +
-			'access for a minute or two.',
+			'access for a short time.',
 		'If you are connected to this network right now, you will lose your own connection while ' +
 			'it restarts.'
 	];
@@ -164,16 +161,16 @@
 	}
 </script>
 
-<ExperimentalGate {silent}>
-	<div class="subnets-controls">
+<ExperimentalGate>
+	<div class="stack">
 		{#if editableSubnets.length === 0}
-			<p class="text-muted text-sm">No non-main subnets to edit.</p>
+			<p class="t-meta">No other subnets to edit.</p>
 		{:else}
-			<div class="control-group">
-				<label class="control-label" for="subnet-select-{networkId}">Subnet</label>
+			<div class="field subnet-field">
+				<label class="field-label" for="subnet-select-{networkId}">Edit subnet</label>
 				<select
 					id="subnet-select-{networkId}"
-					class="input"
+					class="select"
 					bind:value={selectedType}
 					disabled={wanState.applying}
 				>
@@ -187,42 +184,56 @@
 			</div>
 
 			{#if selectedType}
-				<div class="control-group">
-					<label class="control-label" for="subnet-name-{networkId}">Name</label>
-					<input
-						id="subnet-name-{networkId}"
-						class="input"
-						type="text"
-						bind:value={nameForm}
-						disabled={wanState.applying}
-					/>
+				<div class="form-grid">
+					<div class="field">
+						<label class="field-label" for="subnet-name-{networkId}">Name</label>
+						<input
+							id="subnet-name-{networkId}"
+							class="input"
+							type="text"
+							bind:value={nameForm}
+							disabled={wanState.applying}
+						/>
+					</div>
+					<div class="field">
+						<label class="field-label" for="subnet-rate-limit-{networkId}">Rate limit (%)</label>
+						<input
+							id="subnet-rate-limit-{networkId}"
+							class="input"
+							type="number"
+							min="0"
+							max="100"
+							bind:value={rateLimitForm}
+							disabled={wanState.applying}
+						/>
+					</div>
 				</div>
 
-				<div class="control-row">
-					<label class="checkbox-inline">
+				<div class="row">
+					<label class="check">
 						<input type="checkbox" bind:checked={enabledForm} disabled={wanState.applying} />
 						Enabled
 					</label>
-					<label class="checkbox-inline">
+					<label class="check">
 						<input type="checkbox" bind:checked={openNetworkForm} disabled={wanState.applying} />
 						Open network (no password)
 					</label>
-					<label class="checkbox-inline">
+					<label class="check">
 						<input type="checkbox" bind:checked={wanAccessForm} disabled={wanState.applying} />
 						WAN access
 					</label>
 				</div>
 
-				<div class="control-group">
-					<label class="control-label" for="subnet-password-{networkId}">
+				<div class="field">
+					<label class="field-label" for="subnet-password-{networkId}">
 						New password (leave blank to keep current)
 					</label>
-					<div class="password-input-row">
+					<div class="input-group">
 						<input
 							id="subnet-password-{networkId}"
 							class="input mono"
 							type={showPassword ? 'text' : 'password'}
-							placeholder="8-63 printable ASCII characters"
+							placeholder="8–63 printable ASCII characters"
 							bind:value={passwordForm}
 							disabled={wanState.applying}
 							autocomplete="new-password"
@@ -238,39 +249,26 @@
 					</div>
 				</div>
 
-				<div class="control-group">
-					<label class="control-label" for="subnet-rate-limit-{networkId}">Rate limit (%)</label>
-					<input
-						id="subnet-rate-limit-{networkId}"
-						class="input"
-						type="number"
-						min="0"
-						max="100"
-						bind:value={rateLimitForm}
-						disabled={wanState.applying}
-					/>
-				</div>
-
 				{#if submitError}
-					<p class="field-error">{submitError}</p>
+					<p class="field-error" role="alert">{submitError}</p>
 				{/if}
 
-				<div class="control-row">
+				<div class="row-between">
+					<Button
+						type="button"
+						variant="danger-outline"
+						onclick={requestDelete}
+						disabled={wanState.applying}
+					>
+						Delete subnet
+					</Button>
 					<Button
 						type="button"
 						variant="primary"
 						onclick={requestSave}
 						disabled={wanState.applying}
 					>
-						Save Subnet
-					</Button>
-					<Button
-						type="button"
-						variant="danger"
-						onclick={requestDelete}
-						disabled={wanState.applying}
-					>
-						Delete Subnet
+						Save subnet
 					</Button>
 				</div>
 			{/if}
@@ -279,49 +277,7 @@
 </ExperimentalGate>
 
 <style>
-	.subnets-controls {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-
-	.control-group {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.control-label {
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
-	}
-
-	.control-row {
-		display: flex;
-		gap: var(--space-3);
-		flex-wrap: wrap;
-		align-items: center;
-	}
-
-	.password-input-row {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.password-input-row input {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.checkbox-inline {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.875rem;
-	}
-
-	.field-error {
-		font-size: 0.75rem;
-		color: var(--color-danger);
+	.subnet-field {
+		max-width: 320px;
 	}
 </style>

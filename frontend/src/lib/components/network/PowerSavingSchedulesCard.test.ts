@@ -1,6 +1,5 @@
 /**
- * Tests for PowerSavingSchedulesCard (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 8). NOT settings-class - own sub-resource, no documented reboot
+ * Tests for PowerSavingSchedulesCard. NOT settings-class - own sub-resource, no documented reboot
  * behaviour.
  *
  * Coverage:
@@ -77,7 +76,7 @@ describe('PowerSavingSchedulesCard', () => {
 
 		await waitFor(() => expect(screen.getByText('Overnight')).toBeInTheDocument());
 
-		expect(screen.getByRole('button', { name: 'Add Schedule' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Add schedule' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
 		expect(screen.queryByRole('note')).not.toBeInTheDocument();

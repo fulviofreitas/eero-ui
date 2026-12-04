@@ -1,7 +1,8 @@
 <!--
-  Devices Page
-  
-  Full device list with filtering, search, and actions.
+  Devices
+
+  The device list with its header, search, filters, bulk actions and table (DeviceList owns all
+  of it, including the page header, because the counts and Refresh come from its stores).
 -->
 <script lang="ts">
 	import DeviceList from '$components/device/DeviceList.svelte';
@@ -11,25 +12,4 @@
 	<title>Devices | Eero Dashboard</title>
 </svelte:head>
 
-<div class="devices-page">
-	<header class="page-header">
-		<h1>Devices</h1>
-		<p class="text-muted">Manage all devices connected to your network</p>
-	</header>
-
-	<DeviceList />
-</div>
-
-<style>
-	.devices-page {
-		max-width: none;
-	}
-
-	.page-header {
-		margin-bottom: var(--space-6);
-	}
-
-	.page-header h1 {
-		margin-bottom: var(--space-1);
-	}
-</style>
+<DeviceList />

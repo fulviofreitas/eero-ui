@@ -1,173 +1,102 @@
 <!--
   EeroStatusClientsCard
 
-  Eero detail "Status" and "Connected Clients" cards. Extracted from
-  routes/eeros/[id]/+page.svelte (WP5 decomposition).
+  Eero detail "Status" and "Connected clients" facts (`.kv`), two span-4 cards of the page grid.
 -->
 <script lang="ts">
 	import type { EeroDetail } from '$api/types';
+	import Card from '$components/common/Card.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
-	import Icon from '$components/common/Icon.svelte';
-	import { getMeshQualityBars, getUniqueBands } from '#lib/utils/eero-format.js';
+	import MeshQuality from './MeshQuality.svelte';
+	import { eeroStatusKey } from './mesh-quality';
+	import { getUniqueBands } from '#lib/utils/eero-format.js';
+	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
 
 	interface Props {
 		eero: EeroDetail;
 	}
 
 	let { eero }: Props = $props();
+
+	let uplink = $derived(
+		eero.is_gateway ? 'Wired · internet' : eero.wired ? 'Wired backhaul' : 'Wireless backhaul'
+	);
 </script>
 
-<section class="card detail-card">
-	<h2>Status</h2>
-	<div class="info-grid">
-		<div class="info-item">
-			<span class="info-label">Status</span>
-			<span class="info-value">
-				<StatusBadge status={eero.status || 'unknown'} />
-			</span>
+<Card title="Status" class="span-4">
+	<dl class="kv">
+		<div>
+			<dt>Status</dt>
+			<dd><StatusBadge variant="status" status={eeroStatusKey(eero.status)} /></dd>
 		</div>
-		<div class="info-item">
-			<span class="info-label">Connection</span>
-			<span class="info-value">
-				<Icon name={eero.wired ? 'ethernet' : 'wifi'} size={14} />
-				{eero.wired ? 'Wired' : 'Wireless'}{eero.connection_type
-					? ` (${eero.connection_type})`
-					: ''}
-			</span>
+		<div>
+			<dt>Uplink</dt>
+			<dd>{uplink}</dd>
 		</div>
-		{#if !eero.is_gateway && eero.mesh_quality_bars != null}
-			<div class="info-item">
-				<span class="info-label">Mesh Quality</span>
-				<span class="info-value mesh-quality mono">
-					{getMeshQualityBars(eero.mesh_quality_bars)}
-					<span class="text-muted">({eero.mesh_quality_bars}/5)</span>
-				</span>
-			</div>
-		{/if}
-		<div class="info-item">
-			<span class="info-label">Heartbeat</span>
-			<span class="info-value">
-				{#if eero.heartbeat_ok === true}
-					<span class="text-success"><Icon name="check" size={14} /> OK</span>
-				{:else if eero.heartbeat_ok === false}
-					<span class="text-danger"><Icon name="x" size={14} /> Failed</span>
+		<div>
+			<dt>Mesh quality</dt>
+			<dd><MeshQuality bars={eero.mesh_quality_bars} /></dd>
+		</div>
+		<div>
+			<dt>Heartbeat</dt>
+			<dd>
+				{#if eero.heartbeat_ok === null}
+					—
+				{:else}
+					<StatusBadge
+						variant="status"
+						status={eero.heartbeat_ok ? 'online' : 'error'}
+						label={eero.heartbeat_ok
+							? `OK${eero.last_heartbeat ? ` · ${formatShortDateTime(eero.last_heartbeat)}` : ''}`
+							: 'Failed'}
+					/>
+				{/if}
+			</dd>
+		</div>
+		<div>
+			<dt>Firmware update</dt>
+			<dd>
+				{#if eero.update_available}
+					<span class="badge badge-warning">Update available</span>
+				{:else if eero.update_available === false}
+					Up to date
 				{:else}
 					—
 				{/if}
-			</span>
+			</dd>
 		</div>
-		{#if eero.update_available}
-			<div class="info-item">
-				<span class="info-label">Update</span>
-				<span class="info-value text-warning">
-					<Icon name="arrow-up" size={14} /> Update available
-				</span>
-			</div>
-		{/if}
-	</div>
-</section>
+	</dl>
+</Card>
 
-<section class="card detail-card">
-	<h2>Connected Clients</h2>
-	<div class="info-grid">
-		<div class="info-item">
-			<span class="info-label">Total Clients</span>
-			<span class="info-value">{eero.connected_clients_count ?? 0}</span>
+<Card title="Connected clients" class="span-4">
+	<dl class="kv">
+		<div>
+			<dt>Total</dt>
+			<dd class="num">{eero.connected_clients_count ?? 0}</dd>
 		</div>
-		{#if eero.connected_wireless_clients_count !== null}
-			<div class="info-item">
-				<span class="info-label"><Icon name="wifi" size={14} /> Wireless</span>
-				<span class="info-value">{eero.connected_wireless_clients_count}</span>
-			</div>
-		{/if}
-		{#if eero.connected_wired_clients_count !== null}
-			<div class="info-item">
-				<span class="info-label"><Icon name="ethernet" size={14} /> Wired</span>
-				<span class="info-value">{eero.connected_wired_clients_count}</span>
-			</div>
-		{/if}
-		{#if eero.provides_wifi !== null}
-			<div class="info-item">
-				<span class="info-label">Provides WiFi</span>
-				<span class="info-value">
-					<Icon name={eero.provides_wifi ? 'check' : 'x'} size={14} />
-					{eero.provides_wifi ? 'Yes' : 'No'}
-				</span>
-			</div>
-		{/if}
-		{#if eero.bands && eero.bands.length > 0}
-			<div class="info-item info-item-vertical">
-				<span class="info-label">WiFi Bands</span>
-				<div class="chip-list">
-					{#each getUniqueBands(eero.bands) as band}
-						<span class="chip">{band}</span>
+		<div>
+			<dt>Wireless</dt>
+			<dd class="num">{eero.connected_wireless_clients_count ?? '—'}</dd>
+		</div>
+		<div>
+			<dt>Wired</dt>
+			<dd class="num">{eero.connected_wired_clients_count ?? '—'}</dd>
+		</div>
+		<div>
+			<dt>Provides Wi-Fi</dt>
+			<dd>{eero.provides_wifi === null ? '—' : eero.provides_wifi ? 'Yes' : 'No'}</dd>
+		</div>
+		<div>
+			<dt>Wi-Fi bands</dt>
+			<dd>
+				{#if eero.bands && eero.bands.length > 0}
+					{#each getUniqueBands(eero.bands) as band (band)}
+						<span class="badge">{band}</span>
 					{/each}
-				</div>
-			</div>
-		{/if}
-	</div>
-</section>
-
-<style>
-	.detail-card h2 {
-		font-size: 0.875rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.info-grid {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-
-	.info-item {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-
-	.info-item-vertical {
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-2);
-	}
-
-	.info-label {
-		color: var(--color-text-secondary);
-		font-size: 0.875rem;
-	}
-
-	.info-value {
-		font-weight: 500;
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.mesh-quality {
-		color: var(--color-success);
-		letter-spacing: 0.1em;
-	}
-
-	.text-warning {
-		color: var(--color-warning);
-	}
-
-	.chip-list {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-	}
-
-	.chip {
-		background-color: var(--color-bg-tertiary);
-		padding: 2px 8px;
-		border-radius: var(--radius-sm);
-		font-size: 0.8125rem;
-	}
-</style>
+				{:else}
+					—
+				{/if}
+			</dd>
+		</div>
+	</dl>
+</Card>

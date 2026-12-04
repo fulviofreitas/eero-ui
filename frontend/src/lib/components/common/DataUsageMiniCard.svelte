@@ -1,7 +1,7 @@
 <!--
   DataUsageMiniCard
 
-  Per-entity data-usage card (phase-6.0-revamp.md § 7 WP6, deliverable 7):
+  Per-entity data-usage card:
   totals + time series for a single device (`/data-usage/devices/{mac}`),
   eero (`/data-usage/eeros/{id}`) or profile (`/data-usage/profiles/{id}`).
   Shares the totals/chart-or-list rendering with `DataUsageCard`, without the
@@ -83,14 +83,10 @@
 	{/snippet}
 
 	{#if cardState.premiumRequired}
-		<div class="premium-note" role="note">
-			<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
-			<div>
-				<p class="premium-note-title">Data usage requires eero Plus/Secure</p>
-				<p class="premium-note-description text-muted">
-					Upgrade the network's subscription to unlock this card.
-				</p>
-			</div>
+		<div class="locked" role="note">
+			<Icon name="lock" />
+			<span class="locked-text">Data usage needs an eero Plus subscription.</span>
+			<span class="badge badge-premium">eero Plus</span>
 		</div>
 	{:else if cardState.error}
 		<ErrorState message={cardState.error} onRetry={() => load()} />
@@ -109,7 +105,13 @@
 		</div>
 
 		{#if timeSeries}
-			<TimeSeriesChart datasets={chartDatasets} loading={cardState.loading} />
+			<TimeSeriesChart
+				title="Download and upload in bytes, last {cardState.range}"
+				showTitle={false}
+				yAxisLabel="bytes"
+				datasets={chartDatasets}
+				loading={cardState.loading}
+			/>
 		{:else if cardState.data && cardState.data.values.length > 0}
 			<GenericRecordList
 				records={cardState.data.values}
@@ -138,32 +140,12 @@
 	}
 
 	.total-value {
-		font-size: var(--text-xl, 1.25rem);
+		font-size: var(--text-lg);
 		font-weight: 600;
 	}
 
-	.premium-note {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		border: 1px dashed var(--color-border);
-		border-radius: var(--radius-md);
-		background-color: var(--color-bg-secondary);
-	}
-
-	.premium-note-icon {
-		color: var(--color-text-muted);
-		flex-shrink: 0;
-	}
-
-	.premium-note-title {
-		margin: 0 0 var(--space-1);
-		font-weight: 500;
-	}
-
-	.premium-note-description {
-		margin: 0;
-		font-size: var(--text-sm);
+	.locked-text {
+		flex: 1;
+		min-width: 0;
 	}
 </style>
