@@ -3,12 +3,14 @@
 
   Dashboard "Eero health": one row per eero (status, model, clients, mesh quality, uplink) in
   the shared DataTable, so it gets Detailed / Compact / List like every other table (List is
-  the default on narrow screens).
+  the default on narrow screens). The table code is fetched after the dashboard's first
+  render, so the dashboard's first load does not carry it.
 -->
 <script lang="ts">
 	import type { EeroSummary } from '$api/types';
 	import Card from '$components/common/Card.svelte';
-	import DataTable, { type DataTableColumn } from '$components/common/DataTable.svelte';
+	import type { DataTableColumn } from '$components/common/DataTable.svelte';
+	import Skeleton from '$components/common/Skeleton.svelte';
 	import TableViewSwitch, {
 		loadTableView,
 		type TableView
@@ -75,17 +77,21 @@
 		</div>
 	</div>
 	<Card flush>
-		<DataTable
-			id={TABLE_ID}
-			label="Eero health"
-			bind:view
-			showViewSwitch={false}
-			showColumnToggle={false}
-			stickyHeader={false}
-			{columns}
-			{rows}
-			getRowId={(e) => e.id}
-			emptyTitle="No eeros found"
-		/>
+		{#await import('$components/common/DataTable.svelte')}
+			<Skeleton variant="card" height="160px" />
+		{:then { default: DataTable }}
+			<DataTable
+				id={TABLE_ID}
+				label="Eero health"
+				bind:view
+				showViewSwitch={false}
+				showColumnToggle={false}
+				stickyHeader={false}
+				{columns}
+				{rows}
+				getRowId={(e) => e.id}
+				emptyTitle="No eeros found"
+			/>
+		{/await}
 	</Card>
 </section>
