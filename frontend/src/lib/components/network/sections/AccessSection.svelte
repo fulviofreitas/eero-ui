@@ -1,7 +1,8 @@
 <!--
   AccessSection
 
-  `/network/:id/access`: people and alerts. Neither restarts the network, so no restart banner.
+  `/network/:id/access`: people and alerts as four standard cards (Members, Pending invites,
+  Notifications, Notification history). Nothing here restarts the network, so no restart banner.
 -->
 <script lang="ts">
 	import MembersCard from '../MembersCard.svelte';
