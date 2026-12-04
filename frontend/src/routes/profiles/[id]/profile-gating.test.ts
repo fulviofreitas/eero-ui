@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../../../tests/mocks/server';
@@ -72,12 +72,61 @@ describe('profile detail page - experimental flag off', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: /Delete/ }));
+		const danger = screen.getByRole('region', { name: 'Danger zone' });
+		await fireEvent.click(within(danger).getByRole('button', { name: 'Delete profile' }));
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
 		expect(dialog!.danger).toBe(true);
 		expect((dialog!.details ?? []).join(' ')).not.toMatch(/not verified/i);
+		expect(dialog!.title).toBe('Delete Profile');
+		expect(dialog!.message).toBe(
+			'Are you sure? Devices assigned to this profile will become unassigned.'
+		);
 		expect(deleteCalls).toBe(0);
+
+		await dialog!.onConfirm();
+		expect(deleteCalls).toBe(1);
+	}, 15000);
+
+	it('puts Rename first in the header and keeps Delete out of it', async () => {
+		render(Page);
+		await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
+
+		const header = document.querySelector('header.page-header') as HTMLElement;
+		const headerButtons = within(header).getAllByRole('button');
+		expect(headerButtons[0]).toHaveTextContent('Rename');
+		expect(within(header).getByRole('button', { name: /Pause internet/ })).toHaveAttribute(
+			'aria-pressed',
+			'false'
+		);
+		expect(within(header).queryByRole('button', { name: /Delete/ })).not.toBeInTheDocument();
+
+		// The danger zone is the last card on the page.
+		const sections = document.querySelectorAll('section.card');
+		expect(sections[sections.length - 1]).toHaveAccessibleName('Danger zone');
+	}, 15000);
+
+	it('pauses the profile from the header without a confirm', async () => {
+		let pauseCalls = 0;
+		server.use(
+			http.post('/api/profiles/:profileId/pause', () => {
+				pauseCalls++;
+				return HttpResponse.json({ success: true, message: 'Paused' });
+			})
+		);
+		render(Page);
+		await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
+
+		await fireEvent.click(screen.getByRole('button', { name: /Pause internet/ }));
+		expect(get(confirmDialog)).toBeNull();
+		await waitFor(() => expect(pauseCalls).toBe(1));
+		await waitFor(() =>
+			expect(screen.getByRole('button', { name: /Resume internet/ })).toHaveAttribute(
+				'aria-pressed',
+				'true'
+			)
+		);
+		expect(screen.getByText('Internet access paused')).toBeInTheDocument();
 	}, 15000);
 
 	it('shows operator notes for the still-gated cards (blocked apps, content categories)', async () => {

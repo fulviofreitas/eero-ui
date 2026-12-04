@@ -90,7 +90,7 @@ describe('profile detail page - devices list view', () => {
 	async function renderListView() {
 		render(Page);
 		await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
-		await fireEvent.click(screen.getByTitle('List view'));
+		await fireEvent.click(screen.getByRole('button', { name: 'List' }));
 		await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
 	}
 
