@@ -70,7 +70,7 @@ describe('powerSavingSchedulesStore', () => {
 
 			const promise = powerSavingSchedulesStore.create('network-123', {
 				name: 'Overnight',
-				days: ['mon'],
+				days: ['Monday'],
 				start_time: '01:00',
 				end_time: '06:00'
 			});
@@ -98,7 +98,7 @@ describe('powerSavingSchedulesStore', () => {
 			await expect(
 				powerSavingSchedulesStore.create('network-123', {
 					name: 'x',
-					days: ['mon'],
+					days: ['Monday'],
 					start_time: '01:00',
 					end_time: '06:00'
 				})

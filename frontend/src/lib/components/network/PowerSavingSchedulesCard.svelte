@@ -8,11 +8,10 @@
   itself (`PowerSavingControls.svelte`, attached to the `powerThreadControls`
   seam under `withSettingsLock`).
 
-  The list itself is a verified read, always shown. Every write is an
-  unverified, non-settings write (plan § 5) - wrapped in `ExperimentalGate`
-  so the controls are simply absent when `EERO_DASHBOARD_EXPERIMENTAL_WRITES`
-  is off, and every write goes through a `ConfirmDialog` stating it is not
-  verified end-to-end. Pessimistic - no optimistic row insert/update/removal;
+  Schedule create/update/delete are live-verified (eero-api 8.5.3), so the
+  controls are always shown and are not gated; delete keeps a confirm dialog
+  since it is destructive. The power-saving on/off toggle stays gated in
+  `PowerSavingControls.svelte`. Pessimistic - no optimistic row insert/update/removal;
   the table only reflects the server's read-back. Mirrors
   `ProfileSchedulesCard.svelte`.
 -->
@@ -24,8 +23,8 @@
 	import EmptyState from '$components/common/EmptyState.svelte';
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
-	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import { normalizeScheduleDays } from '#lib/utils/schedule-days.js';
 	import PowerSavingScheduleModal from './PowerSavingScheduleModal.svelte';
 
 	interface Props {
@@ -39,14 +38,14 @@
 	let showFormModal = $state(false);
 	let editingSchedule = $state<PowerSavingSchedule | null>(null);
 
-	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
-
 	function scheduleLabel(schedule: PowerSavingSchedule): string {
 		return typeof schedule.name === 'string' && schedule.name ? schedule.name : 'Unnamed schedule';
 	}
 
 	function scheduleDays(schedule: PowerSavingSchedule): string {
-		return Array.isArray(schedule.days) ? schedule.days.join(', ') : '—';
+		return Array.isArray(schedule.days)
+			? normalizeScheduleDays(schedule.days as string[]).join(', ')
+			: '—';
 	}
 
 	function scheduleTime(schedule: PowerSavingSchedule): string {
@@ -108,7 +107,7 @@
 		uiStore.confirm({
 			title: 'Delete Power-Saving Schedule',
 			message: `Delete "${label}"?`,
-			details: [NOT_VERIFIED_DETAIL, 'This power-saving schedule will stop applying immediately.'],
+			details: ['This power-saving schedule will stop applying immediately.'],
 			confirmText: 'Delete',
 			danger: true,
 			onConfirm: async () => {
@@ -125,11 +124,9 @@
 
 <Card title="Power-Saving Schedules">
 	{#snippet actions()}
-		<ExperimentalGate>
-			<Button variant="primary" onclick={openCreateModal} disabled={scheduleState.applying}>
-				Add Schedule
-			</Button>
-		</ExperimentalGate>
+		<Button variant="primary" onclick={openCreateModal} disabled={scheduleState.applying}>
+			Add Schedule
+		</Button>
 	{/snippet}
 
 	{#if scheduleState.loading && scheduleState.schedules.length === 0}
@@ -157,25 +154,23 @@
 						<td>{scheduleTime(schedule)}</td>
 						<td>{schedule.enabled ? 'Yes' : 'No'}</td>
 						<td>
-							<ExperimentalGate>
-								<div class="row-actions">
-									<Button
-										size="sm"
-										onclick={() => openEditModal(schedule)}
-										disabled={scheduleState.applying}
-									>
-										Edit
-									</Button>
-									<Button
-										size="sm"
-										variant="danger"
-										onclick={() => requestDelete(schedule)}
-										disabled={scheduleState.applying}
-									>
-										Delete
-									</Button>
-								</div>
-							</ExperimentalGate>
+							<div class="row-actions">
+								<Button
+									size="sm"
+									onclick={() => openEditModal(schedule)}
+									disabled={scheduleState.applying}
+								>
+									Edit
+								</Button>
+								<Button
+									size="sm"
+									variant="danger"
+									onclick={() => requestDelete(schedule)}
+									disabled={scheduleState.applying}
+								>
+									Delete
+								</Button>
+							</div>
 						</td>
 					</tr>
 				{/each}

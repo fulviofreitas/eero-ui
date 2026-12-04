@@ -3,9 +3,8 @@
  *
  * Coverage:
  * - the list renders once loaded
- * - gate-off hides only Edit (update is the one unverified write); create,
- *   bedtime, clear-all and delete stay available, with no not-verified line
- * - gate-on: editing shows the not-verified note in the modal
+ * - every write (including Edit) is available with the flag off, with no
+ *   not-verified line anywhere
  * - every successful write calls onChanged (profile refresh)
  * - a successful create re-fetches and renders the read-back
  * - a failed write surfaces an error toast, not a thrown crash
@@ -59,7 +58,7 @@ describe('ProfileSchedulesCard', () => {
 		expect(screen.getByText('Monday, Tuesday')).toBeInTheDocument();
 	});
 
-	it('gate off: only Edit is hidden - create, bedtime, clear and delete stay available', async () => {
+	it('gate off: Edit, create, bedtime, clear and delete are all available, with no note', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 		server.use(http.get('/api/profiles/:profileId/schedules', () => HttpResponse.json([SCHEDULE])));
@@ -72,9 +71,9 @@ describe('ProfileSchedulesCard', () => {
 		expect(screen.getByRole('button', { name: 'Add Bedtime' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Clear All' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-		// The operator note for the hidden edit control.
-		expect(screen.getAllByRole('note').length).toBeGreaterThan(0);
+		expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+		expect(screen.queryByRole('note')).not.toBeInTheDocument();
+		expect(screen.queryByText(/not verified/i)).not.toBeInTheDocument();
 	});
 
 	it('Delete confirm no longer carries the not-verified line, and no DELETE fires before confirming', async () => {
@@ -117,8 +116,8 @@ describe('ProfileSchedulesCard', () => {
 		expect((get(confirmDialog)!.details ?? []).join(' ')).not.toMatch(/not verified/i);
 	});
 
-	it('gate on: editing a schedule shows the not-verified note in the modal', async () => {
-		mockEntitlements(true);
+	it('editing a schedule shows no not-verified note, even with the flag off', async () => {
+		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 		server.use(http.get('/api/profiles/:profileId/schedules', () => HttpResponse.json([SCHEDULE])));
 
@@ -126,12 +125,10 @@ describe('ProfileSchedulesCard', () => {
 		await waitFor(() => expect(screen.getByText('School nights')).toBeInTheDocument());
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-		await waitFor(() =>
-			expect(document.querySelector('.update-note')?.textContent).toMatch(/not verified end-to-end/)
-		);
-		// Capitalised stored days tick the matching boxes.
-		expect(screen.getByRole('checkbox', { name: 'Mon' })).toBeChecked();
+		await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Mon' })).toBeChecked());
 		expect(screen.getByRole('checkbox', { name: 'Tue' })).toBeChecked();
+		expect(document.querySelector('.update-note')).toBeNull();
+		expect(screen.queryByText(/not verified/i)).not.toBeInTheDocument();
 	});
 
 	it('create modal has no not-verified note', async () => {
