@@ -106,7 +106,7 @@
 	/** SQM is never gated; only the applying lock disables it. */
 	let applyingReason = $derived(cardState.applying ? APPLYING_REASON : undefined);
 
-	/** Settings-class and not live-verified (experimental-writes ledger). */
+	/** Settings-class and not live-verified. */
 	const RESTARTS_UNVERIFIED: ('restarts' | 'unverified')[] = ['restarts', 'unverified'];
 	const UNVERIFIED: ('restarts' | 'unverified')[] = ['unverified'];
 

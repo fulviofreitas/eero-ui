@@ -1,5 +1,5 @@
 /**
- * Keyboard shortcut table (WP9 § 6.2 Tier 3 "command palette and shortcut layer").
+ * Keyboard shortcut table for the command palette and the shortcut layer.
  *
  * Single source of truth so the global keydown handler (+layout.svelte) and the ShortcutsHelp
  * dialog never drift - each shortcut is described once here and both consumers read from this

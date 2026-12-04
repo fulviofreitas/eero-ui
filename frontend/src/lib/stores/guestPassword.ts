@@ -1,9 +1,9 @@
 /**
  * Guest Network Password Store
  *
- * Loads and writes the guest network password (phase-6.0-revamp.md § 7 WP6,
- * deliverable 2: `GET/PUT/DELETE /networks/{id}/guest/password`). Verified
- * write (plan § 5) - optimistic `has_password` flip with rollback, per
+ * Loads and writes the guest network password (`GET/PUT/DELETE /networks/{id}/guest/password`).
+ * Verified
+ * write - optimistic `has_password` flip with rollback, per
  * `svelte-dashboard.md`. The eero cloud API never returns the raw password,
  * so this store (and every caller) only ever holds `has_password`.
  */

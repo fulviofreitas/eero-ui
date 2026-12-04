@@ -1,13 +1,13 @@
 <!--
   ContentFilterCard
 
-  Network DNS tab card (phase-6.0-revamp.md § 7 WP7, family 10): the
+  Network DNS tab card: the
   network-wide advanced content-filter allow/block lists (`GET /networks/
   {id}/content-filter`). Premium-gated (Plus/Secure) - wrapped in
   `<PremiumGate>` by the caller, with the same internal `premiumRequired`
   fallback `BackupInternetCard` uses in case entitlements are stale.
 
-  Add/remove on either list is an unverified, non-settings write (plan § 5):
+  Add/remove on either list is an unverified, non-settings write:
   pessimistic, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write
   goes through a `ConfirmDialog` naming "not verified end-to-end". List
   element shapes are undocumented upstream and rendered defensively.

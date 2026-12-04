@@ -1,10 +1,10 @@
 <!--
   GuestPasswordCard
 
-  Network detail "Wi-Fi & Guest" tab card (phase-6.0-revamp.md § 7 WP6, deliverable 2), next to
+  Network detail "Wi-Fi & Guest" tab card, next to
   GuestNetworkCard's enable/disable toggle. Shows only `has_password` - the eero cloud API never
   returns the raw password, so this UI never displays or logs one after submit either. Both
-  "Set password" and "Clear" are Verified writes (plan § 5): optimistic `has_password` flip with
+  "Set password" and "Clear" are Verified writes: optimistic `has_password` flip with
   rollback, behind a ConfirmDialog naming that guest clients disconnect while the change applies.
 -->
 <script lang="ts">

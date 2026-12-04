@@ -1,7 +1,7 @@
 <!--
   EventsCard
 
-  Network Diagnostics tab card (phase-6.0-revamp.md § 7 WP6, deliverable 8):
+  Network Diagnostics tab card:
   the network's app events (`GET /networks/{id}/events`), most recent first.
   A Verified read whose entry shape is unfixtured upstream - rendered
   defensively via the shared EventsTable, with a "load older" action using

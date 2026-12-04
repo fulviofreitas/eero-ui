@@ -6,7 +6,7 @@
  */
 
 /* ============================================
-   Self-hosted fonts (WP9 perf, plan § 6.2 Tier 4)
+   Self-hosted fonts
    Variable fonts, latin subset only - no CDN/runtime requests.
    ============================================ */
 @font-face {
@@ -2267,7 +2267,7 @@ fieldset.fieldset-reset {
 }
 
 /* ============================================
-   View Transitions (route changes - WP9 § 6.2 Tier 3)
+   View Transitions (route changes)
    ============================================
    Only engaged when the layout's onNavigate handler calls document.startViewTransition, which
    it only does when lib/motion.ts's shouldUseViewTransition() is true - i.e. never under

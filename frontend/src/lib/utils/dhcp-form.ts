@@ -250,8 +250,8 @@ function dhcpPortionDiffers(form: DhcpFormState, api: DhcpApiState): boolean {
 
 /**
  * Is the form dirty relative to the API state? Drives the Save button's `disabled` state - an
- * unmodified form must never be able to issue a write (plan requirement: "unmodified Save is
- * disabled and a no-op").
+ * unmodified form must never be able to issue a write (an unmodified Save is disabled and a
+ * no-op).
  */
 export function dhcpFormIsDirty(form: DhcpFormState, api: DhcpApiState): boolean {
 	const currentMode = dhcpModeFromApi(

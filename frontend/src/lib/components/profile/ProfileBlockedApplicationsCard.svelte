@@ -1,14 +1,14 @@
 <!--
   ProfileBlockedApplicationsCard
 
-  Profile detail page card (phase-6.0-revamp.md § 7 WP7, family 10): a
+  Profile detail page card: a
   profile's blocked-application policy (`GET/PUT /profiles/{id}/
   blocked-applications`). Premium-gated (Plus/Secure) - wrapped in
   `<PremiumGate>` by the caller.
 
   The write sends the FULL desired application-identifier list (read-first
   from the store), matching the backend's own "set the whole list" shape -
-  an unverified, non-settings write (plan § 5): pessimistic, gated on
+  an unverified, non-settings write: pessimistic, gated on
   `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write goes through a
   `ConfirmDialog` naming "not verified end-to-end". Application identifier
   shape is undocumented upstream; treated as an opaque string per chip.

@@ -1,14 +1,14 @@
 <!--
   NotificationsCard
 
-  Network Advanced tab card (phase-6.0-revamp.md § 7 WP6, deliverable 13):
+  Network Advanced tab card:
   notification settings and the unread flag (`GET /networks/{id}/
   notifications`), plus paginated history (`/notifications/history`).
 
-  Write controls (§ 7 WP7, family 3): toggling a setting sends the FULL
+  Write controls: toggling a setting sends the FULL
   settings map (read-first from the store) via `PUT /networks/{id}/
   notifications`; "Mark all read" hits `/notifications/mark-read`. Both
-  unverified, non-settings writes (plan § 5) - the toggle is gated on
+  unverified, non-settings writes - the toggle is gated on
   `EERO_DASHBOARD_EXPERIMENTAL_WRITES` (kept as a visible-but-disabled switch
   with "Disabled by operator" rather than removed), and "Mark all read" is
   wrapped in `ExperimentalGate` and only offered while something is unread. Every write goes through a `ConfirmDialog` naming

@@ -1,7 +1,7 @@
 /**
  * Profile Schedules Store
  *
- * A profile's scheduled pauses (phase-6.0-revamp.md § 7 WP7, family 1):
+ * A profile's scheduled pauses:
  * `GET/POST/DELETE /profiles/{id}/schedules`, `PUT/DELETE
  * /profiles/{id}/schedules/{schedule_id}`, `POST /profiles/{id}/bedtime`.
  *

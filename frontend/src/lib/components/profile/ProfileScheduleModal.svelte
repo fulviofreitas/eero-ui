@@ -1,8 +1,8 @@
 <!--
   ProfileScheduleModal
 
-  Create/edit form for a profile's scheduled pause (phase-6.0-revamp.md § 7
-  WP7, family 1). Shared between "Add Schedule" and each row's "Edit" action
+  Create/edit form for a profile's scheduled pause. Shared between "Add Schedule" and each row's
+  "Edit" action
   - `schedule` is `null` for create.
 -->
 <script lang="ts">

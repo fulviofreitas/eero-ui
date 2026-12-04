@@ -1,8 +1,7 @@
 <!--
   UpdatesControls
 
-  WP8 settings-class write control for the "updates" family
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 11): "Apply update". Attaches
+  Settings-class write control for the "updates" family: "Apply update". Attaches
   to SecurityWanCard's `updatesControls` snippet seam. Shown only when
   `security.updates.available` is truthy.
 

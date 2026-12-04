@@ -1,7 +1,7 @@
 <!--
   ProfileSchedulesCard
 
-  A profile's scheduled pauses (phase-6.0-revamp.md § 7 WP7, family 1):
+  A profile's scheduled pauses:
   list, create, edit, delete, bedtime quick-add, clear all.
 
   The list itself is a verified read, always shown. Create, edit, delete,

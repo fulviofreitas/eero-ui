@@ -19,7 +19,7 @@ interface Toast {
 	duration?: number;
 }
 
-/** Toasts visible at once (WP9 § 6.2 Tier 3) - the oldest is evicted once a 6th arrives. */
+/** Toasts visible at once - the oldest is evicted once a 6th arrives. */
 const MAX_TOASTS = 5;
 
 interface ConfirmDialog {
@@ -118,7 +118,7 @@ function createUIStore() {
 		},
 
 		/**
-		 * Pause a toast's auto-dismiss timer (hover/focus - WP9 § 6.2 Tier 3). No-op for a toast
+		 * Pause a toast's auto-dismiss timer (hover/focus). No-op for a toast
 		 * with no timer (duration <= 0, or already dismissed).
 		 */
 		pauseToast(id: string): void {

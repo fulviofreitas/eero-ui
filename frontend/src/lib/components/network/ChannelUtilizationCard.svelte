@@ -1,7 +1,7 @@
 <!--
   ChannelUtilizationCard
 
-  Network Diagnostics tab card (phase-6.0-revamp.md § 7 WP6, deliverable 8):
+  Network Diagnostics tab card:
   Wi-Fi channel utilisation (`GET /networks/{id}/channel-utilization`) with a
   band selector, an eero selector and a time range. `eero_id` is an integer
   in the backend, distinct from the eero's opaque `id`/`url` string - options

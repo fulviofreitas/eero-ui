@@ -145,7 +145,7 @@
 	}
 
 	/**
-	 * LED brightness slider (plan § 7 WP6, deliverable 3). Verified write -
+	 * LED brightness slider. Verified write -
 	 * optimistic on every drag tick for a responsive slider, but only
 	 * committed to the API once 300ms have passed with no further input
 	 * (debounced), so dragging across the whole range does not fire a PUT
@@ -184,8 +184,7 @@
 	});
 
 	/**
-	 * Rename the eero's descriptive location label (phase-6.0-revamp.md § 7
-	 * WP7 follow-up (c)). Unverified write (plan § 5) - pessimistic, behind
+	 * Rename the eero's descriptive location label. Unverified write - pessimistic, behind
 	 * a `ConfirmDialog` naming "not verified end-to-end". Updates this
 	 * page's own `eero` state on success; there is no dedicated eeros-list
 	 * store to sync (the eeros list route fetches directly via `api.eeros.list`).

@@ -2,8 +2,8 @@
   GenericRecordList
 
   Renders a list of loosely-typed records (each `Record<string, unknown>`) whose shape is not
-  guaranteed by the backend contract - built for two WP6 reads that are explicitly unfixtured
-  upstream (phase-6.0-revamp.md § 7 WP6, deliverable 6): an eero's client `connections` and a
+  guaranteed by the backend contract - built for two reads that are explicitly unfixtured
+  upstream: an eero's client `connections` and a
   network's channel/neighbour `scan`. Each record renders as a set of InfoRows for its scalar
   (string/number/boolean) fields; array and object values are summarised rather than expanded,
   since their shape is not guaranteed either.

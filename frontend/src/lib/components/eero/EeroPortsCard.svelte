@@ -1,11 +1,10 @@
 <!--
   EeroPortsCard
 
-  Eero detail "Ethernet Ports" card. Extracted from routes/eeros/[id]/+page.svelte
-  (WP5 decomposition).
+  Eero detail "Ethernet Ports" card. Extracted from routes/eeros/[id]/+page.svelte.
 
-  Per-port action controls (phase-6.0-revamp.md § 7 WP7, family 6) are an
-  unverified, non-settings write (plan § 5) - self-contained here (like
+  Per-port action controls are an
+  unverified, non-settings write - self-contained here (like
   `BackupInternetCard`'s toggle), gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`,
   every write goes through a `ConfirmDialog` naming "not verified end-to-end".
   A 422 `port_protected` response (the backend refuses a disruptive action

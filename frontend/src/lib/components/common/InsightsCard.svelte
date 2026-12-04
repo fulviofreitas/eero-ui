@@ -1,8 +1,8 @@
 <!--
   InsightsCard
 
-  Shared card for network/device/profile insights (phase-6.0-revamp.md § 7 WP6,
-  deliverable 6: `GET /{networks,devices,profiles}/{id}/insights`). One
+  Shared card for network/device/profile insights (`GET
+  /{networks,devices,profiles}/{id}/insights`). One
   component, parameterized by `scope`+`id`, mounted on the network Overview
   tab, the device detail page and the profile detail page - each wrapped in
   its own `<PremiumGate feature="...">` by the caller. Also renders its own

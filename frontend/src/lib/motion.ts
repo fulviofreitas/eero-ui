@@ -1,5 +1,5 @@
 /**
- * Motion helpers (WP9 "motion and filters")
+ * Motion helpers
  *
  * Pure decision logic shared by the root layout's `onNavigate` handler (View Transitions on
  * route changes) and any component that wants to gate a Svelte transition/animation behind

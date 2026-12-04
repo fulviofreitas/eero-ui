@@ -50,8 +50,8 @@
 		uiStore.info('Running speed test… this can take up to 90 seconds.');
 
 		try {
-			// Verified write (plan § 5); the store starts the test, then polls history until a
-			// result at/after the server's `started_at` appears (decision 4).
+			// Verified write; the store starts the test, then polls history until a
+			// result at/after the server's `started_at` appears.
 			const result = await networksStore.runSpeedTest(id, { signal: controller.signal });
 			uiStore.success('Speed test completed!');
 			page.patch({ speed_test: result });

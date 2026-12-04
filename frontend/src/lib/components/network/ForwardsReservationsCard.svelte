@@ -1,13 +1,13 @@
 <!--
   ForwardsReservationsCard
 
-  Network Advanced tab card (phase-6.0-revamp.md § 7 WP7, family 8): the
+  Network Advanced tab card: the
   network's configured port forwards and DHCP reservations (`GET/POST/PUT/
   DELETE /networks/{id}/forwards[/{id}]` and `/reservations[/{id}]`).
 
   The list reads are verified reads, always shown. Every write
   (create/update/delete, either resource) is an unverified, non-settings
-  write (plan § 5) - wrapped in `ExperimentalGate` so the controls are simply
+  write - wrapped in `ExperimentalGate` so the controls are simply
   absent when `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is off, and every write
   goes through a `ConfirmDialog` stating it is not verified end-to-end.
   Pessimistic - no optimistic row insert/update/removal; the tables only

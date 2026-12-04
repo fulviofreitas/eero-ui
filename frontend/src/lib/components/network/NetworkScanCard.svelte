@@ -1,7 +1,7 @@
 <!--
   NetworkScanCard
 
-  Network Diagnostics tab card (phase-6.0-revamp.md § 7 WP6, deliverable 6): the network's
+  Network Diagnostics tab card: the network's
   channel/neighbour scan result (`GET /networks/{id}/scan`), a Verified read whose entry shape
   is unfixtured upstream - rendered defensively via RecordTable.
 -->

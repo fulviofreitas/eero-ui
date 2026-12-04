@@ -1,12 +1,12 @@
 <!--
   AccountCard
 
-  Account page (phase-6.0-revamp.md § 7 WP7, family 9): the current account's
+  Account page: the current account's
   name/email/phone/role (read from `authStore`, which already carries them
   from `GET /auth/status`), plus the account-profile write controls:
 
-  - Name and marketing-email consent: unverified, non-settings writes (plan
-    § 5), gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES` via `ExperimentalGate`.
+  - Name and marketing-email consent: unverified, non-settings writes, gated on
+  `EERO_DASHBOARD_EXPERIMENTAL_WRITES` via `ExperimentalGate`.
   - E-mail and phone changes: gated the same way AND, independently
     server-side, on `EERO_DASHBOARD_ACCOUNT_IDENTITY_WRITES` - the frontend
     has no entitlement flag for the second gate (there isn't one; one

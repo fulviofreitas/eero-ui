@@ -1,15 +1,15 @@
 <!--
   MembersCard
 
-  Network Advanced tab card (phase-6.0-revamp.md § 7 WP6, deliverable 10):
+  Network Advanced tab card:
   the current user's role/permissions on the network, its members and its
   pending invites (`GET /networks/{id}/{permissions,members,invites}`). Every
   read fails soft server-side to `partial: true` on a 403 rather than
   throwing, rendered here as one muted note rather than three.
 
-  Write controls (phase-6.0-revamp.md § 7 WP7, family 2): create/rename/cancel
+  Write controls: create/rename/cancel
   invites and cancel every pending admin-promotion invite. All unverified,
-  non-settings writes (plan § 5) - wrapped in `ExperimentalGate`, every write
+  non-settings writes - wrapped in `ExperimentalGate`, every write
   goes through a `ConfirmDialog` stating it is not verified end-to-end.
   `promoteMember`/`removeAdmin` are NOT wired here: `NetworkMember` carries no
   id (allowlisted server-side to name/role/status only), so there is no

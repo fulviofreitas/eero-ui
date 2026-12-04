@@ -2,7 +2,7 @@
   GuestNetworkCard
 
   Wi-Fi & security: the guest network on/off switch. Presentational only - the optimistic
-  toggle-with-rollback (plan § 5, "Verified" write class) lives in the Wi-Fi section, which owns
+  toggle-with-rollback ("Verified" write class) lives in the Wi-Fi section, which owns
   the network state every other card reads.
 -->
 <script lang="ts">

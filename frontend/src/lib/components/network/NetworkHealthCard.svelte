@@ -2,8 +2,8 @@
   NetworkHealthCard
 
   Network detail "Network Health" section - renders the arbitrary `network.health` object
-  returned by the API as status tiles. Extracted from routes/network/[id]/+page.svelte
-  (WP5 decomposition), including its formatting helpers (acronym map, label/value/status
+  returned by the API as status tiles. Extracted from routes/network/[id]/+page.svelte,
+  including its formatting helpers (acronym map, label/value/status
   inference), which are used nowhere else in the route.
 -->
 <script lang="ts">

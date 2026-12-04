@@ -1,8 +1,7 @@
 <!--
   WanControls
 
-  WP8 settings-class write controls for the "wan" family
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 10): the multi-static-IP form
+  Settings-class write controls for the "wan" family: the multi-static-IP form
   and the bulk secondary-WAN deny table. Attaches to SecurityWanCard's
   `wanControls` snippet seam. The per-device secondary-WAN toggle lives on
   the device detail page instead (`DeviceSecondaryWanToggle.svelte`).

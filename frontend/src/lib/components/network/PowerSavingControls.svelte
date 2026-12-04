@@ -1,9 +1,9 @@
 <!--
   PowerSavingControls
 
-  WP8 settings-class write controls for the "power-thread" family (phase-6.0-revamp.md § 5,
-  § 7 WP8, family 8): the power-saving and power-saving-schedule switches, as two setting rows
-  for the Power saving card under Updates & hardware.
+  Settings-class write controls for the "power-thread" family: the power-saving and
+  power-saving-schedule switches, as two setting rows for the Power saving card under
+  Updates & hardware.
 
   Every write here is treated as rebooting the whole mesh: gated by the experimental-writes flag
   (shown disabled with "Disabled by operator" when it is off), confirmed through a danger dialog

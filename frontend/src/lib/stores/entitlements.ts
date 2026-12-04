@@ -2,9 +2,9 @@
  * Entitlements Store
  *
  * Per-network premium/entitlement status and the
- * `EERO_DASHBOARD_EXPERIMENTAL_WRITES` operator flag (plan § 7 WP6 — "first"
- * commit: this gates every premium-only card and every unverified/
- * settings-class write control added in WP6-WP8). Fetched once per network
+ * `EERO_DASHBOARD_EXPERIMENTAL_WRITES` operator flag: this gates every
+ * premium-only card and every unverified or settings-class write control.
+ * Fetched once per network
  * selection from `+layout.svelte`, alongside the other per-network stores.
  */
 

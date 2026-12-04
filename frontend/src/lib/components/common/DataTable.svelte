@@ -12,8 +12,8 @@
 
   Background:
   Generic, keyboard-accessible table extracted from DeviceList.svelte's hand-rolled
-  `<th on:click>` sorting (11 sortable headers, mouse-only, no `tabindex`/`aria-sort`/keydown —
-  see phase-6.0-revamp.md § 6.1 "Accessibility"). Applied fresh to the eeros, profiles and
+  `<th on:click>` sorting (11 sortable headers, mouse-only, no `tabindex`/`aria-sort`/keydown).
+  Applied fresh to the eeros, profiles and
   profile-devices tables, which had no sort/column-visibility at all.
 
   Sort is a controlled/uncontrolled hybrid: pass `sortBy`/`sortDirection`/`onSort` to drive it
@@ -23,11 +23,11 @@
   state* is authoritative, not who does the comparison.
 
   `body` is an escape hatch: if supplied, DataTable renders it instead of its own `<tbody>`,
-  handing back the already-sorted rows and the resolved visible columns. This is the seam WP9
-  will use to slot in a virtual-scrolling body without changing this component's public API
-  (§ 11 Q5 — no virtual-list dependency is added in this WP).
+  handing back the already-sorted rows and the resolved visible columns. DeviceList uses it to
+  slot in a virtual-scrolling body (VirtualBody) without changing this component's public API
+  or adding a virtual-list dependency.
 
-  Two more caller hooks, added for WP3's DeviceList migration and kept generic:
+  Two more caller hooks, added for DeviceList and kept generic:
   - `rowClass(row)`: DataTable owns the default `<tr>`, so this is the only way for a caller to
     apply row-state classes (blocked/offline/selected dimming, etc.) — only consulted when `body`
     is not supplied; style the returned classes with `:global(...)` in the caller.
@@ -130,7 +130,7 @@
 		onVisibleColumnsChange?: (visible: Set<string>) => void;
 		/**
 		 * When true, DataTable's own body renders without `animate:flip` on re-sort/re-filter.
-		 * Defaults to false (flip enabled). This is the seam for a future virtualized body (§ 6.1):
+		 * Defaults to false (flip enabled). This is the seam for a future virtualized body:
 		 * a virtual-scrolling list recycles DOM nodes across unrelated rows, so animating a
 		 * "move" on those nodes would visually flip the wrong rows. Only consulted when `body` is
 		 * not supplied - a caller-supplied `body` owns its own animation strategy.

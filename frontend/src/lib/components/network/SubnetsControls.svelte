@@ -1,8 +1,7 @@
 <!--
   SubnetsControls
 
-  WP8 settings-class write controls for the "subnets" family
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 9): edit and delete for
+  Settings-class write controls for the "subnets" family: edit and delete for
   non-main subnets. Attaches to SecurityWanCard's `subnetsControls` snippet
   seam.
 

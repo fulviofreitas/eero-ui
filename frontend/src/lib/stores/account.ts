@@ -1,9 +1,9 @@
 /**
  * Account Store
  *
- * Account-profile writes (phase-6.0-revamp.md § 7 WP7, family 9): display
+ * Account-profile writes: display
  * name, marketing-email consent, and the two-step e-mail/phone change flow.
- * Every write here is unverified, non-settings (plan § 5) - pessimistic,
+ * Every write here is unverified, non-settings - pessimistic,
  * gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES` server-side, never retried
  * (`client.ts` passes `retries: 0`). Errors are never swallowed here - they
  * propagate to the caller (the card component), which decides how to

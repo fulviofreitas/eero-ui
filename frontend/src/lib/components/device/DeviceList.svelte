@@ -69,7 +69,7 @@
 		deviceFilters.set({ ...defaultDeviceFilters });
 	}
 
-	// --- URL-encoded, debounced, persisted filters (WP9 § 6.2 Tier 3) -----------------------
+	// --- URL-encoded, debounced, persisted filters -----------------------
 	//
 	// Initial state prefers the URL (so a shared/bookmarked link wins) and falls back to
 	// localStorage, then the plain defaults. Every subsequent change to `$deviceFilters` -
@@ -186,8 +186,8 @@
 	}
 
 	/**
-	 * Bulk block (WP9 § 6.2 Tier 3). Pessimistic and unverified, same as the single-device path
-	 * (plan § 5 / devicesStore.blockDevice) - runs sequentially so each row's own busy/rollback
+	 * Bulk block. Pessimistic and unverified, same as the single-device path
+	 * (devicesStore.blockDevice) - runs sequentially so each row's own busy/rollback
 	 * behaviour still applies, and confirms once up front rather than once per device.
 	 */
 	function handleBulkBlock() {
@@ -216,7 +216,7 @@
 		});
 	}
 
-	/** Bulk unblock. Verified (plan § 5) - still confirmed once, since it affects several devices at once. */
+	/** Bulk unblock. Verified - still confirmed once, since it affects several devices at once. */
 	function handleBulkUnblock() {
 		if (selectedCount === 0) return;
 		const ids = Array.from($selectedDevices);

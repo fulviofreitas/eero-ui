@@ -1,7 +1,7 @@
 <!--
   ProfileContentFilterCard
 
-  Profile detail page card (phase-6.0-revamp.md § 7 WP7, family 10): the
+  Profile detail page card: the
   profile-scoped content-filter allow/block writes (`POST/DELETE /networks/
   {id}/content-filter/allow-for-profiles` and `.../block-for-profiles`).
   These are network resources scoped by a `profiles` id list in the body,
@@ -13,7 +13,7 @@
   Unlike the network-wide allow/block routes, these return only `{success}`
   (no updated list) - there is nothing to display as a current state, only
   a form and a result toast. Premium-gated (Plus/Secure); wrapped in
-  `<PremiumGate>` by the caller. Unverified, non-settings write (plan § 5):
+  `<PremiumGate>` by the caller. Unverified, non-settings write:
   pessimistic, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write
   goes through a `ConfirmDialog` naming "not verified end-to-end".
 -->

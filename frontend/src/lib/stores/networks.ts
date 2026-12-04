@@ -23,9 +23,9 @@ interface NetworksState {
 /**
  * State for an in-progress or completed speed test on one network.
  *
- * Speed test is a **Verified** write (plan § 5), but its result is not in
+ * Speed test is a **Verified** write, but its result is not in
  * the POST response on eero-api v8 - `run_speed_test` returns 202 with
- * `data: null` (plan decision 4). The store starts the test, then polls
+ * `data: null`. The store starts the test, then polls
  * `GET /networks/{id}/speedtests?limit=1` every 5s for up to 90s, comparing
  * the polled result's timestamp against the time the test was started so a
  * stale (pre-test) history entry is never mistaken for the new result.
@@ -341,8 +341,8 @@ function createNetworksStore() {
 		/**
 		 * Run a speed test and poll for its result.
 		 *
-		 * Verified write (plan § 5) - the POST itself is safe to fire, but its
-		 * result is not in the response (decision 4), so this polls
+		 * Verified write - the POST itself is safe to fire, but its
+		 * result is not in the response, so this polls
 		 * `GET /networks/{id}/speedtests?limit=1` every 5s for up to 90s,
 		 * accepting only a result timestamped at/after the server's
 		 * `started_at` (REVIEWER finding, High - never the browser's

@@ -237,7 +237,7 @@
 		}
 	});
 
-	// Fetch entitlements once per selected network (plan § 7 WP6) - this is
+	// Fetch entitlements once per selected network - this is
 	// the single call that gates every premium card and unverified/
 	// settings-class write control, so it must fire on the initial
 	// auto-selected network too, not only on an explicit switch.
@@ -288,7 +288,7 @@
 		void closeDrawer({ restoreFocus: false });
 	});
 
-	// Motion polish (WP9 § 6.2 Tier 3): wrap route changes in a View Transition when the browser
+	// Motion polish: wrap route changes in a View Transition when the browser
 	// supports it and the user hasn't asked for reduced motion (shouldUseViewTransition - see
 	// lib/motion.ts). SvelteKit's own `document.startViewTransition` promise settles once the DOM
 	// update `navigation.complete` resolves, so the whole thing is a one-line guard around that.

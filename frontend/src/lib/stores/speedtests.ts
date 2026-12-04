@@ -1,8 +1,8 @@
 /**
  * Speed Test History Store
  *
- * Loads past speed-test results for a network (phase-6.0-revamp.md § 7 WP6,
- * deliverable 1: `GET /networks/{id}/speedtests?limit=1..50`). Read-only -
+ * Loads past speed-test results for a network (`GET /networks/{id}/speedtests?limit=1..50`).
+ * Read-only -
  * running a new test stays with `networksStore.runSpeedTest` (stores/networks.ts),
  * which already owns the poll loop for a freshly-started test's result.
  */

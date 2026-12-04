@@ -137,8 +137,8 @@
 	}
 
 	/**
-	 * Set the device's type (plan § 7 WP6, deliverable 4). Verified write -
-	 * optimistic with rollback (plan § 5), matching the LED-toggle pattern
+	 * Set the device's type. Verified write -
+	 * optimistic with rollback, matching the LED-toggle pattern
 	 * on the eero detail page.
 	 */
 	async function handleDeviceTypeChange(newType: string) {

@@ -1,10 +1,11 @@
 /**
  * Shared per-network "applying" lock for settings-class writes.
  *
- * Plan § 5 defines settings-class writes (a PUT to the network `settings`
- * link - DNS, network rename, and friends) as writes that are proven or
- * assumed to reboot every eero on the network. Each of these follows the
- * same pessimistic pattern: a blocking danger dialog, a per-network
+ * Settings-class writes (a PUT to the network `settings` link - DNS,
+ * network rename, and friends) are writes that are proven or assumed to
+ * reboot every eero on the network. Each of these follows the same
+ * pessimistic pattern: the restart is stated before the write (a blocking
+ * danger dialog, or inline notes in the rename dialog), a per-network
  * "applying" flag while the request is in flight, a static "applying" state
  * afterwards (no polling - the mesh is rebooting and the browser itself may
  * be offline), and never two settings writes in flight for the same network
@@ -30,7 +31,7 @@ export const applyingNetworks: Readable<ReadonlySet<string>> = readonly(applying
 /**
  * Run `fn` under the per-network settings lock, throwing if a settings-class
  * write is already in flight for this network rather than queuing or
- * clobbering it - "never two settings writes in one Save" (plan § 5).
+ * clobbering it - "never two settings writes in one Save".
  */
 export async function withSettingsLock<T>(networkId: string, fn: () => Promise<T>): Promise<T> {
 	let alreadyApplying = false;

@@ -64,7 +64,7 @@ export const defaultDeviceFilters: DeviceFilters = initialFilters;
 export type { DeviceFilters };
 
 /**
- * URL-encoded filters (WP9 § 6.2 Tier 3 "URL-encoded, debounced, persisted filters").
+ * URL-encoded, debounced, persisted device-list filters.
  *
  * Query keys are short and stable (`q`/`status`/`conn`/`band`/`sort`/`dir`) rather than mirroring
  * the store's own field names 1:1, so the URL stays a shareable/bookmarkable link rather than an
@@ -309,7 +309,7 @@ function createDevicesStore() {
 		/**
 		 * Block a device.
 		 *
-		 * Unverified (plan § 5): `block_device` resolves a MAC server-side and
+		 * Unverified: `block_device` resolves a MAC server-side and
 		 * posts to the blacklist, but is not on the SDK's verified-write
 		 * allowlist, and can 422 when the device has no known MAC to block
 		 * by. This is therefore PESSIMISTIC - unlike `unblockDevice` and
@@ -337,7 +337,7 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Unblock a device (with optimistic update). Verified (plan § 5).
+		 * Unblock a device (with optimistic update). Verified.
 		 */
 		async unblockDevice(deviceId: string): Promise<boolean> {
 			// Optimistic update
@@ -363,7 +363,7 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Bulk block (WP9 § 6.2 Tier 3 "bulk block/unblock"). Runs sequentially, one
+		 * Bulk block. Runs sequentially, one
 		 * `blockDevice` per id, so each device's own pessimistic/unverified/422-on-no-MAC
 		 * behaviour is unchanged - this only aggregates the per-device outcomes rather than
 		 * introducing a new bulk-specific code path.
@@ -448,7 +448,7 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Set device nickname (with optimistic update). Verified (plan § 5).
+		 * Set device nickname (with optimistic update). Verified.
 		 */
 		async setNickname(deviceId: string, nickname: string): Promise<boolean> {
 			const currentState = get({ subscribe });
@@ -484,8 +484,7 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Set a device's type (with optimistic update). Verified (plan § 5,
-		 * phase-6.0-revamp.md § 7 WP6 deliverable 4).
+		 * Set a device's type (with optimistic update). Verified.
 		 */
 		async setDeviceType(deviceId: string, deviceType: string): Promise<boolean> {
 			const currentState = get({ subscribe });
@@ -517,8 +516,8 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Deny/allow a single device's secondary-WAN access
-		 * (phase-6.0-revamp.md § 5, § 7 WP8, family 10). Settings-class by
+		 * Deny/allow a single device's secondary-WAN access.
+		 * Settings-class by
 		 * its own SDK docstring - treated as a mesh reboot, so this is
 		 * PESSIMISTIC (no optimistic flip): `deny` only changes once the API
 		 * confirms it. No dedicated getter exists on `DeviceSummary`/
@@ -678,7 +677,7 @@ export const deviceCounts = derived(devicesStore, ($devices) => {
 
 /**
  * Devices that belong to a profile, counted once each and only when the device is currently
- * known (decision 4 of the UI overhaul). A device can appear in several profiles' lists, and a
+ * known. A device can appear in several profiles' lists, and a
  * profile can still list a device that is no longer on the network; neither inflates the count,
  * so the result never exceeds `devices.length`.
  */

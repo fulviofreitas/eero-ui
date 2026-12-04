@@ -1,6 +1,6 @@
 /**
  * Formatting helpers for the eero detail page, extracted from
- * routes/eeros/[id]/+page.svelte (WP5 decomposition) so the several cards that share them
+ * routes/eeros/[id]/+page.svelte so the several cards that share them
  * (Status, Clients, Network, Performance, History, Radios) don't each redefine their own copy.
  */
 

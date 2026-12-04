@@ -1,7 +1,7 @@
 <!--
   Command Palette
 
-  ⌘K / Ctrl+K global search over devices, eeros, profiles and networks (WP9 § 6.2 Tier 3). Built
+  ⌘K / Ctrl+K global search over devices, eeros, profiles and networks. Built
   on the Modal primitive (`size="lg"` - see Modal.svelte) rather than a bespoke overlay, so it
   inherits the shared backdrop/focus-trap/Escape/focus-restore behaviour for free.
 
