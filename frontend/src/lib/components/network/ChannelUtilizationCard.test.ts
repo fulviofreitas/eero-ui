@@ -6,6 +6,7 @@
  * - switching the range selector re-fetches with the new range
  * - the band selector re-fetches with the selected band
  * - a 409 feature_unavailable renders the unavailable note, not an error
+ * - a 402 (no eero Plus) renders a neutral locked note without Retry, not an error
  * - a 5xx (after both GET retries) renders ErrorState with a working retry
  */
 
@@ -107,5 +108,30 @@ describe('ChannelUtilizationCard', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /retry/i }));
 
 		await waitFor(() => expect(screen.getByText('0.7')).toBeInTheDocument());
+	});
+
+	it('renders a neutral eero Plus note without Retry on a 402, not an error', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/channel-utilization', () =>
+				HttpResponse.json(
+					{
+						detail: 'This feature requires an eero Plus/Secure subscription.',
+						type: 'premium_required'
+					},
+					{ status: 402 }
+				)
+			)
+		);
+
+		render(ChannelUtilizationCard, { props: { networkId: 'network-123' } });
+
+		await waitFor(() =>
+			expect(screen.getByRole('note')).toHaveTextContent(
+				'Channel utilisation needs an eero Plus subscription.'
+			)
+		);
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
+		expect(screen.queryByLabelText('Band')).not.toBeInTheDocument();
 	});
 });

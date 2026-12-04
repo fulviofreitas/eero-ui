@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { http, HttpResponse } from 'msw';
 import MembersCard from './MembersCard.svelte';
@@ -33,6 +33,12 @@ function mockEntitlements(experimentalWrites: boolean) {
 			})
 		)
 	);
+}
+
+/** Open the invite row's menu and pick one of its items. */
+async function openInviteMenuItem(name: RegExp) {
+	await fireEvent.click(screen.getByRole('button', { name: 'Actions for Member invite' }));
+	await fireEvent.click(screen.getByRole('menuitem', { name }));
 }
 
 describe('MembersCard', () => {
@@ -162,8 +168,7 @@ describe('MembersCard', () => {
 		expect(
 			screen.queryByRole('button', { name: 'Cancel pending admin invites' })
 		).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /^Actions for/ })).not.toBeInTheDocument();
 		expect(screen.getAllByRole('note').length).toBeGreaterThan(0);
 	});
 
@@ -182,7 +187,7 @@ describe('MembersCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await openInviteMenuItem(/Cancel invite/);
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -208,7 +213,7 @@ describe('MembersCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await openInviteMenuItem(/Cancel invite/);
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
@@ -253,11 +258,62 @@ describe('MembersCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await openInviteMenuItem(/Cancel invite/);
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
 		await waitFor(() => expect(get(uiStore).toasts.some((t) => t.type === 'error')).toBe(true));
 		expect(screen.getByText('Pending')).toBeInTheDocument();
+	});
+
+	it('splits members and pending invites into standard cards, with no eyebrow sub-headings', async () => {
+		render(MembersCard, { props: { networkId: 'network-123' } });
+
+		await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument());
+		expect(screen.getByRole('heading', { name: 'Members' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Pending invites' })).toBeInTheDocument();
+		expect(document.querySelector('.t-eyebrow')).toBeNull();
+	});
+
+	it('hides member columns that are empty for every member', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/members', () =>
+				HttpResponse.json({
+					members: [
+						{ name: 'Alice', role: null, status: 'none' },
+						{ name: 'Bob', role: 'unknown', status: null }
+					],
+					partial: false
+				})
+			)
+		);
+
+		render(MembersCard, { props: { networkId: 'network-123' } });
+
+		await waitFor(() => expect(screen.getByText('Bob')).toBeInTheDocument());
+		const members = screen.getByRole('table', { name: 'Network members' });
+		expect(within(members).queryByRole('columnheader', { name: /Role/ })).not.toBeInTheDocument();
+		expect(within(members).queryByRole('columnheader', { name: /Status/ })).not.toBeInTheDocument();
+	});
+
+	it('renames an invite from its row menu through a dialog and the not-verified confirm', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		render(MembersCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Pending')).toBeInTheDocument());
+
+		await openInviteMenuItem(/Rename/);
+		await fireEvent.input(await screen.findByLabelText('Nickname'), {
+			target: { value: 'Guest room' }
+		});
+		await fireEvent.submit(screen.getByLabelText('Nickname').closest('form')!);
+
+		const dialog = get(confirmDialog);
+		expect(dialog).not.toBeNull();
+		expect(dialog!.message).toContain('Guest room');
+		expect(dialog!.details).toContain(
+			'This action is not verified end-to-end against the eero cloud.'
+		);
 	});
 });

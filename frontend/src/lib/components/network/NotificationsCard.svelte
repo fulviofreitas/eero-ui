@@ -1,9 +1,10 @@
 <!--
   NotificationsCard
 
-  Network Advanced tab card:
-  notification settings and the unread flag (`GET /networks/{id}/
-  notifications`), plus paginated history (`/notifications/history`).
+  Members & notifications section, two cards: "Notifications" (the settings from `GET
+  /networks/{id}/notifications`, each named for people with a short description instead of the
+  raw key) and "Notification history" (the unread flag and the paginated history from
+  `/notifications/history`).
 
   Write controls: toggling a setting sends the FULL
   settings map (read-first from the store) via `PUT /networks/{id}/
@@ -27,7 +28,7 @@
 	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
-	import { formatDateTime, humanize } from './overview-format';
+	import { formatDateTime, humanize, notificationSetting } from './overview-format';
 
 	interface Props {
 		networkId: string;
@@ -47,9 +48,9 @@
 
 	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
 
-	/** "device_connected" -> "Device connected". */
+	/** "device.new" -> "New device joins"; unknown keys are humanised. */
 	function settingLabel(key: string): string {
-		return humanize(key);
+		return notificationSetting(key).label;
 	}
 
 	const MESSAGE_KEYS = ['message', 'title', 'text', 'body', 'description', 'type'];
@@ -132,92 +133,101 @@
 	}
 </script>
 
-<Card title="Notifications" meta="What this network alerts you about">
-	{#snippet actions()}
-		<span class="badge {cardState.hasUnread ? 'badge-warning' : 'badge-neutral'}">
-			{cardState.hasUnread ? 'Unread notifications' : 'All caught up'}
-		</span>
-		{#if cardState.hasUnread}
-			<ExperimentalGate silent>
-				<Button size="sm" onclick={requestMarkRead} disabled={cardState.applying}>
-					Mark all read
-				</Button>
-			</ExperimentalGate>
-		{/if}
-	{/snippet}
-	{#if cardState.loading && settingsEntries.length === 0 && cardState.history.length === 0}
+{#if cardState.loading && settingsEntries.length === 0 && cardState.history.length === 0}
+	<Card title="Notifications" meta="What this network alerts you about">
 		<Skeleton variant="table-rows" rows={4} columns={2} />
-	{:else if cardState.error && cardState.history.length === 0 && settingsEntries.length === 0}
+	</Card>
+{:else if cardState.error && cardState.history.length === 0 && settingsEntries.length === 0}
+	<Card title="Notifications" meta="What this network alerts you about">
 		<ErrorState message={cardState.error} onRetry={load} />
-	{:else}
-		<div class="stack">
-			<section class="stack-sm" aria-labelledby="notif-settings-heading">
-				<div class="row-between">
-					<h3 id="notif-settings-heading" class="t-eyebrow">Settings</h3>
-					<SafetyTag kind="unverified" />
-				</div>
-				{#if settingsEntries.length === 0}
-					<p class="text-muted text-sm">No notification settings available.</p>
-				{:else}
-					<div class="setting-list">
-						{#each settingsEntries as [key, enabled] (key + ':' + cardState.revision)}
-							<SettingRow
-								label={settingLabel(key)}
-								disabledReason={settingsReason}
-								value={enabled ? 'On' : 'Off'}
-							>
-								{#snippet control(ctx)}
-									<input
-										class="switch"
-										type="checkbox"
-										role="switch"
-										aria-label={settingLabel(key)}
-										aria-describedby={ctx.describedBy}
-										checked={enabled}
-										disabled={ctx.disabled}
-										onchange={(e) => requestToggleSetting(key, !enabled, e.currentTarget)}
-									/>
-								{/snippet}
-							</SettingRow>
-						{/each}
-					</div>
-				{/if}
-			</section>
+	</Card>
+{:else}
+	<Card title="Notifications" meta="What this network alerts you about">
+		{#if settingsEntries.length === 0}
+			<EmptyState
+				compact
+				title="No notification settings"
+				description="The eero cloud reported no notification settings for this network."
+			/>
+		{:else}
+			<div class="setting-list">
+				{#each settingsEntries as [key, enabled] (key + ':' + cardState.revision)}
+					{@const text = notificationSetting(key)}
+					<SettingRow
+						label={text.label}
+						help={text.help}
+						safety={$experimentalWrites ? ['unverified'] : []}
+						disabledReason={settingsReason}
+						value={enabled ? 'On' : 'Off'}
+					>
+						{#snippet control(ctx)}
+							<input
+								class="switch"
+								type="checkbox"
+								role="switch"
+								aria-label={text.label}
+								aria-describedby={ctx.describedBy}
+								checked={enabled}
+								disabled={ctx.disabled}
+								onchange={(e) => requestToggleSetting(key, !enabled, e.currentTarget)}
+							/>
+						{/snippet}
+					</SettingRow>
+				{/each}
+			</div>
+		{/if}
+	</Card>
 
-			<section class="stack-sm" aria-labelledby="notif-history-heading">
-				<h3 id="notif-history-heading" class="t-eyebrow">History</h3>
-				{#if cardState.history.length === 0}
-					<EmptyState compact title="No notification history" />
-				{:else}
-					<ol class="setting-list history-list">
-						{#each cardState.history as entry, i (i)}
-							{@const time = historyTime(entry)}
-							<li class="setting-row">
-								<span>{historyMessage(entry)}</span>
-								{#if time}
-									<span class="text-muted text-sm">{time}</span>
-								{/if}
-							</li>
-						{/each}
-					</ol>
-				{/if}
-				{#if cardState.error}
-					<ErrorState
-						message={cardState.error}
-						onRetry={loadMore}
-						retryLabel="Try loading older again"
-					/>
-				{:else if cardState.hasMore && cardState.history.length > 0}
-					<div class="row">
-						<Button type="button" onclick={loadMore} loading={cardState.loadingMore}>
-							Load older
-						</Button>
-					</div>
-				{/if}
-			</section>
+	<Card title="Notification history" meta="Alerts this network has sent, newest first">
+		{#snippet actions()}
+			<span class="badge {cardState.hasUnread ? 'badge-warning' : 'badge-neutral'}">
+				{cardState.hasUnread ? 'Unread notifications' : 'All caught up'}
+			</span>
+			{#if cardState.hasUnread}
+				<ExperimentalGate silent>
+					<SafetyTag kind="unverified" />
+					<Button size="sm" onclick={requestMarkRead} disabled={cardState.applying}>
+						Mark all read
+					</Button>
+				</ExperimentalGate>
+			{/if}
+		{/snippet}
+		<div class="stack">
+			{#if cardState.history.length === 0}
+				<EmptyState
+					compact
+					title="No notification history"
+					description="Alerts this network sends appear here."
+				/>
+			{:else}
+				<ol class="setting-list history-list">
+					{#each cardState.history as entry, i (i)}
+						{@const time = historyTime(entry)}
+						<li class="setting-row">
+							<span>{historyMessage(entry)}</span>
+							{#if time}
+								<span class="t-meta">{time}</span>
+							{/if}
+						</li>
+					{/each}
+				</ol>
+			{/if}
+			{#if cardState.error}
+				<ErrorState
+					message={cardState.error}
+					onRetry={loadMore}
+					retryLabel="Try loading older again"
+				/>
+			{:else if cardState.hasMore && cardState.history.length > 0}
+				<div class="row">
+					<Button type="button" onclick={loadMore} loading={cardState.loadingMore}>
+						Load older
+					</Button>
+				</div>
+			{/if}
 		</div>
-	{/if}
-</Card>
+	</Card>
+{/if}
 
 <style>
 	.history-list {

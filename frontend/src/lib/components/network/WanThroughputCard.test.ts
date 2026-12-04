@@ -13,6 +13,14 @@ import { wanThroughputStore } from '$stores';
 import { server } from '../../../../tests/mocks/server';
 import { wanFixture, wanVmResult } from '../../../../tests/mocks/handlers';
 
+/** A summary stat: the number and its separate unit element, read as one string ("87.3 Mbps"). */
+function stat(text: string) {
+	return screen.getByText(
+		(_, el) =>
+			!!el?.classList.contains('t-stat') && el.textContent?.replace(/\s+/g, ' ').trim() === text
+	);
+}
+
 describe('WanThroughputCard', () => {
 	beforeEach(() => {
 		wanThroughputStore.clear();
@@ -21,8 +29,8 @@ describe('WanThroughputCard', () => {
 	it('renders the latest download/upload summary and an accessible chart', async () => {
 		render(WanThroughputCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getByText('87.3 Mbps')).toBeInTheDocument());
-		expect(screen.getByText('9.8 Mbps')).toBeInTheDocument();
+		await waitFor(() => expect(stat('87.3 Mbps')).toBeInTheDocument());
+		expect(stat('9.8 Mbps')).toBeInTheDocument();
 		expect(screen.getByRole('img', { name: /WAN throughput/ })).toBeInTheDocument();
 		expect(document.querySelector('[data-stale="true"]')).toBeNull();
 		expect(screen.queryByText(/Last reported/)).not.toBeInTheDocument();
@@ -71,7 +79,7 @@ describe('WanThroughputCard', () => {
 		);
 		render(WanThroughputCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getByText('55.0 Mbps')).toBeInTheDocument());
+		await waitFor(() => expect(stat('55 Mbps')).toBeInTheDocument());
 		expect(screen.getByText('—')).toBeInTheDocument();
 	});
 
@@ -87,7 +95,7 @@ describe('WanThroughputCard', () => {
 		);
 		render(WanThroughputCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getByText('42.0 Mbps')).toBeInTheDocument());
+		await waitFor(() => expect(stat('42 Mbps')).toBeInTheDocument());
 		expect(document.querySelector('[data-stale="true"]')).not.toBeNull();
 		expect(screen.getByText(/Last reported .*10 minutes ago/)).toBeInTheDocument();
 	});
@@ -135,6 +143,6 @@ describe('WanThroughputCard', () => {
 		server.use(http.get('/api/metrics/network/wan', () => HttpResponse.json(wanFixture())));
 		await fireEvent.click(screen.getByRole('button', { name: /retry/i }));
 
-		await waitFor(() => expect(screen.getByText('87.3 Mbps')).toBeInTheDocument());
+		await waitFor(() => expect(stat('87.3 Mbps')).toBeInTheDocument());
 	}, 15000);
 });
