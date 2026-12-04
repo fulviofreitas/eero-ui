@@ -25,6 +25,7 @@
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
 	import Modal from '$components/common/Modal.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import { experimentalWrites } from '$stores/entitlements';
 
 	interface Props {
@@ -36,11 +37,15 @@
 	let { networkId, layout = 'inline' }: Props = $props();
 
 	const MAIN_SUBNET_TYPE = 'main';
+	// Every write here restarts the network and is not live-verified: the Save and Delete
+	// controls carry only the "Restarts network" tag, and the confirm carries the "not verified"
+	// note.
 	const REBOOT_DETAILS = [
 		'Every eero on this network will restart, and all connected devices will lose internet ' +
 			'access for a short time.',
 		'If you are connected to this network right now, you will lose your own connection while ' +
-			'it restarts.'
+			'it restarts.',
+		'This action is not verified end-to-end against the eero cloud.'
 	];
 
 	let wanState = $derived($securityWanStore);
@@ -288,6 +293,7 @@
 		<div class="stack">
 			{@render editorFields()}
 			<div class="dialog-actions">
+				<SafetyTag kind="restarts" />
 				<Button type="button" onclick={closeDialog} disabled={wanState.applying}>Cancel</Button>
 				<Button type="button" variant="primary" onclick={requestSave} disabled={wanState.applying}>
 					Save subnet
@@ -322,22 +328,28 @@
 					{@render editorFields()}
 
 					<div class="row-between">
-						<Button
-							type="button"
-							variant="danger-outline"
-							onclick={requestDelete}
-							disabled={wanState.applying}
-						>
-							Delete subnet
-						</Button>
-						<Button
-							type="button"
-							variant="primary"
-							onclick={requestSave}
-							disabled={wanState.applying}
-						>
-							Save subnet
-						</Button>
+						<div class="row">
+							<Button
+								type="button"
+								variant="danger-outline"
+								onclick={requestDelete}
+								disabled={wanState.applying}
+							>
+								Delete subnet
+							</Button>
+							<SafetyTag kind="restarts" />
+						</div>
+						<div class="row">
+							<SafetyTag kind="restarts" />
+							<Button
+								type="button"
+								variant="primary"
+								onclick={requestSave}
+								disabled={wanState.applying}
+							>
+								Save subnet
+							</Button>
+						</div>
 					</div>
 				{/if}
 			{/if}
@@ -352,6 +364,7 @@
 
 	.dialog-actions {
 		display: flex;
+		align-items: center;
 		justify-content: flex-end;
 		gap: var(--space-3);
 	}
