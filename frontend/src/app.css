@@ -359,7 +359,7 @@ a:hover {
 }
 
 /* Links inside running text are underlined, so they are not told apart by colour alone. */
-:where(p, .t-meta, .callout, .kv dd, .field-help) a:not(.btn) {
+:where(p, .t-meta, .callout, .kv dd, .field-help, .stat, .stat-meta) a:not(.btn) {
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
