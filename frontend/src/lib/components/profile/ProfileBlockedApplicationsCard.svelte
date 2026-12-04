@@ -12,6 +12,10 @@
   `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write goes through a
   `ConfirmDialog` naming "not verified end-to-end". Application identifier
   shape is undocumented upstream; treated as an opaque string per chip.
+
+  A profile can block dozens of applications: the card shows the first
+  `COLLAPSED_LIMIT` chips and a "Show all (N)" disclosure, so it stays level with
+  the other Filtering cards beside it.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -31,6 +35,15 @@
 
 	let cardState = $derived($blockedApplicationsStore);
 	let newAppValue = $state('');
+	let showAll = $state(false);
+
+	/** Chips shown before "Show all": about three short rows in a span-4 card. */
+	const COLLAPSED_LIMIT = 12;
+
+	let total = $derived(cardState.applications.length);
+	let visibleApplications = $derived(
+		showAll ? cardState.applications : cardState.applications.slice(0, COLLAPSED_LIMIT)
+	);
 
 	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
 
@@ -127,14 +140,20 @@
 						placeholder="Application identifier"
 						aria-label="Application identifier"
 					/>
-					<Button type="submit" disabled={cardState.applying || !newAppValue.trim()}>Block</Button>
+					<Button
+						type="submit"
+						variant="secondary"
+						disabled={cardState.applying || !newAppValue.trim()}
+					>
+						Block
+					</Button>
 				</form>
 			</ExperimentalGate>
 			{#if cardState.applications.length === 0}
 				<p class="text-muted">No applications blocked.</p>
 			{:else}
-				<ul class="row chip-list">
-					{#each cardState.applications as entry, i (i)}
+				<ul class="row chip-list" id="blocked-apps-{profileId}">
+					{#each visibleApplications as entry, i (i)}
 						<li class="chip">
 							<span>{appLabel(entry)}</span>
 							<ExperimentalGate silent>
@@ -151,6 +170,20 @@
 						</li>
 					{/each}
 				</ul>
+				{#if total > COLLAPSED_LIMIT}
+					<div>
+						<Button
+							variant="ghost"
+							size="sm"
+							icon={showAll ? 'chevron-up' : 'chevron-down'}
+							aria-expanded={showAll}
+							aria-controls="blocked-apps-{profileId}"
+							onclick={() => (showAll = !showAll)}
+						>
+							{showAll ? 'Show fewer' : `Show all (${total})`}
+						</Button>
+					</div>
+				{/if}
 			{/if}
 		</div>
 	{/if}

@@ -28,6 +28,10 @@
 	import DataUsageMiniCard from '#lib/components/common/DataUsageMiniCard.svelte';
 	import TechnicalCard from '$components/common/TechnicalCard.svelte';
 	import PremiumGate from '$components/common/PremiumGate.svelte';
+	import {
+		uniqueProfileDevices,
+		profileDeviceCount
+	} from '#lib/components/profile/profile-devices.js';
 
 	let profile = $state<ProfileSummary | null>(null);
 	let loading = $state(true);
@@ -36,12 +40,9 @@
 	let showRenameModal = $state(false);
 	let renaming = $state(false);
 
-	function goToDevice(device: ProfileDevice) {
-		if (device.id) goto(`/devices/${device.id}`);
-	}
-
 	let profileId = $derived(page.params.id);
-	let devices = $derived(profile?.devices || []);
+	// One row per device: the API list can repeat a device (see profile-devices.ts).
+	let devices = $derived(uniqueProfileDevices(profile?.devices));
 	let onlineCount = $derived(devices.filter((d) => d.connected && !d.paused).length);
 	let subtitle = $derived(
 		`${devices.length} device${devices.length !== 1 ? 's' : ''} · ${onlineCount} online`
@@ -245,10 +246,9 @@
 
 	<ProfileDevicesSection
 		{devices}
-		deviceCount={profile.device_count}
+		deviceCount={profileDeviceCount(profile)}
 		{loading}
 		onPauseDevice={handlePauseDevice}
-		onGoToDevice={goToDevice}
 		onRefresh={() => fetchProfile(true)}
 	/>
 
@@ -274,13 +274,13 @@
 			{/if}
 			<PremiumGroup>
 				<PremiumGate feature="Content filter">
-					<div class="span-4"><ProfileContentFilterCard profileId={profile.id} /></div>
+					<div class="span-4 stack"><ProfileContentFilterCard profileId={profile.id} /></div>
 				</PremiumGate>
 				<PremiumGate feature="Content categories">
-					<div class="span-4"><ProfileContentCategoriesCard profileId={profile.id} /></div>
+					<div class="span-4 stack"><ProfileContentCategoriesCard profileId={profile.id} /></div>
 				</PremiumGate>
 				<PremiumGate feature="Blocked applications">
-					<div class="span-4"><ProfileBlockedApplicationsCard profileId={profile.id} /></div>
+					<div class="span-4 stack"><ProfileBlockedApplicationsCard profileId={profile.id} /></div>
 				</PremiumGate>
 			</PremiumGroup>
 		</section>
@@ -292,11 +292,11 @@
 			</div>
 			<PremiumGroup>
 				<PremiumGate feature="Profile insights">
-					<div class="span-6"><InsightsCard scope="profile" id={profile.id} /></div>
+					<div class="span-6 stack"><InsightsCard scope="profile" id={profile.id} /></div>
 				</PremiumGate>
 				{#if $selectedNetworkId}
 					<PremiumGate feature="Data usage">
-						<div class="span-6">
+						<div class="span-6 stack">
 							<DataUsageMiniCard
 								networkId={$selectedNetworkId}
 								entity="profile"
@@ -326,7 +326,8 @@
 			>
 				{#snippet control()}
 					<Button
-						variant="danger"
+						variant="danger-outline"
+						size="sm"
 						icon="trash"
 						onclick={handleDeleteProfile}
 						disabled={actionLoading}
