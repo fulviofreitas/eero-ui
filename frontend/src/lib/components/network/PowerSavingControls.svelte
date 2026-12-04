@@ -61,6 +61,11 @@
 		const revert = () => {
 			inputEl.checked = previous;
 		};
+		// Handler-side guard: no write while the experimental-writes flag is off.
+		if (!$experimentalWrites) {
+			revert();
+			return;
+		}
 		uiStore.confirm({
 			title: `Update ${label}`,
 			message: `${nextEnabled ? 'Enable' : 'Disable'} ${label.toLowerCase()} for this network?`,

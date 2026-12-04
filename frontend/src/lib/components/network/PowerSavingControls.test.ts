@@ -55,6 +55,24 @@ describe('PowerSavingControls', () => {
 		expect(screen.getAllByText('Restarts network')).toHaveLength(2);
 	});
 
+	it('gate-off: a forced toggle opens no confirm, calls no store and snaps back', async () => {
+		mockEntitlements(false);
+		await entitlementsStore.fetch('network-123');
+		const spy = vi.spyOn(securityWanStore, 'updatePowerSaving');
+
+		render(PowerSavingControls, { props: { networkId: 'network-123' } });
+
+		const toggle = screen.getByRole('switch', { name: 'Power saving' }) as HTMLInputElement;
+		const before = toggle.checked;
+		toggle.disabled = false;
+		await fireEvent.click(toggle);
+
+		expect(get(confirmDialog)).toBeNull();
+		expect(spy).not.toHaveBeenCalled();
+		expect(toggle.checked).toBe(before);
+		spy.mockRestore();
+	});
+
 	it('gate-on: toggling Power Saving goes through ConfirmDialog naming the reboot and own disconnection', async () => {
 		mockEntitlements(true);
 		await entitlementsStore.fetch('network-123');

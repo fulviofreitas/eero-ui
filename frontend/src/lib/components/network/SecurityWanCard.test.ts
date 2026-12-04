@@ -567,6 +567,39 @@ describe('SecurityWanCard', () => {
 		});
 	});
 
+	describe('handler guard: gated handlers never write while the gate is off', () => {
+		// The controls are disabled when the gate is off; these tests force a control back on
+		// to prove the handler itself refuses to open a confirm or call the store.
+		it('a forced UPnP toggle opens no confirm and snaps the switch back', async () => {
+			await renderWithWrites(false);
+			const spy = vi.spyOn(securityWanStore, 'updateSecurityField');
+			const upnp = screen.getByRole('switch', { name: 'UPnP' }) as HTMLInputElement;
+			const before = upnp.checked;
+			upnp.disabled = false;
+			await fireEvent.click(upnp);
+			expect(get(confirmDialog)).toBeNull();
+			expect(spy).not.toHaveBeenCalled();
+			expect(upnp.checked).toBe(before);
+			spy.mockRestore();
+		});
+
+		it('forced Thread buttons open no confirm', async () => {
+			await renderWithWrites(false);
+			const toggle = vi.spyOn(securityWanStore, 'updateThread');
+			const regen = vi.spyOn(securityWanStore, 'regenerateThreadCredentials');
+			for (const name of [/(en|dis)able thread/i, 'Regenerate credentials']) {
+				const button = screen.getByRole('button', { name }) as HTMLButtonElement;
+				button.disabled = false;
+				await fireEvent.click(button);
+			}
+			expect(get(confirmDialog)).toBeNull();
+			expect(toggle).not.toHaveBeenCalled();
+			expect(regen).not.toHaveBeenCalled();
+			toggle.mockRestore();
+			regen.mockRestore();
+		});
+	});
+
 	describe('SQM (verified upstream, not experimental-gated)', () => {
 		it('keeps the SQM switch enabled with the experimental-writes gate off, but not UPnP', async () => {
 			await renderWithWrites(false);
