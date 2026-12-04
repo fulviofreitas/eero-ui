@@ -5,9 +5,11 @@
   on the Modal primitive (`size="lg"` - see Modal.svelte) rather than a bespoke overlay, so it
   inherits the shared backdrop/focus-trap/Escape/focus-restore behaviour for free.
 
-  Data comes from the existing stores where they exist (devicesStore, networksStore) and directly
-  from the API client for eeros/profiles, which have no dedicated store yet - fetched lazily, once,
-  the first time the palette opens with an empty cache.
+  Data comes from the existing stores (devicesStore, networksStore) and from the shell's
+  eero/profile cache (shell/inventory.ts), loaded once per selected network. "Pages" lists every
+  shell destination (shell/nav.ts) including each network settings section, and "Settings"
+  indexes setting names (Wi-Fi password, DHCP, UPnP, …) to the section that holds them. Both only
+  navigate: nothing in the palette runs a write.
 
   Ranking is a simple case-insensitive prefix > substring score across each entity's searchable
   fields (name/hostname/ip/mac for devices, location/model/serial for eeros, name for profiles and
@@ -16,17 +18,28 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { get } from 'svelte/store';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import Modal from './Modal.svelte';
 	import Icon from './Icon.svelte';
-	import { devicesStore, networksStore } from '$stores';
-	import { api } from '$api/client';
-	import type { EeroSummary, ProfileSummary } from '$api/types';
+	import { devicesStore, networksStore, selectedNetworkId } from '$stores';
+	import { shellInventory } from '#lib/components/shell/inventory.js';
+	import {
+		NAV_GROUPS,
+		NETWORK_SECTIONS,
+		SETTINGS_INDEX,
+		navHref,
+		networkPath,
+		sectionTitle
+	} from '#lib/components/shell/nav.js';
+	import { GO_SHORTCUTS } from '#lib/shortcuts.js';
+
+	type PaletteGroupName = 'Devices' | 'Eeros' | 'Profiles' | 'Networks' | 'Pages' | 'Settings';
 
 	interface PaletteItem {
 		id: string;
-		group: 'Devices' | 'Eeros' | 'Profiles' | 'Networks';
+		group: PaletteGroupName;
 		label: string;
 		sublabel: string;
 		href: string;
@@ -50,7 +63,14 @@
 	const RECENTS_KEY = 'commandPalette:recent';
 	const MAX_RECENTS = 5;
 	const MAX_PER_GROUP = 8;
-	const GROUP_ORDER: PaletteItem['group'][] = ['Devices', 'Eeros', 'Profiles', 'Networks'];
+	const GROUP_ORDER: PaletteGroupName[] = [
+		'Devices',
+		'Eeros',
+		'Profiles',
+		'Networks',
+		'Pages',
+		'Settings'
+	];
 
 	function loadRecents(): RecentEntry[] {
 		if (typeof localStorage === 'undefined') return [];
@@ -89,25 +109,17 @@
 	let query = $state('');
 	let activeIndex = $state(0);
 	let inputEl: HTMLInputElement | undefined = $state();
-	let eeros: EeroSummary[] = $state([]);
-	let profiles: ProfileSummary[] = $state([]);
 	let loadingExtra = $state(false);
+	const eeros = $derived($shellInventory.eeros ?? []);
+	const profiles = $derived($shellInventory.profiles ?? []);
 
 	async function ensureData() {
 		if ($devicesStore.devices.length === 0) devicesStore.fetch();
-		if ($networksStore.networks.length === 0) networksStore.fetch();
-		if (eeros.length > 0 && profiles.length > 0) return;
-
 		loadingExtra = true;
 		try {
-			const [eeroResult, profileResult] = await Promise.all([
-				eeros.length === 0 ? api.eeros.list() : Promise.resolve(eeros),
-				profiles.length === 0 ? api.profiles.list() : Promise.resolve(profiles)
-			]);
-			eeros = eeroResult;
-			profiles = profileResult;
-		} catch {
-			// Best-effort - the palette still searches whatever loaded successfully.
+			if ($networksStore.networks.length === 0) await networksStore.fetch();
+			// Best-effort: the palette still searches whatever loaded successfully.
+			await shellInventory.load(get(selectedNetworkId) ?? '');
 		} finally {
 			loadingExtra = false;
 		}
@@ -177,7 +189,62 @@
 		}))
 	);
 
-	const allItems = $derived([...deviceItems, ...eeroItems, ...profileItems, ...networkItems]);
+	const shortcutFor = new Map(GO_SHORTCUTS.map((s) => [s.target as string, `g ${s.key}`]));
+
+	const pageItems = $derived.by<PaletteItem[]>(() => {
+		const networkId = $selectedNetworkId;
+		const items: PaletteItem[] = [];
+		for (const group of NAV_GROUPS) {
+			for (const nav of group.items) {
+				const href = navHref(nav.id, networkId);
+				if (!href) continue;
+				items.push({
+					id: `page:${nav.id}`,
+					group: 'Pages',
+					label: nav.label,
+					sublabel: shortcutFor.get(nav.id) ?? group.label,
+					href,
+					fields: [nav.label]
+				});
+			}
+		}
+		if (networkId) {
+			for (const section of NETWORK_SECTIONS) {
+				if (!section.id || section.id === 'diagnostics' || section.id === 'roaming') continue;
+				items.push({
+					id: `page:network-${section.id}`,
+					group: 'Pages',
+					label: `Network settings › ${section.title}`,
+					sublabel: 'Configure',
+					href: networkPath(networkId, section.id),
+					fields: [section.title, `Network settings ${section.title}`]
+				});
+			}
+		}
+		return items;
+	});
+
+	const settingItems = $derived.by<PaletteItem[]>(() => {
+		const networkId = $selectedNetworkId;
+		if (!networkId) return [];
+		return SETTINGS_INDEX.map((setting) => ({
+			id: `setting:${setting.section}:${setting.label}`,
+			group: 'Settings' as const,
+			label: setting.label,
+			sublabel: sectionTitle(setting.section) ?? '',
+			href: networkPath(networkId, setting.section),
+			fields: [setting.label, ...(setting.keywords ?? [])]
+		}));
+	});
+
+	const allItems = $derived([
+		...deviceItems,
+		...eeroItems,
+		...profileItems,
+		...networkItems,
+		...pageItems,
+		...settingItems
+	]);
 
 	// S2: rebuild each recent's label/href from the live store data by id - never trust the
 	// persisted copy. An id whose source item no longer exists (device removed, etc.) is dropped
@@ -199,7 +266,7 @@
 	}
 
 	interface PaletteGroup {
-		label: PaletteItem['group'] | 'Recent';
+		label: PaletteGroupName | 'Recent';
 		items: PaletteItem[];
 	}
 
@@ -297,7 +364,7 @@
 				aria-autocomplete="list"
 				aria-activedescendant={flatItems[activeIndex] ? flatItems[activeIndex].id : undefined}
 				aria-label="Search"
-				placeholder="Search devices, eeros, profiles, networks…"
+				placeholder="Search devices, settings, pages…"
 				class="input cp-input"
 				onkeydown={handleInputKeydown}
 			/>
@@ -311,7 +378,7 @@
 					{:else if query.trim()}
 						No matches.
 					{:else}
-						Type to search devices, eeros, profiles and networks.
+						Type to search devices, eeros, profiles, networks, pages and settings.
 					{/if}
 				</p>
 			{:else}
