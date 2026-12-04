@@ -52,6 +52,8 @@ describe('PowerSavingControls', () => {
 		expect(screen.getByRole('switch', { name: 'Power-saving schedule' })).toBeDisabled();
 		expect(screen.getAllByText('Disabled by operator')).toHaveLength(2);
 		expect(screen.getAllByText('Restarts network')).toHaveLength(2);
+		// One tag per restarting control: the unverified note lives in the confirm dialog.
+		expect(screen.queryByText('Not verified')).toBeNull();
 	});
 
 	it('gate-off: a forced toggle opens no confirm, calls no store and snaps back', async () => {
@@ -99,6 +101,7 @@ describe('PowerSavingControls', () => {
 		expect(dialog!.danger).toBe(true);
 		expect(dialog!.details?.some((d) => /restart|reboot/i.test(d))).toBe(true);
 		expect(dialog!.details?.some((d) => /lose your own connection/i.test(d))).toBe(true);
+		expect(dialog!.details?.some((d) => /not verified end-to-end/i.test(d))).toBe(true);
 		expect(receivedBody).toBeNull();
 
 		await dialog!.onConfirm();

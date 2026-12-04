@@ -7,13 +7,18 @@
   - `wifi`: the "Wi-Fi security" card (WPA3 and per band, band steering, fast transition, MLO,
     hide 5 GHz, Passpoint, proxied nodes).
   - `internet`: "Connection mode" (Automatic / Manual IP / Bridge), "Internet settings" (IPv6,
-    SQM, UPnP, NAT port randomisation, multi-static IP, dynamic DNS) and "Secondary WAN access".
+    SQM, UPnP, NAT port randomisation, dynamic DNS), "Multi-static IP" (WanControls renders that
+    card) and "Secondary WAN access".
   - `lan`: "DHCP" (range and lease, editable in Manual IP mode) and "Subnets".
   - `system`: "Firmware" (the one source for firmware state), "Power saving" and "Thread".
   Without `section` every card renders (one fetch; used by the component tests).
 
-  Every setting renders exactly once as a `SettingRow` carrying its safety tags ("Restarts
-  network", "Not verified"). Controls are pessimistic: a change opens the danger ConfirmDialog
+  Every setting renders exactly once as a `SettingRow`. Safety tags sit on the control, at most
+  one per control: "Restarts network" on a control whose write restarts the network (if that
+  write is also not live-verified, its confirm dialog says so), "Not verified" on a control that
+  only is unverified; never on a card header or a read-only row. Form cards (connection mode,
+  DHCP) show their Discard / Save footer only while there is an unsaved change, with the restart
+  tag beside Save. Controls are pessimistic: a change opens the danger ConfirmDialog
   with the current and new value and the restart consequence; on cancel or failure the control
   snaps back to the store's value (the DOM element is reset explicitly, because the bound
   expression did not change). With `EERO_DASHBOARD_EXPERIMENTAL_WRITES` off, every gated control
@@ -58,7 +63,7 @@
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import SettingRow, { type SettingControlContext } from '$components/common/SettingRow.svelte';
-	import SafetyTag from '$components/common/SafetyTag.svelte';
+	import SafetyTag, { type SafetyKind } from '$components/common/SafetyTag.svelte';
 	import Button from '$components/common/Button.svelte';
 	import PowerSavingControls from './PowerSavingControls.svelte';
 	import SubnetsControls from './SubnetsControls.svelte';
@@ -106,9 +111,13 @@
 	/** SQM is never gated; only the applying lock disables it. */
 	let applyingReason = $derived(cardState.applying ? APPLYING_REASON : undefined);
 
-	/** Settings-class and not live-verified. */
-	const RESTARTS_UNVERIFIED: ('restarts' | 'unverified')[] = ['restarts', 'unverified'];
-	const UNVERIFIED: ('restarts' | 'unverified')[] = ['unverified'];
+	/**
+	 * One tag per control: a control that restarts the network shows only "Restarts network"
+	 * (when it is also not live-verified, its confirm dialog says so instead), and a control that
+	 * is only unverified shows "Not verified". Cards and read-only rows carry no tags.
+	 */
+	const RESTARTS: SafetyKind[] = ['restarts'];
+	const UNVERIFIED: SafetyKind[] = ['unverified'];
 
 	const REBOOT_DETAILS = [
 		'Every eero on this network will restart, and all connected devices will lose internet ' +
@@ -117,6 +126,8 @@
 			'it restarts.'
 	];
 	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
+	/** Restart consequence plus the "not verified" note, for restarting writes not live-verified. */
+	const REBOOT_UNVERIFIED_DETAILS = [...REBOOT_DETAILS, NOT_VERIFIED_DETAIL];
 
 	// --- WPA3 per band: `get_wpa3_per_band` returns e.g. `{band_2_4_ghz: "wpa2",
 	// band_5_ghz: "wpa2", band_6_ghz: "wpa3"}` - lower-case in production. 2.4/5 GHz
@@ -171,7 +182,7 @@
 					next: wpa3OptionLabel(mode)
 				}
 			],
-			details: REBOOT_DETAILS,
+			details: REBOOT_UNVERIFIED_DETAILS,
 			confirmText: 'Apply & Restart Network',
 			danger: true,
 			onCancel: () => {
@@ -219,7 +230,7 @@
 			changes: [
 				{ label: envelopeLabel(field), current: boolLabel(previous), next: boolLabel(nextValue) }
 			],
-			details: REBOOT_DETAILS,
+			details: REBOOT_UNVERIFIED_DETAILS,
 			confirmText: nextValue ? 'Enable & Restart Network' : 'Disable & Restart Network',
 			danger: true,
 			onCancel: () => {
@@ -246,7 +257,11 @@
 		});
 	}
 
-	/** Generic settings-class boolean toggle (SQM, NAT randomization, fast transition, Passpoint, proxied nodes). */
+	/**
+	 * Generic settings-class boolean toggle (SQM, NAT randomization, fast transition, Passpoint,
+	 * proxied nodes). `ungated` marks the one live-verified write (SQM): never gated, and its
+	 * dialog carries no "not verified" note.
+	 */
 	function requestSettingsToggle(
 		title: string,
 		previous: boolean,
@@ -264,7 +279,7 @@
 			title: `Update ${title}`,
 			message: `${nextEnabled ? 'Enable' : 'Disable'} ${title} for this network?`,
 			changes: [{ label: title, current: boolLabel(previous), next: boolLabel(nextEnabled) }],
-			details: REBOOT_DETAILS,
+			details: ungated ? REBOOT_DETAILS : REBOOT_UNVERIFIED_DETAILS,
 			confirmText: nextEnabled ? 'Enable & Restart Network' : 'Disable & Restart Network',
 			danger: true,
 			onCancel: () => {
@@ -323,7 +338,7 @@
 			title: 'Update MLO',
 			message: `Set multi-link operation (MLO) to ${mloLabel(mode)}?`,
 			changes: [{ label: 'MLO', current: mloLabel(previous), next: mloLabel(mode) }],
-			details: REBOOT_DETAILS,
+			details: REBOOT_UNVERIFIED_DETAILS,
 			confirmText: 'Apply & Restart Network',
 			danger: true,
 			onCancel: () => {
@@ -486,6 +501,12 @@
 		dhcpFormTouched = true;
 	}
 
+	/** Drops unsaved DHCP & connection-mode edits: the form goes back to the stored values. */
+	function discardDhcpChanges() {
+		dhcpForm = dhcpFormFromApi(apiStateFrom(cardState.advanced));
+		dhcpFormTouched = false;
+	}
+
 	function handleDhcpModeChange(mode: DhcpTriState) {
 		dhcpFormTouched = true;
 		dhcpForm = { ...dhcpForm, mode };
@@ -530,7 +551,7 @@
 
 		const plan = buildDhcpWrites(dhcpForm, dhcpApiStateCurrent);
 		const writeCount = (plan.connectionMode ? 1 : 0) + (plan.dhcp ? 1 : 0);
-		const details = [...REBOOT_DETAILS];
+		const details = [...REBOOT_UNVERIFIED_DETAILS];
 		if (dhcpForm.mode === 'bridge') {
 			details.push(
 				'Bridge mode disables this network’s own DHCP, NAT, port forwards and profiles.'
@@ -698,6 +719,8 @@
 	let incompleteEeroCount = $derived(
 		pick(updates, 'incomplete_eero_count', 'incomplete_eeros_count')
 	);
+	/** Same condition as UpdatesControls: the footer (Apply update) only exists with an update. */
+	let updateCanApply = $derived(Boolean(updates?.available));
 	let manifestResource = $derived(pick(updates, 'manifest_resource') as string | undefined);
 	let manifestResourceIsUrl = $derived(
 		typeof manifestResource === 'string' && /^https?:\/\//i.test(manifestResource)
@@ -890,10 +913,11 @@
 	/** Range fields show beside the mode while switching into Manual IP, so that Save is complete. */
 	let switchingToManual = $derived(dhcpForm.mode === 'manual' && dhcpCurrentTriState !== 'manual');
 
+	/** The Discard / Save footer shows only while there is an unsaved change to act on. */
+	let dhcpFooterVisible = $derived(showControls && dhcpIsDirty);
 	let dhcpSaveReason = $derived.by((): string | undefined => {
 		if (!showControls) return 'Disabled by operator';
 		if (cardState.applying) return APPLYING_REASON;
-		if (!dhcpIsDirty) return 'No changes';
 		if (dhcpNeedsBridgeAck) return 'Tick the acknowledgement first';
 		if (!dhcpLeaseValid) return 'Fix the address range first';
 		return undefined;
@@ -1001,11 +1025,22 @@
 	</dl>
 {/snippet}
 
+<!-- The dirty-form footer used by every form here: why Save is disabled (if it is), Discard
+     changes, the restart tag on the one control that restarts, then Save. -->
 {#snippet dhcpSave(label: string)}
+	{#if dhcpSaveReason}
+		<span class="disabled-reason" id="dhcp-save-reason-{section ?? 'all'}">{dhcpSaveReason}</span>
+	{/if}
+	<Button
+		type="button"
+		variant="secondary"
+		onclick={discardDhcpChanges}
+		disabled={cardState.applying}
+	>
+		Discard changes
+	</Button>
 	<span class="row">
-		{#if dhcpSaveReason}
-			<span class="disabled-reason" id="dhcp-save-reason-{section ?? 'all'}">{dhcpSaveReason}</span>
-		{/if}
+		<SafetyTag kind="restarts" />
 		<Button
 			type="button"
 			variant="primary"
@@ -1016,6 +1051,21 @@
 			{label}
 		</Button>
 	</span>
+{/snippet}
+
+{#snippet connectionModeFooter()}
+	<span class="t-meta">
+		{modeLabel(dhcpCurrentTriState)} → {modeLabel(dhcpForm.mode)}
+	</span>
+	{@render dhcpSave('Review change')}
+{/snippet}
+
+{#snippet dhcpFooter()}
+	{@render dhcpSave('Save')}
+{/snippet}
+
+{#snippet firmwareFooter()}
+	<UpdatesControls {networkId} />
 {/snippet}
 
 {#if cardState.loading && !cardState.security}
@@ -1029,7 +1079,7 @@
 				<SettingRow
 					label="WPA3"
 					help="Newest Wi-Fi encryption. Older devices fall back to WPA2 on bands set to transition."
-					safety={RESTARTS_UNVERIFIED}
+					safety={RESTARTS}
 					disabledReason={gatedReason}
 					value={boolLabel(cardState.security?.wpa3)}
 				>
@@ -1043,7 +1093,7 @@
 				{#each [{ band: '2_4_ghz', key: 'band_2_4_ghz', name: '2.4 GHz' }, { band: '5_ghz', key: 'band_5_ghz', name: '5 GHz' }] as const as item (item.band)}
 					<SettingRow
 						label="WPA3 on {item.name}"
-						safety={RESTARTS_UNVERIFIED}
+						safety={RESTARTS}
 						disabledReason={gatedReason}
 					>
 						{#snippet control(ctx)}
@@ -1079,7 +1129,7 @@
 				<SettingRow
 					label="Band steering"
 					help="Moves capable devices to the faster 5 GHz band."
-					safety={RESTARTS_UNVERIFIED}
+					safety={RESTARTS}
 					disabledReason={gatedReason}
 					value={boolLabel(cardState.security?.band_steering)}
 				>
@@ -1093,7 +1143,7 @@
 				<SettingRow
 					label="Fast transition"
 					help="802.11r: quicker hand-off between eeros while moving around."
-					safety={RESTARTS_UNVERIFIED}
+					safety={RESTARTS}
 					disabledReason={gatedReason}
 					value={boolLabel(fastTransitionEnabled)}
 				>
@@ -1113,7 +1163,7 @@
 				<SettingRow
 					label="Multi-link operation (MLO)"
 					help="Wi-Fi 7 devices can use several bands at once."
-					safety={RESTARTS_UNVERIFIED}
+					safety={RESTARTS}
 					disabledReason={gatedReason}
 				>
 					{#snippet control(ctx)}
@@ -1154,7 +1204,7 @@
 				<SettingRow
 					label="Passpoint"
 					help="Lets carrier-provisioned phones join automatically."
-					safety={RESTARTS_UNVERIFIED}
+					safety={RESTARTS}
 					disabledReason={gatedReason}
 					value={boolLabel(passpointEnabled)}
 				>
@@ -1176,7 +1226,7 @@
 					help={proxiedNodesKnown
 						? undefined
 						: 'The current value is not reported by eero. Check it in the eero app before changing.'}
-					safety={RESTARTS_UNVERIFIED}
+					safety={RESTARTS}
 					disabledReason={gatedReason}
 				>
 					{#snippet value()}
@@ -1203,19 +1253,11 @@
 	{/if}
 
 	{#if show('internet')}
-		<Card title="Connection mode" meta="How this network shares the internet connection">
-			{#snippet actions()}
-				<SafetyTag kind="restarts" />
-				<SafetyTag kind="unverified" />
-			{/snippet}
-			{#snippet footer()}
-				<span class="t-meta">
-					{modeLabel(dhcpCurrentTriState)}{dhcpForm.mode !== dhcpCurrentTriState
-						? ` → ${modeLabel(dhcpForm.mode)}`
-						: ''}
-				</span>
-				{@render dhcpSave('Review change')}
-			{/snippet}
+		<Card
+			title="Connection mode"
+			meta="How this network shares the internet connection"
+			footer={dhcpFooterVisible ? connectionModeFooter : undefined}
+		>
 			<div class="stack" id="connection-mode" data-family="network">
 				<fieldset class="radio-cards">
 					<legend class="sr-only">Connection mode</legend>
@@ -1225,7 +1267,12 @@
 								type="radio"
 								name="dhcp-tristate-{networkId}-{section ?? 'all'}"
 								aria-label={modeLabel(mode.id)}
-								aria-describedby="mode-help-{mode.id}-{section ?? 'all'}"
+								aria-describedby={[
+									`mode-help-${mode.id}-${section ?? 'all'}`,
+									gatedReason && `mode-reason-${section ?? 'all'}`
+								]
+									.filter(Boolean)
+									.join(' ')}
 								value={mode.id}
 								checked={dhcpForm.mode === mode.id}
 								disabled={!showControls || cardState.applying}
@@ -1243,6 +1290,9 @@
 						</label>
 					{/each}
 				</fieldset>
+				{#if gatedReason}
+					<p class="disabled-reason" id="mode-reason-{section ?? 'all'}">{gatedReason}</p>
+				{/if}
 
 				{#if dhcpForm.mode === 'bridge' && dhcpCurrentTriState !== 'bridge'}
 					<label class="check">
@@ -1271,7 +1321,7 @@
 				<SettingRow
 					label="IPv6"
 					help="Use IPv6 when your provider offers it."
-					safety={RESTARTS_UNVERIFIED}
+					safety={RESTARTS}
 					disabledReason={gatedReason}
 					value={boolLabel(ipv6EnabledValue)}
 				>
@@ -1298,7 +1348,7 @@
 				<SettingRow
 					label="SQM"
 					help="Smart queue management keeps latency low when the connection is busy. Always available, even when other writes are turned off."
-					safety={['restarts']}
+					safety={RESTARTS}
 					disabledReason={applyingReason}
 					value={boolLabel(sqmEnabled)}
 				>
@@ -1320,7 +1370,7 @@
 				<SettingRow
 					label="UPnP"
 					help="Lets games and apps open ports automatically."
-					safety={RESTARTS_UNVERIFIED}
+					safety={RESTARTS}
 					disabledReason={gatedReason}
 					value={boolLabel(cardState.security?.upnp)}
 				>
@@ -1334,7 +1384,7 @@
 				<SettingRow
 					label="NAT port randomisation"
 					help="Picks random outbound ports; turn it off only if a game console reports strict NAT."
-					safety={RESTARTS_UNVERIFIED}
+					safety={RESTARTS}
 					disabledReason={gatedReason}
 					value={boolLabel(natEnabled)}
 				>
@@ -1351,20 +1401,6 @@
 					{/snippet}
 				</SettingRow>
 
-				<div class="setting-list" id="multi-static-ip" data-family="wan">
-					<SettingRow
-						label="Multi-static IP"
-						help={cardState.multistaticip?.configured
-							? 'A block of static public IPs is routed to this network.'
-							: 'Route a block of static public IPs from your provider.'}
-						safety={RESTARTS_UNVERIFIED}
-						value={cardState.multistaticip?.configured ? 'Configured' : 'Not configured'}
-					/>
-					<div class="setting-extra">
-						<WanControls {networkId} part="multistaticip" />
-					</div>
-				</div>
-
 				<SettingRow
 					label="Dynamic DNS"
 					help="Gives this network a hostname that follows the public IP. Hostname: {ddnsHostname ??
@@ -1380,29 +1416,24 @@
 			</div>
 		</Card>
 
+		<div class="stack" id="multi-static-ip" data-family="wan">
+			<WanControls {networkId} part="multistaticip" />
+		</div>
+
 		<Card title="Secondary WAN access" meta="Devices that may not use backup internet">
-			{#snippet actions()}
-				<SafetyTag kind="restarts" />
-				<SafetyTag kind="unverified" />
-			{/snippet}
 			<WanControls {networkId} part="secondary-wan" />
 		</Card>
 	{/if}
 
 	{#if show('lan')}
-		<Card title="DHCP" flush={dhcpCurrentTriState === 'bridge'}>
+		<Card
+			title="DHCP"
+			flush={dhcpCurrentTriState === 'bridge'}
+			footer={dhcpCurrentTriState === 'manual' && dhcpFooterVisible ? dhcpFooter : undefined}
+		>
 			{#snippet meta()}
 				Mode: {modeLabel(dhcpCurrentTriState)} · change the mode in
 				<a href="{networkSectionHref(networkId, 'internet')}#connection-mode">Internet &amp; WAN</a>
-			{/snippet}
-			{#snippet actions()}
-				<SafetyTag kind="restarts" />
-				<SafetyTag kind="unverified" />
-			{/snippet}
-			{#snippet footer()}
-				{#if dhcpCurrentTriState === 'manual' && showControls}
-					{@render dhcpSave('Save')}
-				{/if}
 			{/snippet}
 			<div id="dhcp">
 				{#if dhcpCurrentTriState === 'bridge'}
@@ -1474,14 +1505,11 @@
 	{/if}
 
 	{#if show('system')}
-		<Card title="Firmware" meta="Current, target and last update across every eero">
-			{#snippet footer()}
-				<span class="t-meta">Applying an update restarts every eero.</span>
-				<span class="row">
-					<SafetyTag kind="restarts" />
-					<UpdatesControls {networkId} />
-				</span>
-			{/snippet}
+		<Card
+			title="Firmware"
+			meta="Current, target and last update across every eero"
+			footer={updateCanApply ? firmwareFooter : undefined}
+		>
 			<div class="stack" id="firmware" data-family="updates">
 				<dl class="kv">
 					<div>
@@ -1533,9 +1561,6 @@
 						help="Nothing restarts now; this only moves when future updates install."
 						safety={UNVERIFIED}
 						disabledReason={gatedReason}
-						value={preferredUpdateHourValue === null
-							? '—'
-							: formatUpdateHour(preferredUpdateHourValue)}
 					>
 						{#snippet control(ctx)}
 							<select
@@ -1565,9 +1590,6 @@
 		</Card>
 
 		<Card title="Thread" meta="Smart-home mesh for Thread and Matter devices">
-			{#snippet actions()}
-				<SafetyTag kind="unverified" />
-			{/snippet}
 			<div class="stack" id="thread">
 				<dl class="kv">
 					<div>
@@ -1591,6 +1613,7 @@
 				</dl>
 				<div class="row">
 					<Button
+						variant="secondary"
 						onclick={requestToggleThread}
 						disabled={!!gatedReason}
 						aria-describedby={gatedReason ? 'thread-reason' : undefined}
@@ -1605,6 +1628,7 @@
 					>
 						Regenerate credentials
 					</Button>
+					<SafetyTag kind="unverified" />
 					{#if gatedReason}
 						<span class="disabled-reason" id="thread-reason">{gatedReason}</span>
 					{/if}
@@ -1615,11 +1639,6 @@
 {/if}
 
 <style>
-	.setting-extra {
-		padding: 0 var(--space-4) var(--space-4);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
 	.bridge-note {
 		padding: var(--space-4);
 	}

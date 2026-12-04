@@ -7,7 +7,8 @@
 
   Reboot-class by design: every node reboots (`scope: "all_nodes"`), so this
   is gated behind ExperimentalGate and confirmed through a danger dialog
-  naming the reboot and the operator's own disconnection. The backend 409s
+  naming the reboot and the operator's own disconnection; the button carries the one
+  "Restarts network" tag of the Firmware card. The backend 409s
   with `no_update_available`/`update_in_progress` rather than a `changed`
   flag - both are shown as an inline note rather than the applying state.
 -->
@@ -16,6 +17,7 @@
 	import { ApiClientError } from '$api/client';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
 
 	interface Props {
 		networkId: string;
@@ -63,6 +65,7 @@
 	<ExperimentalGate>
 		<span class="row">
 			{#if note}<span class="t-meta">{note}</span>{/if}
+			<SafetyTag kind="restarts" />
 			<Button type="button" variant="primary" onclick={requestApply} loading={wanState.applying}>
 				Apply update
 			</Button>
