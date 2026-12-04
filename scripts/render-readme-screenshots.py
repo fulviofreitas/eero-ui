@@ -898,6 +898,43 @@ def _route_profile_detail(params, query, body):
     return _json_response(200, match)
 
 
+def _route_profile_dns_policies(params, query, body):
+    """One profile's content-category flags."""
+    return _json_response(
+        200,
+        {
+            "profile_id": params["profile_id"],
+            "filters": {
+                "block_gaming_content": False,
+                "block_illegal_content": True,
+                "block_messaging_content": False,
+                "block_pornographic_content": True,
+                "block_shopping_content": False,
+                "block_social_content": False,
+                "block_streaming_content": False,
+                "block_violent_content": False,
+                "safe_search_enabled": True,
+                "youtube_restricted": False,
+            },
+            "is_content_filters_set": True,
+            "dns_policies_enabled": True,
+            "capable": True,
+            "available_flags": [
+                "block_gaming_content",
+                "block_illegal_content",
+                "block_messaging_content",
+                "block_pornographic_content",
+                "block_shopping_content",
+                "block_social_content",
+                "block_streaming_content",
+                "block_violent_content",
+                "safe_search_enabled",
+                "youtube_restricted",
+            ],
+        },
+    )
+
+
 def _fixed(status: int, payload: Any) -> Handler:
     """Route handler that always answers ``status`` with ``payload``."""
 
@@ -1412,39 +1449,7 @@ ROUTES: list[tuple[str, str, Handler]] = [
     (
         "GET",
         "/api/profiles/{profile_id}/dns-policies",
-        lambda params, query, body: _json_response(
-            200,
-            {
-                "profile_id": params["profile_id"],
-                "filters": {
-                    "block_gaming_content": False,
-                    "block_illegal_content": True,
-                    "block_messaging_content": False,
-                    "block_pornographic_content": True,
-                    "block_shopping_content": False,
-                    "block_social_content": False,
-                    "block_streaming_content": False,
-                    "block_violent_content": False,
-                    "safe_search_enabled": True,
-                    "youtube_restricted": False,
-                },
-                "is_content_filters_set": True,
-                "dns_policies_enabled": True,
-                "capable": True,
-                "available_flags": [
-                    "block_gaming_content",
-                    "block_illegal_content",
-                    "block_messaging_content",
-                    "block_pornographic_content",
-                    "block_shopping_content",
-                    "block_social_content",
-                    "block_streaming_content",
-                    "block_violent_content",
-                    "safe_search_enabled",
-                    "youtube_restricted",
-                ],
-            },
-        ),
+        _route_profile_dns_policies,
     ),
     (
         "GET",
