@@ -6,7 +6,7 @@
 
 import { writable, derived, get } from 'svelte/store';
 import { api, ApiClientError } from '$api/client';
-import type { DeviceSummary } from '$api/types';
+import type { DeviceSummary, ProfileSummary } from '$api/types';
 
 // ============================================
 // Types
@@ -675,6 +675,38 @@ export const deviceCounts = derived(devicesStore, ($devices) => {
 		freq6: devices.filter((d) => d.frequency === '6GHz' && d.connected).length
 	};
 });
+
+/**
+ * Devices that belong to a profile, counted once each and only when the device is currently
+ * known (decision 4 of the UI overhaul). A device can appear in several profiles' lists, and a
+ * profile can still list a device that is no longer on the network; neither inflates the count,
+ * so the result never exceeds `devices.length`.
+ */
+export function countDevicesInProfiles(
+	profiles: Pick<ProfileSummary, 'id' | 'device_ids' | 'devices'>[],
+	devices: Pick<DeviceSummary, 'id' | 'mac' | 'profile_id'>[]
+): number {
+	const profileIds = new Set<string>();
+	const memberIds = new Set<string>();
+	const memberMacs = new Set<string>();
+	for (const profile of profiles) {
+		if (profile.id) profileIds.add(profile.id);
+		for (const id of profile.device_ids ?? []) memberIds.add(id);
+		for (const member of profile.devices ?? []) {
+			if (member.id) memberIds.add(member.id);
+			if (member.mac) memberMacs.add(member.mac.toLowerCase());
+		}
+	}
+	let count = 0;
+	for (const device of devices) {
+		const inProfile =
+			(device.profile_id !== null && profileIds.has(device.profile_id)) ||
+			(device.id !== null && memberIds.has(device.id)) ||
+			(device.mac !== null && memberMacs.has(device.mac.toLowerCase()));
+		if (inProfile) count += 1;
+	}
+	return count;
+}
 
 // Derived: loading state
 export const isDevicesLoading = derived(devicesStore, ($devices) => $devices.loading);
