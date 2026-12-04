@@ -190,7 +190,7 @@
 					tabindex="-1"
 					onclick={() => select(onSignOut)}
 				>
-					<Icon name="arrow-left" />Sign out
+					<Icon name="log-out" />Sign out
 				</button>
 			</div>
 		</div>

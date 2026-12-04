@@ -106,6 +106,11 @@ export const ICON_PATHS: Record<string, string> = {
 	play: 'M6 4l14 8-14 8z',
 	pause: 'M6 4h4v16H6zM14 4h4v16h-4z',
 
+	// Shell navigation and user menu (from the approved mockup icon set)
+	activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
+	shuffle: 'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5',
+	'log-out': 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+
 	// Table views (TableViewSwitch) and breadcrumbs
 	'view-detailed': 'M3 4h18v7H3zM3 13h18v7H3zM6 7h8M6 16h8',
 	'view-compact': 'M3 4h18M3 9h18M3 14h18M3 19h18',

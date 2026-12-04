@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import TopBar from './TopBar.svelte';
 import { withSettingsLock, resetSettingsLock } from '#lib/stores/settingsLock.js';
 import type { NetworkSummary } from '$api/types';
@@ -76,5 +76,14 @@ describe('TopBar network pill', () => {
 		expect(switcher()).toHaveTextContent('Online');
 		release();
 		await pending;
+	});
+});
+
+describe('TopBar user menu', () => {
+	it('shows Sign out with the log-out icon', async () => {
+		render(TopBar, { props: { ...props(home), userName: 'Alex' } });
+		await fireEvent.click(screen.getByRole('button', { name: /alex/i }));
+		const signOut = screen.getByRole('menuitem', { name: 'Sign out' });
+		expect(signOut.querySelector('use')?.getAttribute('href')).toBe('#icon-log-out');
 	});
 });

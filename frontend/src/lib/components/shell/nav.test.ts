@@ -7,6 +7,7 @@ import {
 	SETTINGS_INDEX,
 	NETWORK_SECTIONS
 } from './nav';
+import { ICON_PATHS } from '#lib/icons/paths.js';
 
 describe('shell nav model', () => {
 	it('groups the destinations as Monitor, Inventory, Configure', () => {
@@ -15,6 +16,13 @@ describe('shell nav model', () => {
 			['Inventory', ['Devices', 'Eeros', 'Profiles']],
 			['Configure', ['Network settings', 'Account']]
 		]);
+	});
+
+	it('uses activity for Diagnostics and shuffle for Roaming, and only icons that exist', () => {
+		const icons = Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items).map((i) => [i.id, i.icon]));
+		expect(icons.diagnostics).toBe('activity');
+		expect(icons.roaming).toBe('shuffle');
+		for (const icon of Object.values(icons)) expect(ICON_PATHS[icon]).toBeTruthy();
 	});
 
 	it('resolves network-scoped links only with a network id', () => {
