@@ -133,4 +133,22 @@ describe('Button', () => {
 		expect(link).not.toHaveAttribute('href');
 		expect(link).toHaveAttribute('aria-disabled', 'true');
 	});
+
+	it('a disabled or loading link does not run its click handler', async () => {
+		const onclick = vi.fn();
+		const { container, rerender } = render(Button, {
+			props: { href: '/devices', disabled: true, onclick, children: label('Devices') }
+		});
+		const link = container.querySelector('a.btn')!;
+		await fireEvent.click(link);
+		expect(onclick).not.toHaveBeenCalled();
+
+		await rerender({ href: '/devices', disabled: false, loading: true, onclick });
+		await fireEvent.click(link);
+		expect(onclick).not.toHaveBeenCalled();
+
+		await rerender({ href: '/devices', disabled: false, loading: false, onclick });
+		await fireEvent.click(link);
+		expect(onclick).toHaveBeenCalledTimes(1);
+	});
 });

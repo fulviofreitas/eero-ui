@@ -98,7 +98,14 @@
 		aria-busy={loading}
 		aria-label={label ?? rest['aria-label']}
 		title={rest.title ?? (iconOnly ? label : undefined)}
-		onclick={(e) => onclick?.(e)}
+		onclick={(e) => {
+			// A disabled or loading link has no href; it must not run its handler either.
+			if (isDisabled) {
+				e.preventDefault();
+				return;
+			}
+			onclick?.(e);
+		}}
 	>
 		{@render content()}
 	</a>
