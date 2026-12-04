@@ -60,7 +60,7 @@ Pessimistic UI, read-first with skip-when-unchanged, confirmation stating the ac
 
 ### Settings-class writes (gated, reboot warning)
 
-Every one of these is treated as rebooting every eero on the network and follows the DNS pattern: parsed-value no-op guard where a read source exists, a **Restarts network** tag on the control, blocking danger dialog (network rename states the restart inline in its dialog instead), per-network `applying` lock, no polling. None has been live-verified except DNS and SQM (SQM is now verified and listed above); no reboot has yet been observed and recorded for any of them.
+Every one of these is treated as rebooting every eero on the network and follows the DNS pattern: parsed-value no-op guard where a read source exists, a **Restarts network** tag on the control, blocking danger dialog (network rename states the restart inline in its dialog instead), per-network `applying` lock, no polling. None has been live-verified except DNS and SQM (SQM is now verified and listed above). DNS was observed to reboot every eero; for the others no reboot has yet been observed and recorded, so the reboot is assumed.
 
 | Family | Route | No-op guard |
 |---|---|---|

@@ -16,7 +16,7 @@ Expected. Since eero-api 8.0.2 the SDK logs one WARNING per call for every write
 
 ### `403` with `"type": "experimental_disabled"`
 
-The route is an unverified write and `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is not `true`. The UI shows these controls disabled, marked "Disabled by operator", when `GET /api/health` reports `experimental_writes: false`; seeing the error means something called the route directly. Enable the flag only if you accept that the write has not been proven to apply end-to-end — see [[Roadmap]] for which ones those are.
+The route is an unverified write and `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is not `true`. The UI shows these controls disabled, marked "Disabled by operator", or replaces them with an operator note, when `GET /api/health` reports `experimental_writes: false`; seeing the error means something called the route directly. Enable the flag only if you accept that the write has not been proven to apply end-to-end — see [[Roadmap]] for which ones those are.
 
 ### `403` with `"type": "account_identity_disabled"`
 
@@ -129,4 +129,4 @@ docker run --rm -v eero-data:/data -v "$PWD":/backup alpine \
 
 Rollback is redeploying the previous image tag against the same, unmodified volumes. The schema-2 credential record 6.0 writes is still readable by the 7.x SDK, so a rolled-back container normally does not force a re-login; if it does, restore the session tarball. VictoriaMetrics data needs no rollback action because both versions write the same series.
 
-After deploying, `scripts/smoke-test-image.sh` checks the running image and `scripts/check-history-continuity.sh` checks metric history across the cutover; if charts are empty, work through [Charts are empty after the upgrade to 6.0](#charts-are-empty-after-the-upgrade-to-60).
+Before deploying, `scripts/smoke-test-image.sh --session-file <seeded-session.json> --image <tag>` starts a separate, throwaway container from the image and checks it; it does not inspect your running deployment. After deploying, check the live container with `curl -fsS http://<host>:<port>/api/health` (it should report `status` and the new `version`), and run `scripts/check-history-continuity.sh` to check metric history across the cutover; if charts are empty, work through [Charts are empty after the upgrade to 6.0](#charts-are-empty-after-the-upgrade-to-60).
