@@ -227,33 +227,6 @@
 {/if}
 
 <style>
-	/* The shell's sidebar styles its own `.nav-item`; the rail's items need the same anatomy
-	   (ds.css section 5) until `.nav-item` is promoted to app.css. */
-	.nav-item {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		padding: 0 var(--space-2);
-		border-radius: var(--radius-md);
-		color: var(--color-text-secondary);
-		font-weight: var(--weight-medium);
-		text-decoration: none;
-	}
-
-	.nav-item:hover {
-		background: var(--color-bg-muted);
-		color: var(--color-text-primary);
-	}
-
-	.nav-item[aria-current='page'] {
-		background: var(--color-accent-subtle);
-		color: var(--color-text-primary);
-	}
-
-	.nav-item[aria-current='page'] :global(svg) {
-		color: var(--color-accent);
-	}
-
 	.section-body {
 		min-width: 0;
 	}

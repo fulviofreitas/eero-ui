@@ -217,7 +217,8 @@
 		{#if !isDeviceMode && topRoamers.length > 0}
 			<div class="stack-sm">
 				<span class="t-eyebrow" id="top-roamers-label">Most roaming devices</span>
-				<div class="roamer-filter">
+				<!-- A block wrapper keeps the control at its own width (the column would stretch it). -->
+				<div>
 					<SegmentedControl
 						label="Filter by most roaming device"
 						items={roamerItems}
@@ -281,12 +282,6 @@
 </Card>
 
 <style>
-	/* Many top roamers must scroll inside the card rather than widen the page. */
-	.roamer-filter {
-		max-width: 100%;
-		overflow-x: auto;
-	}
-
 	.mac {
 		display: block;
 	}
