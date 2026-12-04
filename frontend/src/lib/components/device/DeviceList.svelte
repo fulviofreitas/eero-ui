@@ -494,6 +494,7 @@
 	{#snippet actions()}
 		<ExportMenu data={$filteredDevices} filename="devices" disabled={$isDevicesLoading} />
 		<Button
+			variant="secondary"
 			icon="refresh"
 			loading={refreshing}
 			onclick={handleRefresh}
@@ -584,7 +585,7 @@
 					items={profileItems}
 					align="left"
 					disabled={assigningProfile || selectedCount === 0}
-					triggerClass="btn btn-sm"
+					triggerClass="btn btn-secondary btn-sm dropdown-trigger"
 				>
 					{#snippet trigger()}
 						<Icon name="folder" size={14} /> Assign to profile
@@ -601,6 +602,7 @@
 					Block selected
 				</Button>
 				<Button
+					variant="secondary"
 					size="sm"
 					icon="check"
 					onclick={handleBulkUnblock}
@@ -628,7 +630,7 @@
 					description="Change the search or filters to see more devices."
 				>
 					{#snippet action()}
-						<Button onclick={clearFilters}>Clear filters</Button>
+						<Button variant="secondary" onclick={clearFilters}>Clear filters</Button>
 					{/snippet}
 				</EmptyState>
 			{:else}
