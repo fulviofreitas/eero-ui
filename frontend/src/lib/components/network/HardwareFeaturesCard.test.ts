@@ -1,0 +1,48 @@
+/**
+ * Tests for HardwareFeaturesCard.
+ *
+ * Coverage:
+ * - read-only feature and integration values read like every other read-only row: plain "On" /
+ *   "Off" / "Linked" / "Not linked" text, no status dots
+ */
+
+import { describe, it, expect } from 'vitest';
+import { render, screen } from '@testing-library/svelte';
+import type { NetworkDetail } from '$api/types';
+import HardwareFeaturesCard from './HardwareFeaturesCard.svelte';
+
+const network = {
+	id: 'network-123',
+	device_count: 12,
+	eero_count: 3,
+	wpa3: true,
+	band_steering: false,
+	ipv6_upstream: true,
+	sqm: false,
+	upnp: true,
+	thread: false,
+	backup_internet_enabled: false,
+	power_saving: true,
+	amazon_account_linked: true,
+	alexa_skill: false,
+	homekit: { enabled: true }
+} as unknown as NetworkDetail;
+
+describe('HardwareFeaturesCard', () => {
+	it('shows feature and integration states as plain text, without status dots', () => {
+		const { container } = render(HardwareFeaturesCard, { props: { network } });
+
+		const value = (term: string) =>
+			screen
+				.getByText(term, { selector: 'dt, dt a' })
+				.closest('div')!
+				.querySelector('dd')!
+				.textContent!.trim();
+		expect(value('WPA3')).toBe('On');
+		expect(value('Band steering')).toBe('Off');
+		expect(value('Amazon account')).toBe('Linked');
+		expect(value('Alexa skill')).toBe('Not linked');
+		expect(value('HomeKit')).toBe('On');
+		expect(container.querySelector('.status, .dot, .badge')).toBeNull();
+	});
+});
