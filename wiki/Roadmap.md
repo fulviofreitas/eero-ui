@@ -31,11 +31,13 @@ Shipped in 6.0: Svelte 5 runes migration, CSV/JSON/YAML device export, shared co
 | Live WAN throughput (burst reporter) | — | **verified** (eero-api 8.4.1, live-verified 2026-10-20, no reboot); opt-in `EERO_DASHBOARD_WAN_LIVE_USAGE` for its cycle-time cost |
 | SQM | settings-class, gated | **verified** (eero-api 8.4.3, #212: the old query-string form was a silent no-op, the SDK now sends a JSON body; live-verified upstream 2026-12-01, no node reboot observed on one network — not a guarantee); no longer gated; read-first no-op guard and the reboot-warning confirmation are kept |
 | Profile schedules: create, delete, clear all, bedtime | unverified, gated | **verified** upstream (eero-api 8.4.4, #213); no longer gated. Schedules are read from the profile's `schedule` array; days are capitalised (`Monday`…`Sunday`) and the API normalises any case it receives. The UI refreshes the profile after every schedule write |
-| Profile schedule update | unverified, gated | still unverified (non-atomic read-merge-write in the SDK) — gated |
+| Profile schedule update | unverified, gated | **verified** upstream (eero-api 8.5.3, #223); no longer gated. Still a non-atomic read-merge-write in the SDK, so a concurrent edit of the same schedule can be overwritten |
+| Profile create, delete | unverified, gated | **verified** upstream (eero-api 8.5.3, #223); no longer gated |
+| Power-saving schedules: create, update, delete | unverified, gated | **verified** upstream (eero-api 8.5.3, #223); no longer gated. The eero API accepts only capitalised full day names (`Monday`) and refuses `mon` and `monday`; eero-ui used to send 3-letter abbreviations, so these writes could not have worked before. The backend now accepts full names in any case (and `mon`…`sun` for compatibility), sends and returns capitalised full names |
 
 ### Verified writes (always available)
 
-`set_led`, `set_led_brightness`, `set_device_type`, `set_device_nickname`, `block_device`, `unblock_device`, `set_guest_network`, `set_guest_password`, `clear_guest_password`, `run_speed_test`, `reboot_eero`, `pause_device`, `set_sqm` (keeps the reboot-warning confirmation), profile schedule create / delete / clear all and bedtime. These use the optimistic pattern with a confirmation only where destructive.
+`set_led`, `set_led_brightness`, `set_device_type`, `set_device_nickname`, `block_device`, `unblock_device`, `set_guest_network`, `set_guest_password`, `clear_guest_password`, `run_speed_test`, `reboot_eero`, `pause_device`, `set_sqm` (keeps the reboot-warning confirmation), profile schedule create / update / delete / clear all and bedtime, `create_profile`, `delete_profile`, and power-saving schedule create / update / delete (eero-api 8.5.3; the power-saving on/off toggle stays gated). These use the optimistic pattern with a confirmation only where destructive.
 
 ### Unverified, non-settings writes (gated)
 
@@ -43,17 +45,16 @@ Pessimistic UI, read-first with skip-when-unchanged, confirmation stating the ac
 
 | Family | Routes |
 |---|---|
-| Profiles | create, rename, delete, assign devices, pause/unpause, schedule update, blocked applications |
+| Profiles | rename, assign devices, pause/unpause, blocked applications |
 | Eero location | `PUT /api/eeros/{id}/location` |
 | Node / port actions | `POST /api/eeros/{id}/node-action`, `POST /api/eeros/{id}/ports/{n}/action` (`POWER_CYCLE_ALL_PORTS_AND_REBOOT` reboots the node) |
 | Notifications | settings update, mark read |
 | DDNS, backup internet toggle, Thread (enable, update, regenerate) | `PUT /api/networks/{id}/ddns`, `/backup-internet`, `/thread`, `POST .../thread/regenerate` |
 | Backup access points | add, update, delete, reorder, discover, connectivity check |
 | Port forwards, DHCP reservations | create, update, delete |
-| Content filter | allow/block domain, network-wide and per profile; per-profile content categories (`PUT /api/profiles/{id}/content-filters`, Eero Plus; `409 dns_policies_disabled` when the network's DNS-policy subsystem is off) |
+| Content filter | allow/block domain, network-wide and per profile; per-profile content categories (`PUT /api/profiles/{id}/content-filters`, Eero Plus; `409 dns_policies_disabled` when the network's DNS-policy subsystem is off — upstream observed a 2xx with no change when `premium_dns.dns_policies_enabled` is false) |
 | Members and invites | create/update/delete invite, promote member, remove admin, cancel pending admin |
 | Account | name, consents; e-mail and phone (double-gated) |
-| Power-saving schedules | create, update, delete |
 
 ### Settings-class writes (gated, reboot warning)
 
@@ -70,7 +71,7 @@ Every one of these is treated as rebooting every eero on the network (decision 5
 | Fast transition | `PUT /api/networks/{id}/fast-transition` | yes |
 | Passpoint | `PUT /api/networks/{id}/passpoint` | best effort |
 | Proxied nodes | `PUT /api/networks/{id}/proxied-nodes` | none — always writes |
-| Power saving | `PUT /api/networks/{id}/power-saving` | yes |
+| Power saving (on/off toggle; power-saving schedules are verified, see above) | `PUT /api/networks/{id}/power-saving` | yes |
 | Subnets | `PUT /api/networks/{id}/subnets`, `DELETE .../subnets/{type}` | yes |
 | Multi-static IP, secondary WAN (bulk and per device) | `PUT /api/networks/{id}/multistaticip`, `/secondary-wan`, `PUT /api/devices/{id}/secondary-wan-access` | bulk: none |
 | Firmware update apply | `POST /api/networks/{id}/updates/apply` | 409 `no_update_available` when nothing is pending |

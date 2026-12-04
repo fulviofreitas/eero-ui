@@ -12,7 +12,7 @@ If the session expires repeatedly right after logging in, check that the contain
 
 ### `WARNING` lines from `eero.api` on every profile action
 
-Expected. Since eero-api 8.0.2 the SDK logs one WARNING per call for every write it has not itself verified against a live network (`create_profile`, `rename_profile`, `pause_profile`, `set_profile_devices`, `delete_profile`, `update_schedule`, `set_profile_content_filters`, DNS writes, the settings-class writes). Do not suppress these lines — they are the audit trail that tells you which unverified writes were issued and when. The verified writes (LED, rename device, block and unblock, guest network, speed test, reboot, and since eero-api 8.4.3/8.4.4 SQM and profile schedule create, delete and bedtime) do not log them.
+Expected. Since eero-api 8.0.2 the SDK logs one WARNING per call for every write it has not itself verified against a live network (`rename_profile`, `pause_profile`, `set_profile_devices`, `set_profile_content_filters`, `set_power_saving`, DNS writes, the settings-class writes). Do not suppress these lines — they are the audit trail that tells you which unverified writes were issued and when. The verified writes (LED, rename device, block and unblock, guest network, speed test, reboot, since eero-api 8.4.3/8.4.4 SQM and profile schedule create, delete and bedtime, and since eero-api 8.5.3 `create_profile`, `delete_profile`, `update_schedule` and the power-saving schedule writes) do not log them.
 
 ### `403` with `"type": "experimental_disabled"`
 
