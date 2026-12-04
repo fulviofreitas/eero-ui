@@ -38,6 +38,7 @@
 -->
 <script module lang="ts">
 	import type { Snippet } from 'svelte';
+	import { VIEW_SWITCH_MIN_ROWS as MIN_ROWS_FOR_VIEW_SWITCH } from './TableViewSwitch.svelte';
 
 	export type SortDirection = 'ascending' | 'descending' | 'none';
 
@@ -61,7 +62,7 @@
 	}
 
 	/** The view switch shows from this many rows; smaller tables look alike in every view. */
-	export const VIEW_SWITCH_MIN_ROWS = 4;
+	export const VIEW_SWITCH_MIN_ROWS = MIN_ROWS_FOR_VIEW_SWITCH;
 
 	/** Key of the column that leads each row in List view. */
 	export function primaryColumnKey<T>(columns: DataTableColumn<T>[]): string | undefined {

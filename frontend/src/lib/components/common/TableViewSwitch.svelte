@@ -24,6 +24,13 @@
 		{ id: 'list', label: 'List view', icon: 'view-list' }
 	];
 
+	/**
+	 * A view switch shows from this many rows; smaller tables look alike in every view. Lives here
+	 * (re-exported by DataTable) so a page that places the switch itself can apply the same rule
+	 * without loading DataTable.
+	 */
+	export const VIEW_SWITCH_MIN_ROWS = 4;
+
 	/** Viewports narrower than this default to List. */
 	export const LIST_VIEW_BELOW = 768;
 
