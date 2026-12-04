@@ -63,7 +63,8 @@ describe('root layout - session reset on logout', () => {
 		localStorage.setItem('commandPalette:recent', JSON.stringify([{ id: 'device:dev-1' }]));
 		localStorage.setItem('eero-ui:device-filters', JSON.stringify({ search: 'laptop' }));
 
-		await fireEvent.click(screen.getByRole('button', { name: /sign out/i }));
+		await fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
+		await fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
 
 		await waitFor(() => expect(screen.getByText(/redirecting to login/i)).toBeInTheDocument());
 

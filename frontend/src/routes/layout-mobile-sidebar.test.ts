@@ -1,19 +1,32 @@
 /**
- * Mobile sidebar keyboard behaviour (phase-6.0-revamp.md § 7 WP9, "audit leftovers").
+ * Navigation drawer below 1024px (design system § Shell: "Hidden means inert").
  *
- * On mobile the sidebar is an overlay, not a persistent layout element, so it needs the usual
- * overlay keyboard contract: Escape closes it, opening moves focus into the sidebar (first nav
- * link) and closing returns focus to the toggle that opened it. On desktop none of this fires -
- * the sidebar is part of the page layout and stealing focus on every toggle would be disruptive
- * there (see the `isMobileViewport()` guard in +layout.svelte).
+ * From 1024px the sidebar is persistent and there is no hamburger. Below 1024px the sidebar is an
+ * overlay drawer: closed, it is `inert` (its links cannot be focused); open, the page behind it is
+ * `inert`, focus moves to the first nav link, and Escape closes it and returns focus to the
+ * hamburger.
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../tests/mocks/server';
-import { authStore, networksStore, uiStore } from '$stores';
+import { authStore, networksStore } from '$stores';
 import Layout from './+layout.svelte';
+
+// jsdom has no `HTMLElement.inert`; browsers reflect the property to the attribute. Svelte sets
+// the property, so mirror the browser behaviour here to assert on the attribute.
+if (!('inert' in HTMLElement.prototype)) {
+	Object.defineProperty(HTMLElement.prototype, 'inert', {
+		configurable: true,
+		get(this: HTMLElement) {
+			return this.hasAttribute('inert');
+		},
+		set(this: HTMLElement, value: boolean) {
+			this.toggleAttribute('inert', Boolean(value));
+		}
+	});
+}
 
 function setViewportWidth(width: number) {
 	Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: width });
@@ -41,15 +54,17 @@ async function renderAuthenticatedLayout() {
 	render(Layout);
 
 	await waitFor(() =>
-		expect(screen.getByRole('button', { name: 'Toggle navigation' })).toBeInTheDocument()
+		expect(screen.getByRole('complementary', { name: 'Primary', hidden: true })).toBeInTheDocument()
 	);
 }
 
-describe('root layout - mobile sidebar', () => {
+const sidebar = () => screen.getByRole('complementary', { name: 'Primary', hidden: true });
+const mainColumn = () => document.querySelector('.main') as HTMLElement;
+
+describe('root layout - navigation drawer', () => {
 	beforeEach(async () => {
 		authStore.logout().catch(() => {});
 		networksStore.clear();
-		uiStore.closeSidebar();
 		localStorage.clear();
 		vi.clearAllMocks();
 		setViewportWidth(390);
@@ -59,42 +74,72 @@ describe('root layout - mobile sidebar', () => {
 		setViewportWidth(1024);
 	});
 
-	it('marks the toggle aria-expanded, opens on click, and moves focus to the first nav link', async () => {
+	it('keeps the closed drawer inert and the page interactive', async () => {
 		await renderAuthenticatedLayout();
 
-		const toggle = screen.getByRole('button', { name: 'Toggle navigation' });
+		const toggle = screen.getByRole('button', { name: 'Open navigation' });
 		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		expect(toggle).toHaveAttribute('aria-controls', sidebar().id);
+		expect(sidebar()).toHaveAttribute('inert');
+		expect(mainColumn()).not.toHaveAttribute('inert');
+	});
 
+	it('opens on click, inerts the page behind it and moves focus to the first nav link', async () => {
+		await renderAuthenticatedLayout();
+
+		const toggle = screen.getByRole('button', { name: 'Open navigation' });
 		await fireEvent.click(toggle);
 
 		expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		expect(sidebar()).not.toHaveAttribute('inert');
+		expect(mainColumn()).toHaveAttribute('inert');
 		await waitFor(() => expect(screen.getByRole('link', { name: /dashboard/i })).toHaveFocus());
 	});
 
-	it('closes on Escape and returns focus to the toggle', async () => {
+	it('closes on Escape and returns focus to the hamburger', async () => {
 		await renderAuthenticatedLayout();
 
-		const toggle = screen.getByRole('button', { name: 'Toggle navigation' });
+		const toggle = screen.getByRole('button', { name: 'Open navigation' });
 		await fireEvent.click(toggle);
 		await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'));
 
 		await fireEvent.keyDown(window, { key: 'Escape' });
 
 		await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+		expect(sidebar()).toHaveAttribute('inert');
+		expect(mainColumn()).not.toHaveAttribute('inert');
 		await waitFor(() => expect(toggle).toHaveFocus());
 	});
 
-	it('does not react to Escape on desktop viewports', async () => {
-		setViewportWidth(1280);
+	it('closes from the close button inside the drawer', async () => {
 		await renderAuthenticatedLayout();
 
-		// Desktop defaults the sidebar open (getInitialSidebarOpen, ui.ts).
-		const toggle = screen.getByRole('button', { name: 'Toggle navigation' });
-		await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'));
+		const toggle = screen.getByRole('button', { name: 'Open navigation' });
+		await fireEvent.click(toggle);
+		await fireEvent.click(screen.getByRole('button', { name: 'Close navigation' }));
 
+		await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+		await waitFor(() => expect(toggle).toHaveFocus());
+	});
+
+	it('uses the drawer up to 1023px', async () => {
+		setViewportWidth(1023);
+		await renderAuthenticatedLayout();
+
+		expect(screen.getByRole('button', { name: 'Open navigation' })).toBeInTheDocument();
+		expect(sidebar()).toHaveAttribute('inert');
+	});
+
+	it('shows a persistent, never-inert sidebar and no hamburger from 1024px', async () => {
+		setViewportWidth(1024);
+		await renderAuthenticatedLayout();
+
+		expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();
+		expect(sidebar()).not.toHaveAttribute('inert');
+		expect(mainColumn()).not.toHaveAttribute('inert');
+
+		// Escape is a no-op for a persistent sidebar.
 		await fireEvent.keyDown(window, { key: 'Escape' });
-
-		// Desktop sidebar is a persistent layout element - Escape is a no-op here.
-		expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		expect(sidebar()).not.toHaveAttribute('inert');
 	});
 });
