@@ -138,7 +138,7 @@
 	}
 
 	.total-value {
-		font-size: var(--text-xl, 1.25rem);
+		font-size: var(--text-lg);
 		font-weight: 600;
 	}
 
