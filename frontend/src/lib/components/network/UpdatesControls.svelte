@@ -20,11 +20,9 @@
 
 	interface Props {
 		networkId: string;
-		/** Suppress this control's own "disabled by operator" note - the parent card renders one summary note instead. */
-		silent?: boolean;
 	}
 
-	let { networkId, silent = false }: Props = $props();
+	let { networkId }: Props = $props();
 
 	let wanState = $derived($securityWanStore);
 
@@ -63,7 +61,7 @@
 </script>
 
 {#if updateAvailable}
-	<ExperimentalGate {silent}>
+	<ExperimentalGate>
 		<span class="row">
 			{#if note}<span class="t-meta">{note}</span>{/if}
 			<Button type="button" variant="primary" onclick={requestApply} loading={wanState.applying}>
