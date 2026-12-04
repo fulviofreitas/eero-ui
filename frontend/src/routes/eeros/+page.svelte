@@ -1,9 +1,9 @@
 <!--
   Eeros
 
-  Every eero in the mesh as a grid of cards or as a table (Grid / List, remembered per
-  browser). Both show the same facts: role, status, clients, mesh quality, uplink, IP address
-  and firmware. Sorted by location.
+  Every eero in the mesh in the shared DataTable (id `eeros`), whose Detailed / Compact / List
+  views are the page's only view control, the same as Profiles: role, model, IP address,
+  clients, uplink, mesh quality, firmware, status light and status. Sorted by location.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -15,7 +15,6 @@
 	import ExportMenu from '$components/common/ExportMenu.svelte';
 	import Icon from '$components/common/Icon.svelte';
 	import PageHeader from '$components/common/PageHeader.svelte';
-	import SegmentedControl from '$components/common/SegmentedControl.svelte';
 	import MeshQuality from '$components/eero/MeshQuality.svelte';
 	import { eeroRole, eeroStatusKey } from '$components/eero/mesh-quality';
 	import DataTable, {
@@ -30,24 +29,6 @@
 	let eeros: EeroSummary[] = $state([]);
 	let loading = $state(true);
 	let error: string | null = $state(null);
-	const VIEW_KEY = 'eero-ui:eeros-view';
-	type ViewMode = 'grid' | 'list';
-	function loadView(): ViewMode {
-		try {
-			return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid';
-		} catch {
-			return 'grid';
-		}
-	}
-	let viewMode: ViewMode = $state(loadView());
-	function setView(next: ViewMode) {
-		viewMode = next;
-		try {
-			localStorage.setItem(VIEW_KEY, next);
-		} catch {
-			// Storage unavailable: the choice lasts for this page only.
-		}
-	}
 	let updatedAt = $state<Date | null>(null);
 	let lastNetworkId: string | null = $state(null);
 
@@ -114,8 +95,8 @@
 			.join(' · ')
 	);
 
-	function getEeroKey(eero: EeroSummary, index: number): string {
-		return eero.id || `eero-${index}`;
+	function ledLabel(eero: EeroSummary): string {
+		return eero.led_on === null || eero.led_on === undefined ? '—' : eero.led_on ? 'On' : 'Off';
 	}
 
 	function goToEero(eero: EeroSummary) {
@@ -160,6 +141,14 @@
 	<MeshQuality bars={eero.mesh_quality_bars} />
 {/snippet}
 
+{#snippet firmwareCell(eero: EeroSummary)}
+	<span class="mono">{eero.firmware_version || '—'}</span>
+{/snippet}
+
+{#snippet ledCell(eero: EeroSummary)}
+	{ledLabel(eero)}
+{/snippet}
+
 {#snippet statusCell(eero: EeroSummary)}
 	<StatusBadge variant="status" status={eeroStatusKey(eero.status)} />
 {/snippet}
@@ -170,15 +159,6 @@
 
 <PageHeader title="Eeros" meta={eeros.length > 0 ? headerMeta : undefined}>
 	{#snippet actions()}
-		<SegmentedControl
-			label="Layout"
-			items={[
-				{ id: 'grid', label: 'Grid', icon: 'dashboard' },
-				{ id: 'list', label: 'List', icon: 'view-list' }
-			]}
-			value={viewMode}
-			onChange={setView}
-		/>
 		<ExportMenu data={eeros} filename="eeros" disabled={loading} />
 		<Button icon="refresh" onclick={() => fetchEeros(true)} {loading}>Refresh</Button>
 	{/snippet}
@@ -194,61 +174,8 @@
 		title="No eero nodes found."
 		description="Eeros appear here once they are set up in the eero app."
 	/>
-{:else if viewMode === 'grid'}
-	<div class="grid">
-		{#each eeros as eero, index (getEeroKey(eero, index))}
-			<article class="card span-3 eero-card" aria-labelledby="eero-{eero.id}">
-				<header class="card-header">
-					<div class="card-header-text">
-						<h2 class="t-card-title" id="eero-{eero.id}">
-							<a href="/eeros/{eero.id}">{eero.location || eero.model || 'Unknown'}</a>
-						</h2>
-						<span class="t-meta">{eero.model || '—'}</span>
-					</div>
-					<div class="card-actions">
-						<span class="badge {eero.is_gateway ? 'badge-info' : 'badge-outline'}">
-							{eeroRole(eero)}
-						</span>
-						<StatusBadge variant="status" status={eeroStatusKey(eero.status)} />
-					</div>
-				</header>
-				<div class="card-body">
-					<dl class="kv">
-						<div>
-							<dt>Clients</dt>
-							<dd class="num">{eero.connected_clients_count ?? 0}</dd>
-						</div>
-						<div>
-							<dt>Mesh quality</dt>
-							<dd><MeshQuality bars={eero.mesh_quality_bars} /></dd>
-						</div>
-						<div>
-							<dt>Uplink</dt>
-							<dd>{uplink(eero)}</dd>
-						</div>
-						<div>
-							<dt>IP address</dt>
-							<dd class="mono">{eero.ip_address || '—'}</dd>
-						</div>
-						<div>
-							<dt>Firmware</dt>
-							<dd class="mono">{eero.firmware_version || '—'}</dd>
-						</div>
-					</dl>
-				</div>
-				<footer class="card-footer between">
-					<span class="t-meta">
-						{eero.led_on === null ? 'LED —' : eero.led_on ? 'LED on' : 'LED off'}
-					</span>
-					<a class="btn btn-sm" href="/eeros/{eero.id}">
-						Details<Icon name="chevron-right" size={14} />
-					</a>
-				</footer>
-			</article>
-		{/each}
-	</div>
 {:else}
-	<section class="card" aria-label="Eeros">
+	<section class="card list-card" aria-label="Eeros">
 		<DataTable
 			id="eeros"
 			label="Eeros"
@@ -287,6 +214,20 @@
 					render: meshQualityCell
 				},
 				{
+					key: 'firmware',
+					header: 'Firmware',
+					sortable: true,
+					accessor: (e) => e.firmware_version ?? '',
+					render: firmwareCell
+				},
+				{
+					key: 'led',
+					header: 'LED',
+					sortable: true,
+					accessor: (e) => ledLabel(e),
+					render: ledCell
+				},
+				{
 					key: 'status',
 					header: 'Status',
 					sortable: true,
@@ -311,11 +252,9 @@
 		white-space: nowrap;
 	}
 
-	.eero-card .card-header {
-		align-items: flex-start;
-	}
-
-	.eero-card .card-body {
-		flex: 1;
+	/* DataTable's toolbar (Columns, views) gets the card's inset, as on Devices. */
+	.list-card :global(.data-table-toolbar) {
+		margin: 0;
+		padding: var(--space-3) var(--space-4);
 	}
 </style>
