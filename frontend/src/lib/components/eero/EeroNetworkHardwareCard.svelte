@@ -1,8 +1,8 @@
 <!--
   EeroNetworkHardwareCard
 
-  Eero detail "Network" facts (span-4) and "Hardware" (span-6): model, firmware, power, and the
-  Lights controls (status light and brightness).
+  Eero detail "Network" and "Hardware" facts and the "Lights" card (status light and
+  brightness), three span-4 cards of the page grid.
 -->
 <script lang="ts">
 	import type { EeroDetail } from '$api/types';
@@ -57,7 +57,7 @@
 	</dl>
 </Card>
 
-<Card title="Hardware" class="span-6">
+<Card title="Hardware" class="span-4">
 	<dl class="kv">
 		<div>
 			<dt>Model</dt>
@@ -82,16 +82,16 @@
 			</dd>
 		</div>
 	</dl>
-	{#if onToggleLed}
-		<div class="subsection">
-			<h3 class="t-eyebrow">Lights</h3>
-			<EeroLightsControls
-				ledOn={eero.led_on}
-				ledBrightness={eero.led_brightness}
-				{loading}
-				{onToggleLed}
-				{onSetLedBrightness}
-			/>
-		</div>
-	{/if}
 </Card>
+
+{#if onToggleLed}
+	<Card title="Lights" class="span-4" flush>
+		<EeroLightsControls
+			ledOn={eero.led_on}
+			ledBrightness={eero.led_brightness}
+			{loading}
+			{onToggleLed}
+			{onSetLedBrightness}
+		/>
+	</Card>
+{/if}
