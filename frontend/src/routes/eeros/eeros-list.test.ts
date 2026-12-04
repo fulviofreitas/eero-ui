@@ -21,20 +21,39 @@ import Page from './+page.svelte';
 
 function bodyRowFirstCellText() {
 	return Array.from(screen.getByRole('table').querySelectorAll('tbody tr')).map((row) =>
-		row.querySelector('.eero-location')?.textContent?.trim()
+		row.querySelector('.cell-primary a')?.textContent?.trim()
 	);
 }
 
 async function renderListView() {
 	render(Page);
 	await waitFor(() => expect(screen.getByText('Living Room')).toBeInTheDocument());
-	await fireEvent.click(screen.getByTitle('List view'));
+	await fireEvent.click(screen.getByRole('button', { name: 'List' }));
 	await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
 }
 
 describe('eeros page - list view', () => {
 	beforeEach(() => {
 		server.resetHandlers();
+	});
+
+	it('switches between Grid and List with aria-pressed and remembers the choice', async () => {
+		localStorage.removeItem('eero-ui:eeros-view');
+		render(Page);
+		await waitFor(() => expect(screen.getByText('Living Room')).toBeInTheDocument());
+
+		const layout = screen.getByRole('group', { name: 'Layout' });
+		const grid = within(layout).getByRole('button', { name: 'Grid' });
+		const list = within(layout).getByRole('button', { name: 'List' });
+		expect(grid).toHaveAttribute('aria-pressed', 'true');
+		expect(screen.queryByRole('table')).toBeNull();
+
+		await fireEvent.click(list);
+		expect(list).toHaveAttribute('aria-pressed', 'true');
+		expect(grid).toHaveAttribute('aria-pressed', 'false');
+		expect(screen.getByRole('table')).toBeInTheDocument();
+		expect(localStorage.getItem('eero-ui:eeros-view')).toBe('list');
+		localStorage.removeItem('eero-ui:eeros-view');
 	});
 
 	it('defaults to sorting by location ascending', async () => {

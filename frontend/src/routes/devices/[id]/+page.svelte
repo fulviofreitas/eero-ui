@@ -373,7 +373,7 @@
 	/>
 
 	{#if device.id}
-		<Card title="Danger zone" danger>
+		<Card title="Danger zone" danger flush>
 			<div class="setting-list">
 				<DeviceSecondaryWanToggle deviceId={device.id} />
 			</div>

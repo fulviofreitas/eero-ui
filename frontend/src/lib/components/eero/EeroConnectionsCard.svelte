@@ -18,6 +18,9 @@
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import EmptyState from '$components/common/EmptyState.svelte';
+	import Card from '$components/common/Card.svelte';
+	import { deviceTypeLabel } from '$components/device/device-type';
+	import { bandLabel } from '$components/device/signal';
 
 	interface Props {
 		eeroId: string;
@@ -81,44 +84,43 @@
 	onMount(load);
 </script>
 
-<section class="card detail-card connections-card">
-	<div class="connections-header">
-		<h2>Connections</h2>
-		{#if !loading && !error && !unavailable && connections.length > 0}
-			<span class="connections-count text-muted text-sm">
-				{wirelessCount} wireless · {wiredCount} wired
-			</span>
-		{/if}
-	</div>
+<Card
+	title="Connections"
+	meta={!loading && !error && !unavailable && connections.length > 0
+		? `${wirelessCount} wireless · ${wiredCount} wired`
+		: undefined}
+	class="span-6"
+	flush
+>
 	{#if loading}
-		<Skeleton variant="table-rows" rows={3} columns={3} />
+		<div class="inset"><Skeleton variant="table-rows" rows={3} columns={3} /></div>
 	{:else if unavailable}
-		<p class="text-muted text-sm">Connections are not available on this eero right now.</p>
+		<p class="t-meta inset">Connections are not available on this eero right now.</p>
 	{:else if error}
-		<ErrorState message={error} onRetry={load} />
+		<ErrorState compact message={error} onRetry={load} />
 	{:else if connections.length === 0}
 		<EmptyState
+			compact
+			icon="devices"
 			title="No connections"
 			description="No clients are currently connected to this eero."
 		/>
 	{:else}
-		<ul class="connection-list">
+		<ul class="list-rows">
 			{#each connections as connection, index (connection.id ?? connection.mac ?? index)}
 				{@const href = entityHref(connection)}
-				<li class="connection-row">
-					<div class="connection-name">
+				<li class="list-row">
+					<div class="cell-primary">
 						{#if href}
 							<a {href}>{displayName(connection)}</a>
 						{:else}
 							<span>{displayName(connection)}</span>
 						{/if}
 						{#if connection.device_type}
-							<span class="connection-device-type text-muted text-sm">
-								{connection.device_type}
-							</span>
+							<span class="sub">{deviceTypeLabel(connection.device_type)}</span>
 						{/if}
 					</div>
-					<div class="connection-meta">
+					<div class="row connection-meta">
 						{#if kindOf(connection) === 'wired'}
 							<span class="badge badge-info">
 								Wired{connection.port ? ` · Port ${connection.port}` : ''}
@@ -127,13 +129,13 @@
 								<span class="badge badge-warning">Upstream</span>
 							{/if}
 							{#if connection.negotiated_speed}
-								<span class="connection-speed text-muted text-sm">
+								<span class="t-meta">
 									{connection.negotiated_speed}
 								</span>
 							{/if}
 						{:else if kindOf(connection) === 'wireless'}
 							<span class="badge badge-success">
-								Wireless{connection.band ? ` · ${connection.band}` : ''}
+								Wireless{connection.band ? ` · ${bandLabel(connection.band)}` : ''}
 							</span>
 						{/if}
 					</div>
@@ -141,83 +143,14 @@
 			{/each}
 		</ul>
 	{/if}
-</section>
+</Card>
 
 <style>
-	.detail-card h2 {
-		font-size: 0.875rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin: 0;
-	}
-
-	.connections-card {
-		grid-column: 1 / -1;
-	}
-
-	.connections-header {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: var(--space-4);
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.connection-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.connection-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-4);
-		padding: var(--space-2) 0;
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.connection-row:last-child {
-		border-bottom: none;
-	}
-
-	.connection-name {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-2);
-		min-width: 0;
-		overflow: hidden;
-	}
-
-	.connection-name a {
-		color: var(--color-accent);
-		text-decoration: none;
-		font-weight: 500;
-	}
-
-	.connection-name a:hover {
-		text-decoration: underline;
-	}
-
-	.connection-device-type {
-		white-space: nowrap;
+	.inset {
+		padding: var(--space-4);
 	}
 
 	.connection-meta {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		flex-shrink: 0;
-	}
-
-	.connection-speed {
-		white-space: nowrap;
+		justify-content: flex-end;
 	}
 </style>

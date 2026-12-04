@@ -57,7 +57,7 @@ describe('EeroPortsCard', () => {
 
 	it('renders nothing when there are no ports', () => {
 		const { container } = render(EeroPortsCard, { props: { eeroId: 'eero-1', ports: null } });
-		expect(container.querySelector('.wide-card')).not.toBeInTheDocument();
+		expect(container.querySelector('.card')).not.toBeInTheDocument();
 	});
 
 	it('renders one card per port', () => {
@@ -65,13 +65,14 @@ describe('EeroPortsCard', () => {
 		expect(screen.getByText('eth1')).toBeInTheDocument();
 	});
 
-	it('hides the per-port action control when the experimental-writes gate is off', async () => {
+	it('disables the per-port action control with a visible reason when the gate is off', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 
 		render(EeroPortsCard, { props: { eeroId: 'eero-1', ports: PORTS } });
 
-		expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
+		for (const run of screen.getAllByRole('button', { name: 'Run' })) expect(run).toBeDisabled();
+		expect(screen.getAllByText('Disabled by operator').length).toBeGreaterThan(0);
 	});
 
 	it('gate-on: running a port action goes through ConfirmDialog naming "not verified end-to-end"', async () => {
