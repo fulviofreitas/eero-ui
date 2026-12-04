@@ -6,8 +6,9 @@
  * - a 5xx renders ErrorState with a working retry
  * - gate-off hides every write control (Add Forward/Add Reservation and each
  *   row's Edit/Delete), showing the muted operator note instead
- * - gate-on: deleting a forward goes through ConfirmDialog naming "not
+ * - gate-on: deleting a forward (from its row menu) goes through ConfirmDialog naming "not
  *   verified end-to-end" before any DELETE fires
+ * - deleting a reservation asks about its forwards in the delete dialog, not in the row
  * - a successful forward create (via the modal) re-fetches and renders the
  *   read-back
  * - a failed write surfaces an error toast, not a thrown crash
@@ -98,7 +99,10 @@ describe('ForwardsReservationsCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+		// Row actions live in a row menu, not as inline buttons.
+		expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Web server' }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -106,6 +110,37 @@ describe('ForwardsReservationsCard', () => {
 			'This action is not verified end-to-end against the eero cloud.'
 		);
 		expect(deleteCalls).toBe(0);
+	});
+
+	it('deleting a reservation offers "also delete forwards" in its dialog and sends it', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		const seen: (string | null)[] = [];
+		server.use(
+			http.delete('/api/networks/:networkId/reservations/:reservationId', ({ request }) => {
+				seen.push(new URL(request.url).searchParams.get('delete_forwards'));
+				return HttpResponse.json({ success: true });
+			})
+		);
+
+		render(ForwardsReservationsCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Printer')).toBeInTheDocument());
+
+		// No inline checkbox in the table row any more.
+		expect(screen.queryByLabelText(/also delete/i)).not.toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Printer' }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+
+		const dialog = await screen.findByRole('dialog', { name: 'Delete reservation' });
+		expect(dialog).toHaveTextContent('not verified end-to-end');
+		expect(seen).toHaveLength(0);
+
+		await fireEvent.click(screen.getByLabelText(/also delete this reservation’s port forwards/i));
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+		await waitFor(() => expect(seen).toEqual(['true']));
 	});
 
 	it('a successful forward create via the modal re-fetches and renders the read-back', async () => {
