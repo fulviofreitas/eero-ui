@@ -31,6 +31,13 @@ const columns: DataTableColumn<unknown>[] = [
 
 const getRowId = (r: unknown) => (r as Row).id;
 
+// Enough rows for the view switch to show (it hides below four rows).
+const manyRows: Row[] = [
+	...rows,
+	{ id: '3', name: 'Charlie', ip: '10.0.0.3' },
+	{ id: '4', name: 'Delta', ip: '10.0.0.4' }
+];
+
 function bodyRowNames() {
 	return within(screen.getByRole('table'))
 		.getAllByRole('row')
@@ -394,7 +401,9 @@ describe('DataTable', () => {
 
 		it('defaults to the Detailed view on a wide viewport and offers the view switch', () => {
 			setWidth(1280);
-			render(DataTable, { props: { id: 'v-wide', label: 'Devices', columns, rows, getRowId } });
+			render(DataTable, {
+				props: { id: 'v-wide', label: 'Devices', columns, rows: manyRows, getRowId }
+			});
 			expect(wrap()).toHaveAttribute('data-view', 'detailed');
 			expect(screen.getByRole('group', { name: 'View for Devices' })).toBeInTheDocument();
 			expect(screen.getByRole('button', { name: 'Detailed view' })).toHaveAttribute(
@@ -411,14 +420,51 @@ describe('DataTable', () => {
 
 		it('switches view, persists it per table, and restores it on the next mount', async () => {
 			setWidth(1280);
-			const first = render(DataTable, { props: { id: 'v-persist', columns, rows, getRowId } });
+			const first = render(DataTable, {
+				props: { id: 'v-persist', columns, rows: manyRows, getRowId }
+			});
 			await fireEvent.click(screen.getByRole('button', { name: 'Compact view' }));
 			expect(wrap()).toHaveAttribute('data-view', 'compact');
 			expect(localStorage.getItem('datatable:v-persist:view')).toBe('compact');
 			first.unmount();
 
-			render(DataTable, { props: { id: 'v-persist', columns, rows, getRowId } });
+			render(DataTable, { props: { id: 'v-persist', columns, rows: manyRows, getRowId } });
 			expect(wrap()).toHaveAttribute('data-view', 'compact');
+		});
+
+		it('hides the view switch on an empty table and on tables with fewer than four rows', () => {
+			setWidth(1280);
+			for (const count of [0, 1, 3]) {
+				const view = render(DataTable, {
+					props: {
+						id: `v-few-${count}`,
+						label: 'Devices',
+						columns,
+						rows: manyRows.slice(0, count),
+						getRowId
+					}
+				});
+				expect(screen.queryByRole('group', { name: 'View for Devices' })).toBeNull();
+				expect(screen.queryByRole('button', { name: 'Compact view' })).toBeNull();
+				view.unmount();
+			}
+		});
+
+		it('keeps the remembered view on a small table and shows the switch once it has four rows', async () => {
+			setWidth(1280);
+			localStorage.setItem('datatable:v-grow:view', 'compact');
+			const view = render(DataTable, {
+				props: { id: 'v-grow', label: 'Devices', columns, rows: manyRows.slice(0, 2), getRowId }
+			});
+			expect(wrap()).toHaveAttribute('data-view', 'compact');
+			expect(screen.queryByRole('group', { name: 'View for Devices' })).toBeNull();
+
+			await view.rerender({ rows: manyRows });
+			expect(screen.getByRole('group', { name: 'View for Devices' })).toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Compact view' })).toHaveAttribute(
+				'aria-pressed',
+				'true'
+			);
 		});
 
 		it('labels every cell with its column and marks the primary cell for the List view', () => {
