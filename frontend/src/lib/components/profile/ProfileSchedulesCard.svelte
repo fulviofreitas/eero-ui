@@ -4,19 +4,17 @@
   A profile's scheduled pauses (phase-6.0-revamp.md § 7 WP7, family 1):
   list, create, edit, delete, bedtime quick-add, clear all.
 
-  The list itself is a verified read, always shown. Create, delete, clear
-  all and bedtime are verified upstream (eero-api 8.4.4) and always
-  available. Edit (update) is still unverified - wrapped in
-  `ExperimentalGate` so it is absent (with a muted operator note) when
-  `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is off; the modal says so. Pessimistic
+  The list itself is a verified read, always shown. Create, edit, delete,
+  clear all and bedtime are all verified upstream (eero-api 8.5.3) and always
+  available. Edit is a read-merge-write in the SDK, so concurrent edits can be
+  overwritten. Pessimistic
   - no optimistic row insert/update/removal; the table only reflects the
   server's read-back. Schedules live on the profile, so every successful
   write calls `onChanged` and the profile page re-reads the profile.
 
   A plain `<table class="table">` is used here rather than the shared
   `DataTable` - the per-row Edit/Delete actions need a snippet bound from
-  `<script>`, and a table-level `ExperimentalGate` around the whole actions
-  column is simpler and reads better than gating each button individually.
+  `<script>`.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -26,7 +24,6 @@
 	import EmptyState from '$components/common/EmptyState.svelte';
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
-	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
 	import ProfileScheduleModal from './ProfileScheduleModal.svelte';
 
@@ -205,15 +202,13 @@
 						<td>{schedule.enabled ? 'Yes' : 'No'}</td>
 						<td>
 							<div class="row-actions">
-								<ExperimentalGate silent>
-									<Button
-										size="sm"
-										onclick={() => openEditModal(schedule)}
-										disabled={scheduleState.applying}
-									>
-										Edit
-									</Button>
-								</ExperimentalGate>
+								<Button
+									size="sm"
+									onclick={() => openEditModal(schedule)}
+									disabled={scheduleState.applying}
+								>
+									Edit
+								</Button>
 								<Button
 									size="sm"
 									variant="danger"
@@ -228,11 +223,6 @@
 				{/each}
 			</tbody>
 		</table>
-		<ExperimentalGate>
-			<p class="text-muted text-sm edit-note">
-				Editing a schedule is not verified end-to-end against the eero cloud.
-			</p>
-		</ExperimentalGate>
 	{/if}
 </Card>
 
@@ -247,10 +237,6 @@
 <style>
 	.actions-header {
 		text-align: right;
-	}
-
-	.edit-note {
-		margin: var(--space-3) 0 0;
 	}
 
 	.row-actions {

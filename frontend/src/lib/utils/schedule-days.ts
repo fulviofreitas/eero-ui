@@ -19,10 +19,30 @@ export const SCHEDULE_DAYS = [
 
 export type ScheduleDay = (typeof SCHEDULE_DAYS)[number];
 
-/** Canonicalise one day name case-insensitively; unknown values are returned trimmed, as-is. */
+/** Legacy three-letter codes (`mon`..`sun`), matched case-insensitively. */
+const LEGACY_ABBREVIATIONS: Record<string, ScheduleDay> = {
+	mon: 'Monday',
+	tue: 'Tuesday',
+	wed: 'Wednesday',
+	thu: 'Thursday',
+	fri: 'Friday',
+	sat: 'Saturday',
+	sun: 'Sunday'
+};
+
+/** Short display labels (`Mon`..`Sun`) for the capitalised day values. */
+export function shortScheduleDayLabel(day: ScheduleDay): string {
+	return day.slice(0, 3);
+}
+
+/**
+ * Canonicalise one day name case-insensitively, mapping legacy `mon`..`sun` codes;
+ * unknown values are returned trimmed, as-is.
+ */
 export function normalizeScheduleDay(day: string): string {
 	const trimmed = day.trim();
-	const match = SCHEDULE_DAYS.find((d) => d.toLowerCase() === trimmed.toLowerCase());
+	const lower = trimmed.toLowerCase();
+	const match = SCHEDULE_DAYS.find((d) => d.toLowerCase() === lower) ?? LEGACY_ABBREVIATIONS[lower];
 	return match ?? trimmed;
 }
 

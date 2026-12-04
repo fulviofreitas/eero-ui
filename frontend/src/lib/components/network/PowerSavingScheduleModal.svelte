@@ -5,15 +5,19 @@
   (phase-6.0-revamp.md § 5, § 7 WP8, family 8). Shared between "Add
   Schedule" and each row's "Edit" action - `schedule` is `null` for create.
 
-  Day codes and time format match the backend exactly
-  (`_POWER_SAVING_SCHEDULE_DAYS`/`_SCHEDULE_TIME_RE`,
-  backend/app/routes/networks.py:1815-1849): three-letter lowercase day
-  codes, HH:MM 24-hour time.
+  Days are capitalised full names (`Monday`..`Sunday`), which is what the
+  eero API accepts and returns; incoming days (legacy `mon`..`sun`, lowercase)
+  are normalised via `utils/schedule-days.ts`. Time is HH:MM 24-hour.
 -->
 <script lang="ts">
 	import Modal from '$components/common/Modal.svelte';
 	import Button from '$components/common/Button.svelte';
 	import type { PowerSavingSchedule } from '$api/types';
+	import {
+		SCHEDULE_DAYS,
+		normalizeScheduleDays,
+		shortScheduleDayLabel
+	} from '#lib/utils/schedule-days.js';
 
 	interface Props {
 		open: boolean;
@@ -31,7 +35,6 @@
 
 	let { open, schedule, submitting, onClose, onSubmit }: Props = $props();
 
-	const ALL_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 	const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 	let name = $state('');
@@ -45,7 +48,7 @@
 	$effect(() => {
 		if (open) {
 			name = typeof schedule?.name === 'string' ? schedule.name : '';
-			days = Array.isArray(schedule?.days) ? [...(schedule?.days as string[])] : [];
+			days = Array.isArray(schedule?.days) ? normalizeScheduleDays(schedule.days as string[]) : [];
 			startTime = typeof schedule?.start_time === 'string' ? schedule.start_time : '01:00';
 			endTime = typeof schedule?.end_time === 'string' ? schedule.end_time : '06:00';
 			enabled = typeof schedule?.enabled === 'boolean' ? schedule.enabled : true;
@@ -84,7 +87,7 @@
 		<fieldset class="days-fieldset">
 			<legend class="modal-label">Days</legend>
 			<div class="days-grid">
-				{#each ALL_DAYS as day (day)}
+				{#each SCHEDULE_DAYS as day (day)}
 					<label class="day-checkbox">
 						<input
 							type="checkbox"
@@ -92,7 +95,7 @@
 							disabled={submitting}
 							onchange={() => toggleDay(day)}
 						/>
-						{day}
+						{shortScheduleDayLabel(day)}
 					</label>
 				{/each}
 			</div>
@@ -178,7 +181,6 @@
 		align-items: center;
 		gap: var(--space-1);
 		font-size: var(--text-sm);
-		text-transform: capitalize;
 	}
 
 	.time-row {
