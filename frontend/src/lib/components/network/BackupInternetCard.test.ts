@@ -209,7 +209,7 @@ describe('BackupInternetCard', () => {
 		render(BackupInternetCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() => expect(screen.getByText('Backup-5G')).toBeInTheDocument());
-		expect(screen.queryByRole('button', { name: 'Add Access Point' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add access point' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Discover' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Check Connectivity' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
@@ -289,7 +289,7 @@ describe('BackupInternetCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Add Access Point' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Add access point' }));
 		await fireEvent.input(screen.getByLabelText('SSID'), { target: { value: 'New AP' } });
 		await fireEvent.input(screen.getByLabelText(/Password/), {
 			target: { value: 'correct-horse-battery' }
@@ -312,7 +312,7 @@ describe('BackupInternetCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Add Access Point' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Add access point' }));
 		await fireEvent.input(screen.getByLabelText('SSID'), { target: { value: 'New AP' } });
 		await fireEvent.input(screen.getByLabelText(/Password/), {
 			target: { value: 'correct-horse-battery' }
