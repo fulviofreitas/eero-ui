@@ -16,6 +16,7 @@
 		onThemeChange,
 		axisFormatterFor,
 		dataSpanMs,
+		timeAxisFor,
 		type AxisFormatter
 	} from '#lib/charts/defaults.js';
 	import Skeleton from '$components/common/Skeleton.svelte';
@@ -100,7 +101,10 @@
 	const ariaLabel = $derived.by(() => {
 		const latest = getLatestPoint(datasets);
 		if (!latest) return `${title}: no data`;
-		const time = new Date(latest.x).toLocaleTimeString();
+		// Daily points have no meaningful time of day: name the date instead.
+		const daily = timeAxisFor(dataSpanMs(datasets)).unit === 'day';
+		const date = new Date(latest.x);
+		const time = daily ? date.toLocaleDateString() : date.toLocaleTimeString();
 		const format = yTickFormat ?? axisFormatterFor(yAxisLabel);
 		const value = format?.(latest.y) || String(latest.y);
 		return `${title}: latest ${value} at ${time}`;

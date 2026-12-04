@@ -68,4 +68,27 @@ describe('TimeSeriesChart', () => {
 		expect(screen.queryByRole('img')).toBeNull();
 		expect(screen.getByText('No data available for the selected time range')).toBeInTheDocument();
 	});
+
+	it('names the date, not a time of day, for the latest point of a multi-day series', () => {
+		const day = 24 * 60 * 60 * 1000;
+		const first = new Date('2026-11-21T00:00:00Z').getTime();
+		const latest = first + 6 * day;
+		const datasets = [
+			{
+				label: 'Download',
+				data: [
+					{ x: first, y: 0 },
+					{ x: latest, y: 0 }
+				],
+				borderColor: '#58a6ff'
+			}
+		];
+		render(TimeSeriesChart, {
+			props: { title: 'Data usage', yAxisLabel: 'bytes', datasets, loading: false }
+		});
+		const expectedDate = new Date(latest).toLocaleDateString();
+		expect(
+			screen.getByRole('img', { name: `Data usage: latest 0 B at ${expectedDate}` })
+		).toBeInTheDocument();
+	});
 });
