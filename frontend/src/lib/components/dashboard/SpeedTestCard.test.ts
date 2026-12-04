@@ -31,17 +31,17 @@ describe('SpeedTestCard', () => {
 		render(SpeedTestCard, {
 			props: { network: baseNetwork, speedTest: null, loading: false, onRunTest: vi.fn() }
 		});
-		expect(screen.getByText(/No speed test data available/)).toBeInTheDocument();
+		expect(screen.getByText('No speed test yet')).toBeInTheDocument();
 	});
 
 	it('renders the result handed in via the speedTest prop', () => {
 		render(SpeedTestCard, {
 			props: { network: baseNetwork, speedTest: result, loading: false, onRunTest: vi.fn() }
 		});
-		expect(screen.getByText('512.4')).toBeInTheDocument();
+		expect(screen.getByText('512')).toBeInTheDocument();
 		expect(screen.getByText('48.9')).toBeInTheDocument();
-		expect(screen.getByText(/Last tested:/)).toBeInTheDocument();
-		expect(screen.queryByText(/No speed test data available/)).not.toBeInTheDocument();
+		expect(screen.getByText(/Last run .* latency 12 ms/)).toBeInTheDocument();
+		expect(screen.queryByText('No speed test yet')).not.toBeInTheDocument();
 	});
 
 	it('falls back to network.speed_test when no speedTest prop is given', () => {
@@ -52,7 +52,26 @@ describe('SpeedTestCard', () => {
 				onRunTest: vi.fn()
 			}
 		});
-		expect(screen.getByText('512.4')).toBeInTheDocument();
+		expect(screen.getByText('512')).toBeInTheDocument();
+	});
+
+	it('links to the speed test history on the network Diagnostics section', () => {
+		render(SpeedTestCard, {
+			props: { network: baseNetwork, speedTest: result, loading: false, onRunTest: vi.fn() }
+		});
+		expect(screen.getByRole('link', { name: /Speed test history/ })).toHaveAttribute(
+			'href',
+			'/network/network-123/diagnostics'
+		);
+	});
+
+	it('runs a test from the card header', async () => {
+		const onRunTest = vi.fn();
+		render(SpeedTestCard, {
+			props: { network: baseNetwork, speedTest: result, loading: false, onRunTest }
+		});
+		screen.getByRole('button', { name: 'Run test' }).click();
+		expect(onRunTest).toHaveBeenCalledOnce();
 	});
 
 	it('shows the progress bar while a run is in flight', () => {

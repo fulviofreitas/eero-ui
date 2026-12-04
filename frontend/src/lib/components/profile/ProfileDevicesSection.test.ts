@@ -43,8 +43,11 @@ describe('ProfileDevicesSection list view', () => {
 	it('renders table rows with no interactive role, and a real button for the device name', async () => {
 		const { onGoToDevice } = renderListView([makeDevice()]);
 
-		// Switch to list view.
-		await fireEvent.click(screen.getByTitle('List view'));
+		// List is the default view; selecting it again keeps it pressed.
+		const listButton = screen.getByRole('button', { name: 'List' });
+		await fireEvent.click(listButton);
+		expect(listButton).toHaveAttribute('aria-pressed', 'true');
+		expect(screen.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'false');
 
 		const nameButton = screen.getByRole('button', { name: 'iPhone' });
 		const row = nameButton.closest('tr')!;
@@ -58,17 +61,29 @@ describe('ProfileDevicesSection list view', () => {
 
 	it('marks the row offline (A7 dimming target) while the status badge cell is excluded from it', async () => {
 		renderListView([makeDevice({ connected: false, id: 'dev-2' })]);
-		await fireEvent.click(screen.getByTitle('List view'));
+		await fireEvent.click(screen.getByRole('button', { name: 'List' }));
 
 		const badge = screen.getByText('Offline');
-		expect(badge).toHaveClass('badge-muted');
+		expect(badge).toHaveClass('status-neutral');
 
 		const row = badge.closest('tr')!;
 		expect(row).toHaveClass('offline');
-		// The dimming rule (`.profile-device-row.offline td:not(:has(.badge))`) targets td cells
-		// that don't contain a `.badge` - the status cell itself carries no *dimming* class (only
+		// The dimming rule (`.profile-device-row.offline td:not(:has(.status))`) targets td cells
+		// that don't contain a `.status` - the status cell itself carries no *dimming* class (only
 		// Svelte's own scoping hash class, unrelated to the row-level `paused`/`offline` classes).
 		const badgeCell = badge.closest('td')!;
 		expect(badgeCell.className).not.toMatch(/paused|offline/);
+	});
+
+	it('switches to the grid and back, tracking aria-pressed', async () => {
+		renderListView([makeDevice()]);
+		const grid = screen.getByRole('button', { name: 'Grid' });
+		await fireEvent.click(grid);
+		expect(grid).toHaveAttribute('aria-pressed', 'true');
+		expect(screen.queryByRole('table')).not.toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'iPhone' })).toHaveAttribute('href', '/devices/dev-1');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'List' }));
+		expect(screen.getByRole('table')).toBeInTheDocument();
 	});
 });

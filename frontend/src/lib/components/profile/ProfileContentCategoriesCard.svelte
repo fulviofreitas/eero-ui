@@ -65,6 +65,13 @@
 		)
 	);
 
+	let categoriesMeta = $derived.by(() => {
+		if (!policies || policies.dns_policies_enabled !== true) return undefined;
+		const blockFlags = flags.filter((f) => f.startsWith('block_'));
+		const blocked = blockFlags.filter((f) => policies?.filters[f] === true).length;
+		return `${blocked} of ${blockFlags.length} blocked`;
+	});
+
 	function load() {
 		profileDnsPoliciesStore.fetch(profileId);
 	}
@@ -110,7 +117,23 @@
 	}
 </script>
 
-<Card title="Content Categories">
+{#snippet flagValue(flag: ProfileContentFilterFlag)}
+	{@const on = policies?.filters[flag]}
+	{#if on === null || on === undefined}
+		—
+	{:else if flag.startsWith('block_')}
+		{on ? 'Blocked' : 'Allowed'}
+	{:else}
+		{on ? 'On' : 'Off'}
+	{/if}
+{/snippet}
+
+<Card
+	title="Content categories"
+	level={3}
+	meta={categoriesMeta}
+	flush={!!policies && policies.dns_policies_enabled === true}
+>
 	{#if cardState.loading && !policies}
 		<Skeleton variant="card" height="160px" />
 	{:else if cardState.error && !policies}
@@ -118,45 +141,49 @@
 	{:else if policies}
 		{#if policies.dns_policies_enabled === true}
 			{#if cardState.lastResult && !cardState.lastResult.applied}
-				<p class="applied-warning text-sm" role="alert">
+				<div class="callout callout-warning notice" role="alert">
 					The eero cloud did not apply the last change. The settings below are what the cloud
 					reports.
-				</p>
+				</div>
 			{/if}
-			{#if !$experimentalWrites}
-				<ul class="flag-readout text-sm text-muted" aria-label="Current content categories">
+			{#if $experimentalWrites}
+				<div class="setting-list">
 					{#each flags as flag (flag)}
-						<li>
-							{FLAG_LABELS[flag]}:
-							{policies.filters[flag] === null ? 'unknown' : policies.filters[flag] ? 'on' : 'off'}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-			<ExperimentalGate>
-				<ul class="flag-list">
-					{#each flags as flag (flag)}
-						<li>
-							<label class="flag-row">
-								<span>{FLAG_LABELS[flag]}</span>
+						<label class="setting-row">
+							<span class="setting-label">{FLAG_LABELS[flag]}</span>
+							<span class="setting-control">
+								<span class="setting-value">{@render flagValue(flag)}</span>
 								<input
 									type="checkbox"
+									role="switch"
+									class="switch"
+									aria-label={FLAG_LABELS[flag]}
 									checked={policies.filters[flag] === true}
 									disabled={cardState.applying}
 									onchange={(e) => requestToggle(flag, e.currentTarget.checked, e.currentTarget)}
 								/>
-							</label>
+							</span>
+						</label>
+					{/each}
+				</div>
+			{:else}
+				<ul class="setting-list" aria-label="Current content categories">
+					{#each flags as flag (flag)}
+						<li class="setting-row is-readonly">
+							<span class="setting-label">{FLAG_LABELS[flag]}</span>
+							<span class="setting-value">{@render flagValue(flag)}</span>
 						</li>
 					{/each}
 				</ul>
-			</ExperimentalGate>
+				<div class="notice"><ExperimentalGate>{null}</ExperimentalGate></div>
+			{/if}
 		{:else if policies.capable === true}
-			<p class="info-note text-sm" role="note">
+			<p class="callout callout-info" role="note">
 				Content categories are available on this network, but DNS policies are not enabled - changes
 				would be ignored.
 			</p>
 		{:else}
-			<p class="info-note text-sm" role="note">
+			<p class="callout callout-info" role="note">
 				Content categories are not available on this network.
 			</p>
 		{/if}
@@ -164,47 +191,17 @@
 </Card>
 
 <style>
-	.flag-list,
-	.flag-readout {
-		list-style: none;
+	ul.setting-list {
 		margin: 0;
 		padding: 0;
+		list-style: none;
 	}
 
-	.flag-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
+	.notice {
+		margin: var(--space-3) var(--space-4);
 	}
 
-	.flag-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		font-size: var(--text-sm);
-	}
-
-	.flag-readout {
-		margin-bottom: var(--space-3);
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-3);
-	}
-
-	.applied-warning {
-		margin: 0 0 var(--space-3);
-		padding: var(--space-2) var(--space-3);
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-warning, var(--color-border));
-		background-color: var(--color-bg-secondary);
-	}
-
-	.info-note {
+	p.callout {
 		margin: 0;
-		padding: var(--space-3);
-		border: 1px dashed var(--color-border);
-		border-radius: var(--radius-md);
-		background-color: var(--color-bg-secondary);
 	}
 </style>

@@ -21,11 +21,11 @@ describe('DeviceList column visibility toggle', () => {
 	beforeEach(() => resetStores());
 	it('column toggle works', async () => {
 		render(DeviceList);
-		await waitFor(() => expect(screen.getByText('3 filtered')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText(/Showing 3 of 3/)).toBeInTheDocument());
 		expect(screen.getByRole('columnheader', { name: /^IP/ })).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: /columns/i }));
-		expect(screen.queryByLabelText('IP Address')).not.toBeNull();
-		await fireEvent.click(screen.getByLabelText('IP Address'));
+		expect(screen.queryByLabelText('IP address')).not.toBeNull();
+		await fireEvent.click(screen.getByLabelText('IP address'));
 		expect(screen.queryByRole('columnheader', { name: /^IP/ })).toBeNull();
 	});
 });

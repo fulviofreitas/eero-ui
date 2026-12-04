@@ -12,9 +12,8 @@
   server's read-back. Schedules live on the profile, so every successful
   write calls `onChanged` and the profile page re-reads the profile.
 
-  A plain `<table class="table">` is used here rather than the shared
-  `DataTable` - the per-row Edit/Delete actions need a snippet bound from
-  `<script>`.
+  A plain `.table` is used here rather than the shared `DataTable`: the list is
+  short and unsorted.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -25,6 +24,7 @@
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import Button from '$components/common/Button.svelte';
+	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import ProfileScheduleModal from './ProfileScheduleModal.svelte';
 
 	interface Props {
@@ -162,17 +162,25 @@
 	}
 </script>
 
-<Card title="Schedules">
+<Card
+	title="Schedules"
+	meta="Internet pauses automatically in these windows"
+	flush={scheduleState.schedules.length > 0 && !scheduleState.error}
+>
 	{#snippet actions()}
-		<Button onclick={requestBedtime} disabled={scheduleState.applying}>Add Bedtime</Button>
 		<Button
+			variant="ghost"
+			size="sm"
 			onclick={requestClearAll}
 			disabled={scheduleState.applying || scheduleState.schedules.length === 0}
 		>
-			Clear All
+			Clear all
 		</Button>
-		<Button variant="primary" onclick={openCreateModal} disabled={scheduleState.applying}>
-			Add Schedule
+		<Button size="sm" icon="clock" onclick={requestBedtime} disabled={scheduleState.applying}>
+			Add bedtime
+		</Button>
+		<Button size="sm" variant="primary" onclick={openCreateModal} disabled={scheduleState.applying}>
+			Add schedule
 		</Button>
 	{/snippet}
 
@@ -181,29 +189,39 @@
 	{:else if scheduleState.error}
 		<ErrorState message={scheduleState.error} onRetry={load} />
 	{:else if scheduleState.schedules.length === 0}
-		<EmptyState title="No schedules" description="This profile has no scheduled pauses." />
+		<EmptyState
+			icon="clock"
+			title="No schedules"
+			description="This profile has no scheduled pauses."
+		/>
 	{:else}
-		<table class="table">
-			<thead>
-				<tr>
-					<th>Name</th>
-					<th>Days</th>
-					<th>Time</th>
-					<th>Enabled</th>
-					<th class="actions-header">Actions</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each scheduleState.schedules as schedule, index (getRowId(schedule, index))}
+		<div class="table-wrap">
+			<table class="table">
+				<thead>
 					<tr>
-						<td>{scheduleLabel(schedule)}</td>
-						<td>{schedule.days.join(', ') || '—'}</td>
-						<td>{schedule.start && schedule.end ? `${schedule.start} – ${schedule.end}` : '—'}</td>
-						<td>{schedule.enabled ? 'Yes' : 'No'}</td>
-						<td>
-							<div class="row-actions">
+						<th scope="col">Name</th>
+						<th scope="col">Days</th>
+						<th scope="col">Time</th>
+						<th scope="col">Status</th>
+						<th scope="col"><span class="sr-only">Actions</span></th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each scheduleState.schedules as schedule, index (getRowId(schedule, index))}
+						<tr>
+							<td>{scheduleLabel(schedule)}</td>
+							<td>{schedule.days.join(', ') || '—'}</td>
+							<td class="mono">
+								{schedule.start && schedule.end ? `${schedule.start}–${schedule.end}` : '—'}
+							</td>
+							<td>
+								<StatusBadge variant="status" status={schedule.enabled ? 'enabled' : 'disabled'} />
+							</td>
+							<td class="actions">
 								<Button
 									size="sm"
+									variant="ghost"
+									icon="edit"
 									onclick={() => openEditModal(schedule)}
 									disabled={scheduleState.applying}
 								>
@@ -211,18 +229,19 @@
 								</Button>
 								<Button
 									size="sm"
-									variant="danger"
+									variant="ghost"
+									icon="trash"
 									onclick={() => requestDelete(schedule)}
 									disabled={scheduleState.applying}
 								>
 									Delete
 								</Button>
-							</div>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
 	{/if}
 </Card>
 
@@ -235,13 +254,8 @@
 />
 
 <style>
-	.actions-header {
+	.actions {
 		text-align: right;
-	}
-
-	.row-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-2);
+		white-space: nowrap;
 	}
 </style>

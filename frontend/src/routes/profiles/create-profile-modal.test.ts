@@ -18,7 +18,7 @@ describe('profiles page - create profile dialog', () => {
 	async function openCreateDialog() {
 		render(Page);
 		await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
-		const trigger = screen.getByRole('button', { name: '+ New profile' });
+		const trigger = screen.getByRole('button', { name: 'New profile' });
 		// jsdom, unlike a real browser, does not auto-focus a button on click - focus it
 		// explicitly so the opener-capture effect has something real to restore later.
 		trigger.focus();

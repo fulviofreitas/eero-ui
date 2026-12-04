@@ -24,7 +24,7 @@ const profiles = [
 ];
 
 describe('DeviceProfileSelector', () => {
-	it('shows the current profile name on the trigger', () => {
+	it('shows the current profile in the select', () => {
 		render(DeviceProfileSelector, {
 			props: {
 				profileName: 'Kids',
@@ -35,10 +35,10 @@ describe('DeviceProfileSelector', () => {
 				onSelect: () => {}
 			}
 		});
-		expect(screen.getByRole('button', { name: /Kids/ })).toBeInTheDocument();
+		expect(screen.getByLabelText('Profile')).toHaveValue('p1');
 	});
 
-	it('falls back to "No Profile" when unassigned', () => {
+	it('falls back to "No profile" when unassigned', () => {
 		render(DeviceProfileSelector, {
 			props: {
 				profileName: null,
@@ -49,10 +49,11 @@ describe('DeviceProfileSelector', () => {
 				onSelect: () => {}
 			}
 		});
-		expect(screen.getByRole('button', { name: /No Profile/ })).toBeInTheDocument();
+		expect(screen.getByLabelText('Profile')).toHaveValue('');
+		expect(screen.getByRole('option', { name: 'No profile' })).toBeInTheDocument();
 	});
 
-	it('calls onSelect with the chosen profile id and name', async () => {
+	it('calls onSelect at once with the chosen profile id and name (no confirm)', async () => {
 		const onSelect = vi.fn();
 		render(DeviceProfileSelector, {
 			props: {
@@ -64,8 +65,7 @@ describe('DeviceProfileSelector', () => {
 				onSelect
 			}
 		});
-		await fireEvent.click(screen.getByRole('button', { name: /No Profile/ }));
-		await fireEvent.click(screen.getByRole('menuitem', { name: 'Kids' }));
+		await fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'p1' } });
 		expect(onSelect).toHaveBeenCalledWith('p1', 'Kids');
 	});
 
@@ -80,7 +80,7 @@ describe('DeviceProfileSelector', () => {
 				onSelect: () => {}
 			}
 		});
-		expect(screen.getByRole('link', { name: /View profile details/ })).toHaveAttribute(
+		expect(screen.getByRole('link', { name: /View Kids profile/ })).toHaveAttribute(
 			'href',
 			'/profiles/p1'
 		);

@@ -2,7 +2,7 @@
   TimeSeriesChart Component
 
   Base chart component for time-series data visualization using Chart.js.
-  Used as the foundation for SpeedtestChart, ClientCountChart and BandwidthChart.
+  Used as the foundation for ClientCountChart, BandwidthChart and the network cards.
 
   Registration and theme-aware options come from `#lib/charts/defaults` — see that module
   for why (single register call, canvas cannot parse `var()`, one palette).
@@ -10,7 +10,12 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { Chart as ChartJS } from 'chart.js';
-	import { registerCharts, lineChartOptions, onThemeChange } from '#lib/charts/defaults.js';
+	import {
+		registerCharts,
+		lineChartOptions,
+		onThemeChange,
+		type AxisFormatter
+	} from '#lib/charts/defaults.js';
 	import Skeleton from '$components/common/Skeleton.svelte';
 
 	registerCharts();
@@ -34,6 +39,14 @@
 		yAxisLabel?: string;
 		loading?: boolean;
 		error?: string | null;
+		/** Draw Chart.js's own legend (default); off when the card renders `.chart-legend`. */
+		showLegend?: boolean;
+		/** Humanised y ticks; defaults to the formatter for `yAxisLabel` ("Mbps", "Devices"). */
+		yTickFormat?: AxisFormatter;
+		/** Plot height (CSS length). */
+		height?: string;
+		/** Draw `title` inside the chart (default). Off keeps it as the accessible name only. */
+		showTitle?: boolean;
 	}
 
 	let {
@@ -41,8 +54,15 @@
 		datasets = [],
 		yAxisLabel = '',
 		loading = false,
-		error = null
+		error = null,
+		showLegend = true,
+		yTickFormat,
+		height = '300px',
+		showTitle = true
 	}: Props = $props();
+
+	const options = () =>
+		lineChartOptions({ title: showTitle ? title : '', yAxisLabel, showLegend, yTickFormat });
 
 	let canvasElement: HTMLCanvasElement | null = null;
 	let chart: ChartJS | null = null;
@@ -81,7 +101,7 @@
 			backgroundColor: ds.backgroundColor,
 			fill: ds.fill,
 			tension: 0.3,
-			pointRadius: 2,
+			pointRadius: 0,
 			borderWidth: 2
 		}));
 	}
@@ -100,7 +120,7 @@
 			data: {
 				datasets: cloneDatasets()
 			},
-			options: lineChartOptions({ title, yAxisLabel })
+			options: options()
 		});
 	}
 
@@ -108,7 +128,7 @@
 		if (!chart) return;
 
 		chart.data.datasets = cloneDatasets();
-		chart.options = lineChartOptions({ title, yAxisLabel });
+		chart.options = options();
 		chart.update('none');
 	}
 
@@ -148,12 +168,12 @@
 	});
 </script>
 
-<div class="chart-container">
+<div class="chart-container" style:height>
 	{#if loading && !hasData}
 		<Skeleton variant="card" height="100%" />
 	{:else if error && !hasData}
 		<div class="chart-error">
-			<span>Error: {error}</span>
+			<span>Could not load the chart: {error}</span>
 		</div>
 	{:else if !hasData}
 		<div class="chart-empty">
@@ -176,7 +196,6 @@
 <style>
 	.chart-container {
 		position: relative;
-		height: 300px;
 		width: 100%;
 	}
 
