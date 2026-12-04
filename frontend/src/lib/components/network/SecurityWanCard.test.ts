@@ -28,6 +28,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { http, HttpResponse } from 'msw';
 import SecurityWanCard from './SecurityWanCard.svelte';
+import type { NetworkDetail } from '$api/types';
 import { securityWanStore, entitlementsStore, uiStore, confirmDialog } from '$stores';
 import { resetSettingsLock } from '#lib/stores/settingsLock.js';
 import { server } from '../../../../tests/mocks/server';
@@ -87,19 +88,39 @@ describe('SecurityWanCard', () => {
 			expect(screen.getByRole('heading', { name: 'Wi-Fi security' })).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('heading', { name: 'Internet settings' })).toBeNull();
-		expect(screen.queryByRole('heading', { name: 'DHCP' })).toBeNull();
+		expect(screen.queryByRole('heading', { name: 'DHCP & NAT' })).toBeNull();
 		expect(screen.queryByRole('heading', { name: 'Firmware' })).toBeNull();
 	});
 
 	it.each([
 		['wifi', ['Wi-Fi security']],
-		['internet', ['Connection mode', 'Internet settings', 'Secondary WAN access']],
-		['lan', ['DHCP', 'Subnets']],
+		['internet', ['Internet settings', 'Secondary WAN access']],
+		['lan', ['DHCP & NAT', 'Subnets']],
 		['system', ['Firmware', 'Power saving', 'Thread']]
 	] as const)('section %s renders its cards', async (section, titles) => {
 		render(SecurityWanCard, { props: { networkId: 'network-123', section } });
 		for (const title of titles) {
 			expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+		}
+	});
+
+	it('keeps DHCP & NAT (a LAN setting) out of Internet & WAN, which shows the WAN type instead', async () => {
+		const network = { wan_type: 'DHCP', public_ip: '203.0.113.7' } as unknown as NetworkDetail;
+		const { unmount } = render(SecurityWanCard, {
+			props: { networkId: 'network-123', section: 'internet', network }
+		});
+		await screen.findByRole('heading', { name: 'Internet settings' });
+		expect(screen.queryByRole('radio', { name: 'Bridge' })).toBeNull();
+		expect(screen.queryByText('Connection mode')).toBeNull();
+		const wanRow = screen.getByText('WAN type').closest('.setting-row')!;
+		expect(wanRow.textContent).toContain('DHCP');
+		expect(screen.getByText('203.0.113.7')).toBeInTheDocument();
+		unmount();
+
+		render(SecurityWanCard, { props: { networkId: 'network-123', section: 'lan' } });
+		const card = (await screen.findByRole('heading', { name: 'DHCP & NAT' })).closest('.card')!;
+		for (const name of ['Automatic', 'Manual IP', 'Bridge']) {
+			expect(card.querySelector(`input[type="radio"][aria-label="${name}"]`)).not.toBeNull();
 		}
 	});
 
@@ -140,10 +161,9 @@ describe('SecurityWanCard', () => {
 		const { container } = await renderWithWrites(true);
 		for (const title of [
 			'Wi-Fi security',
-			'Connection mode',
 			'Internet settings',
 			'Secondary WAN access',
-			'DHCP',
+			'DHCP & NAT',
 			'Subnets',
 			'Firmware',
 			'Power saving',
@@ -1081,7 +1101,7 @@ describe('SecurityWanCard', () => {
 
 			const endIpInput = screen.getByRole('textbox', { name: 'Ending IP' }) as HTMLInputElement;
 			await fireEvent.input(endIpInput, { target: { value: '10.0.6.254' } });
-			const dhcpCard = screen.getByRole('heading', { name: 'DHCP' }).closest('.card')!;
+			const dhcpCard = screen.getByRole('heading', { name: 'DHCP & NAT' }).closest('.card')!;
 			expect(dhcpCard.querySelector('.card-footer')!.textContent).toContain('Restarts network');
 
 			await fireEvent.click(screen.getAllByRole('button', { name: 'Discard changes' })[0]);
