@@ -258,7 +258,7 @@
 {:else if eero}
 	<DetailHeader title={eeroName} {subtitle}>
 		{#snippet status()}
-			<span class="badge {eero!.is_gateway ? 'badge-info' : 'badge-outline'}">
+			<span class="badge badge-neutral">
 				{eeroRole(eero!)}
 			</span>
 			<StatusBadge status={eeroStatusKey(eero!.status)} />

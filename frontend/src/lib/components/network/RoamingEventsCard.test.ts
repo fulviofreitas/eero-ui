@@ -92,11 +92,11 @@ describe('RoamingEventsCard', () => {
 		await waitFor(() => expect(screen.getAllByText('Move').length).toBeGreaterThan(0));
 		expect(screen.getByText('Disconnect')).toBeInTheDocument();
 		expect(screen.getByText('Reconnect')).toBeInTheDocument();
-		// A disconnect is a normal event: no danger (or success) tone on any event type.
+		// Event types are types, not status: every one is neutral (no danger, success or info).
 		expect(screen.getByText('Disconnect')).toHaveClass('badge-neutral');
 		expect(screen.getByText('Reconnect')).toHaveClass('badge-neutral');
-		expect(screen.getAllByText('Move')[0]).toHaveClass('badge-info');
-		expect(document.querySelector('.badge-danger, .badge-success')).toBeNull();
+		expect(screen.getAllByText('Move')[0]).toHaveClass('badge-neutral');
+		expect(document.querySelector('.badge-danger, .badge-success, .badge-info')).toBeNull();
 	});
 
 	it('shows hundreds of events a page at a time with "Show more"', async () => {

@@ -97,13 +97,6 @@
 		roamingStore.fetch(networkId, { deviceId: roamingState.deviceId });
 	}
 
-	// Neutral and info tones only: none of these is a failure, so none is red or green.
-	const EVENT_BADGE: Record<RoamingEventType, string> = {
-		move: 'badge-info',
-		disconnect: 'badge-neutral',
-		reconnect: 'badge-neutral'
-	};
-
 	function eventLabel(type: RoamingEventType): string {
 		if (type === 'move') return 'Move';
 		if (type === 'disconnect') return 'Disconnect';
@@ -198,7 +191,7 @@
 {/snippet}
 
 {#snippet eventCell(row: RoamingEvent)}
-	<span class="badge {EVENT_BADGE[row.event_type]}">{eventLabel(row.event_type)}</span>
+	<span class="badge badge-neutral">{eventLabel(row.event_type)}</span>
 {/snippet}
 
 {#snippet nodeRef(node: RoamingEvent['from_node'])}
