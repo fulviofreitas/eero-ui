@@ -66,13 +66,16 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # Copy VictoriaMetrics binary (~15MB)
 COPY --from=vm-downloader /tmp/victoria-metrics-prod /usr/local/bin/victoria-metrics
 
-# Copy backend dependencies
-COPY backend/pyproject.toml ./backend/
+# Copy backend dependency manifests
+COPY backend/pyproject.toml backend/uv.lock ./backend/
 
-# Install Python dependencies with uv and cache mount for faster rebuilds
+# Install the exact versions in uv.lock, the ones the test suite ran against. Resolving
+# from pyproject.toml here would pick up whatever is newest on PyPI at build time.
 WORKDIR /app/backend
 RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
-    uv pip install --system .
+    uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt && \
+    uv pip install --system -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt
 
 # Copy backend source
 COPY backend/app ./app
