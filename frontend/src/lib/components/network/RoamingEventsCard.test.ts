@@ -5,7 +5,8 @@
  * - loading skeleton shown before the response resolves
  * - rows render device and node names from the fixture; a node with `eero_id: null`
  *   renders as plain text, a node with an id renders as a link to /eeros/{id}
- * - all three event-type badges render with a text label, in neutral/info tones (never red)
+ * - all three event-type badges render with a text label, colour-coded by type
+ *   (Move info, Disconnect warning, Reconnect success; never danger red)
  * - hundreds of events show a page at a time with "Show more"
  * - empty states (network and device mode wording)
  * - error state with a working retry
@@ -92,11 +93,11 @@ describe('RoamingEventsCard', () => {
 		await waitFor(() => expect(screen.getAllByText('Move').length).toBeGreaterThan(0));
 		expect(screen.getByText('Disconnect')).toBeInTheDocument();
 		expect(screen.getByText('Reconnect')).toBeInTheDocument();
-		// Event types are types, not status: every one is neutral (no danger, success or info).
-		expect(screen.getByText('Disconnect')).toHaveClass('badge-neutral');
-		expect(screen.getByText('Reconnect')).toHaveClass('badge-neutral');
-		expect(screen.getAllByText('Move')[0]).toHaveClass('badge-neutral');
-		expect(document.querySelector('.badge-danger, .badge-success, .badge-info')).toBeNull();
+		// Each type has its own tone, always with its text label; a disconnect is never red.
+		expect(screen.getByText('Disconnect')).toHaveClass('badge', 'badge-warning');
+		expect(screen.getByText('Reconnect')).toHaveClass('badge', 'badge-success');
+		expect(screen.getAllByText('Move')[0]).toHaveClass('badge', 'badge-info');
+		expect(document.querySelector('.badge-danger')).toBeNull();
 	});
 
 	it('shows hundreds of events a page at a time with "Show more"', async () => {
