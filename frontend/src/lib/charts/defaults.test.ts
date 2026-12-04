@@ -16,6 +16,7 @@ import {
 	formatAxisMbps,
 	formatAxisBytes,
 	formatAxisCount,
+	formatAxisDbm,
 	axisFormatterFor
 } from './defaults';
 import { uiStore } from '$stores';
@@ -119,6 +120,8 @@ describe('humanised axes', () => {
 		expect(axisFormatterFor('Mbps')).toBe(formatAxisMbps);
 		expect(axisFormatterFor('Devices')).toBe(formatAxisCount);
 		expect(axisFormatterFor('')).toBeUndefined();
+		expect(axisFormatterFor('dBm')).toBe(formatAxisDbm);
+		expect(formatAxisDbm(-55.4)).toBe('-55 dBm');
 	});
 
 	it('puts the unit on the ticks and drops the axis title for a known unit', () => {

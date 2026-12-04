@@ -190,6 +190,8 @@ function lineChartScales(
 	colors: ThemeColors,
 	yTickFormat?: AxisFormatter
 ): ChartOptions<'line'>['scales'] {
+	// Signal strength is negative: anchoring it at zero would flatten the line.
+	const beginAtZero = yAxisLabel.trim().toLowerCase() !== 'dbm';
 	return {
 		x: {
 			type: 'time',
@@ -202,7 +204,7 @@ function lineChartScales(
 			ticks: { color: colors.text, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 }
 		},
 		y: {
-			beginAtZero: true,
+			beginAtZero,
 			// A humanised tick ("900 Mbps", "1.2 GB") already carries the unit, so the axis
 			// title is only drawn when the ticks are bare numbers.
 			title: { display: !!yAxisLabel && !yTickFormat, text: yAxisLabel, color: colors.text },
@@ -237,6 +239,11 @@ export function formatAxisCount(value: number): string {
 	return Number.isInteger(value) ? String(value) : '';
 }
 
+/** Signal axis: "-55 dBm". */
+export function formatAxisDbm(value: number): string {
+	return Number.isFinite(value) ? `${Math.round(value)} dBm` : '—';
+}
+
 /** Axis formatter for a known unit label ("Mbps" → rate), or undefined for bare numbers. */
 export function axisFormatterFor(unit: string | undefined): AxisFormatter | undefined {
 	switch ((unit ?? '').trim().toLowerCase()) {
@@ -244,6 +251,8 @@ export function axisFormatterFor(unit: string | undefined): AxisFormatter | unde
 			return formatAxisMbps;
 		case 'bytes':
 			return formatAxisBytes;
+		case 'dbm':
+			return formatAxisDbm;
 		case 'devices':
 		case 'clients':
 		case 'count':

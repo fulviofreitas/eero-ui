@@ -36,6 +36,8 @@
 	import Icon from '$components/common/Icon.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import { deviceTypeLabel } from './device-type';
+	import { bandLabel, signalQuality } from './signal';
+	import { deviceStatus } from './device-status';
 	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
 	import Button from '$components/common/Button.svelte';
 
@@ -303,19 +305,6 @@
 		);
 	}
 
-	/** Blocked, then paused, then connected or offline: one status per row, humanised. */
-	function deviceStatus(device: DeviceSummary): { status: string; label: string } {
-		if (device.blocked) return { status: 'blocked', label: 'Blocked' };
-		if (device.paused) return { status: 'paused', label: 'Paused' };
-		if (device.connected) return { status: 'connected', label: 'Connected' };
-		return { status: 'offline', label: 'Offline' };
-	}
-
-	/** "5GHz" → "5 GHz". */
-	function bandLabel(frequency: string | null): string | null {
-		return frequency ? frequency.replace(/\s*GHz$/i, ' GHz') : null;
-	}
-
 	/** Manufacturer and humanised device type under the name ("Ring · Security camera"). */
 	function nameSubline(device: DeviceSummary): string {
 		const parts: string[] = [];
@@ -326,14 +315,6 @@
 			parts.push(deviceTypeLabel(device.device_type));
 		}
 		return parts.join(' · ');
-	}
-
-	/** Four-bar level for an RSSI in dBm. */
-	function signalLevel(strength: number): 1 | 2 | 3 | 4 {
-		if (strength >= -50) return 4;
-		if (strength >= -60) return 3;
-		if (strength >= -70) return 2;
-		return 1;
 	}
 
 	const statusItems = $derived([
@@ -446,7 +427,11 @@
 {#snippet signalCell(device: DeviceSummary)}
 	{#if device.connected && device.wireless && device.signal_strength}
 		<span class="row nowrap">
-			<span class="signal" data-level={signalLevel(device.signal_strength)} aria-hidden="true">
+			<span
+				class="signal"
+				data-level={signalQuality(device.signal_strength).level}
+				aria-hidden="true"
+			>
 				<i></i><i></i><i></i><i></i>
 			</span>
 			<span class="num">{device.signal_strength} dBm</span>
