@@ -45,13 +45,13 @@ describe('MembersCard', () => {
 	it('loads and renders role, permissions, members and invites on mount', async () => {
 		render(MembersCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getAllByText('owner').length).toBeGreaterThan(0));
-		expect(screen.getByText('can_manage_devices')).toBeInTheDocument();
+		await waitFor(() => expect(screen.getAllByText('Owner').length).toBeGreaterThan(0));
+		expect(screen.getByText('Manage devices')).toBeInTheDocument();
 		expect(screen.getByText('Alice')).toBeInTheDocument();
-		expect(screen.getByText('pending')).toBeInTheDocument();
+		expect(screen.getByText('Pending')).toBeInTheDocument();
 	});
 
-	it('renders permissions as a vertical list, one per row', async () => {
+	it('renders permissions as readable labels in a collapsed list, never raw keys', async () => {
 		server.use(
 			http.get('/api/networks/:networkId/permissions', () =>
 				HttpResponse.json({
@@ -68,20 +68,17 @@ describe('MembersCard', () => {
 
 		const { container } = render(MembersCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getByText('can_manage_devices')).toBeInTheDocument());
-		expect(screen.getByText('can_manage_members')).toBeInTheDocument();
-		expect(screen.getByText('can_manage_guest_network')).toBeInTheDocument();
+		await waitFor(() => expect(screen.getByText('Manage devices')).toBeInTheDocument());
+		expect(screen.getByText('Manage members')).toBeInTheDocument();
+		expect(screen.getByText('Manage guest network')).toBeInTheDocument();
+		expect(screen.getByText('3 permissions')).toBeInTheDocument();
+		expect(container.textContent).not.toContain('can_manage');
 
-		// One <li> per permission, each a direct child of the list (vertical stacking, one
-		// per row) rather than one <li> wrapping a row of chips.
-		const list = container.querySelector('ul.permission-list');
-		expect(list).not.toBeNull();
-
-		const items = list!.querySelectorAll(':scope > li');
-		expect(items.length).toBe(3);
-		expect(items[0].textContent).toContain('can_manage_devices');
-		expect(items[1].textContent).toContain('can_manage_members');
-		expect(items[2].textContent).toContain('can_manage_guest_network');
+		// Collapsed by default behind a disclosure, one <li> per permission.
+		const details = container.querySelector('details.disclosure');
+		expect(details).not.toBeNull();
+		expect(details!.hasAttribute('open')).toBe(false);
+		expect(details!.querySelectorAll('li').length).toBe(3);
 	});
 
 	it('renders the partial note when any one source reports partial:true', async () => {
@@ -128,7 +125,7 @@ describe('MembersCard', () => {
 		);
 		await fireEvent.click(screen.getByRole('button', { name: /retry/i }));
 
-		await waitFor(() => expect(screen.getByText('recovered')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Recovered')).toBeInTheDocument());
 	});
 
 	it('renders role and permissions with a muted note instead of erroring when only one source fails (bug-fix follow-up)', async () => {
@@ -149,8 +146,8 @@ describe('MembersCard', () => {
 			{ timeout: 5000 }
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-		expect(screen.getAllByText('owner').length).toBeGreaterThan(0);
-		expect(screen.getByText('can_manage_devices')).toBeInTheDocument();
+		expect(screen.getAllByText('Owner').length).toBeGreaterThan(0);
+		expect(screen.getByText('Manage devices')).toBeInTheDocument();
 	});
 
 	it('hides every invite/admin write control when the experimental-writes gate is off', async () => {
@@ -159,11 +156,11 @@ describe('MembersCard', () => {
 
 		render(MembersCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getByText('pending')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Pending')).toBeInTheDocument());
 
-		expect(screen.queryByRole('button', { name: 'Send Invite' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Send invite' })).not.toBeInTheDocument();
 		expect(
-			screen.queryByRole('button', { name: 'Cancel Pending Admin Invites' })
+			screen.queryByRole('button', { name: 'Cancel pending admin invites' })
 		).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
@@ -175,7 +172,7 @@ describe('MembersCard', () => {
 		await entitlementsStore.fetch('network-123');
 
 		render(MembersCard, { props: { networkId: 'network-123' } });
-		await waitFor(() => expect(screen.getByText('pending')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Pending')).toBeInTheDocument());
 
 		let deleteCalls = 0;
 		server.use(
@@ -200,7 +197,7 @@ describe('MembersCard', () => {
 		await entitlementsStore.fetch('network-123');
 
 		render(MembersCard, { props: { networkId: 'network-123' } });
-		await waitFor(() => expect(screen.getByText('pending')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Pending')).toBeInTheDocument());
 
 		server.use(
 			http.delete('/api/networks/:networkId/invites/:inviteId', () =>
@@ -215,7 +212,32 @@ describe('MembersCard', () => {
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
-		await waitFor(() => expect(screen.queryByText('pending')).not.toBeInTheDocument());
+		await waitFor(() => expect(screen.queryByText('Pending')).not.toBeInTheDocument());
+	});
+
+	it('offers "Cancel pending admin invites" only while there are invites', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		render(MembersCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Pending')).toBeInTheDocument());
+		expect(
+			screen.getByRole('button', { name: 'Cancel pending admin invites' })
+		).toBeInTheDocument();
+
+		membersStore.clear();
+		server.use(
+			http.get('/api/networks/:networkId/invites', () =>
+				HttpResponse.json({ invites: [], partial: false })
+			)
+		);
+		await membersStore.fetch('network-123');
+
+		await waitFor(() => expect(screen.getByText('No pending invites')).toBeInTheDocument());
+		expect(screen.getByRole('button', { name: 'Send invite' })).toBeInTheDocument();
+		expect(
+			screen.queryByRole('button', { name: 'Cancel pending admin invites' })
+		).not.toBeInTheDocument();
 	});
 
 	it('surfaces a failed invite cancel as an error toast, leaving the stale row in place', async () => {
@@ -223,7 +245,7 @@ describe('MembersCard', () => {
 		await entitlementsStore.fetch('network-123');
 
 		render(MembersCard, { props: { networkId: 'network-123' } });
-		await waitFor(() => expect(screen.getByText('pending')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Pending')).toBeInTheDocument());
 
 		server.use(
 			http.delete('/api/networks/:networkId/invites/:inviteId', () =>
@@ -236,6 +258,6 @@ describe('MembersCard', () => {
 		await dialog!.onConfirm();
 
 		await waitFor(() => expect(get(uiStore).toasts.some((t) => t.type === 'error')).toBe(true));
-		expect(screen.getByText('pending')).toBeInTheDocument();
+		expect(screen.getByText('Pending')).toBeInTheDocument();
 	});
 });
