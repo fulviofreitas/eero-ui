@@ -104,7 +104,7 @@ describe('SecurityWanCard', () => {
 		}
 	});
 
-	it('keeps DHCP & NAT (a LAN setting) out of Internet & WAN, which shows the WAN type instead', async () => {
+	it('keeps DHCP & NAT (a LAN setting) out of Internet & WAN, which shows the WAN type as a setting', async () => {
 		const network = { wan_type: 'DHCP', public_ip: '203.0.113.7' } as unknown as NetworkDetail;
 		const { unmount } = render(SecurityWanCard, {
 			props: { networkId: 'network-123', section: 'internet', network }
@@ -113,7 +113,13 @@ describe('SecurityWanCard', () => {
 		expect(screen.queryByRole('radio', { name: 'Bridge' })).toBeNull();
 		expect(screen.queryByText('Connection mode')).toBeNull();
 		const wanRow = screen.getByText('WAN type').closest('.setting-row')!;
-		expect(wanRow.textContent).toContain('DHCP');
+		expect(wanRow.textContent).not.toContain('Read-only');
+		const dhcp = screen.getByRole('button', { name: 'DHCP' });
+		expect(dhcp).toHaveAttribute('aria-pressed', 'true');
+		for (const name of ['DHCP', 'Static IP', 'PPPoE']) {
+			expect(screen.getByRole('button', { name })).toBeDisabled();
+		}
+		expect(wanRow.textContent).toContain('eero-api has no write for the WAN type yet');
 		expect(screen.getByText('203.0.113.7')).toBeInTheDocument();
 		unmount();
 
