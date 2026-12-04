@@ -5,7 +5,8 @@
  * - loading skeleton shown before the response resolves
  * - rows render device and node names from the fixture; a node with `eero_id: null`
  *   renders as plain text, a node with an id renders as a link to /eeros/{id}
- * - all three event-type badges render with a text label
+ * - all three event-type badges render with a text label, in neutral/info tones (never red)
+ * - hundreds of events show a page at a time with "Show more"
  * - empty states (network and device mode wording)
  * - error state with a working retry
  * - changing the time range re-requests with the new range
@@ -91,6 +92,37 @@ describe('RoamingEventsCard', () => {
 		await waitFor(() => expect(screen.getAllByText('Move').length).toBeGreaterThan(0));
 		expect(screen.getByText('Disconnect')).toBeInTheDocument();
 		expect(screen.getByText('Reconnect')).toBeInTheDocument();
+		// A disconnect is a normal event: no danger (or success) tone on any event type.
+		expect(screen.getByText('Disconnect')).toHaveClass('badge-neutral');
+		expect(screen.getByText('Reconnect')).toHaveClass('badge-neutral');
+		expect(screen.getAllByText('Move')[0]).toHaveClass('badge-info');
+		expect(document.querySelector('.badge-danger, .badge-success')).toBeNull();
+	});
+
+	it('shows hundreds of events a page at a time with "Show more"', async () => {
+		const base = roamingFixture.events[0];
+		const many = Array.from({ length: 120 }, (_, i) => ({
+			...base,
+			timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, 0) - i * 60_000).toISOString()
+		}));
+		server.use(
+			http.get('/api/metrics/roaming', () =>
+				HttpResponse.json({ ...roamingFixture, events: many, total_events: many.length })
+			)
+		);
+
+		render(RoamingEventsCard, { props: { networkId: 'network-123' } });
+
+		await waitFor(() => expect(screen.getByText('Showing 50 of 120 events')).toBeInTheDocument());
+		// Header row plus one page of rows.
+		expect(screen.getAllByRole('row')).toHaveLength(51);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 50 more' }));
+		await waitFor(() => expect(screen.getByText('Showing 100 of 120 events')).toBeInTheDocument());
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 20 more' }));
+		await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(121));
+		expect(screen.queryByRole('button', { name: /more$/ })).not.toBeInTheDocument();
 	});
 
 	it('shows the network-mode empty message when there are no events', async () => {

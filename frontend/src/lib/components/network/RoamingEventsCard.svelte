@@ -12,6 +12,10 @@
   a top roamer is selected - rather than relying on whatever the store already held, per
   lessons-learned "Raw Passthrough + One Shared Session" (same "a store can leak the other view's
   filter" class of bug, here within a single session rather than across logout).
+
+  A busy network logs hundreds of events a day, so the table shows them a page at a time
+  (newest first) with "Show more" under it. Event types use neutral tones (Move is info):
+  a disconnect is a normal event, not an error.
 -->
 <script lang="ts">
 	import { roamingStore, ROAMING_RANGE_OPTIONS } from '#lib/stores/roaming.js';
@@ -93,10 +97,11 @@
 		roamingStore.fetch(networkId, { deviceId: roamingState.deviceId });
 	}
 
+	// Neutral and info tones only: none of these is a failure, so none is red or green.
 	const EVENT_BADGE: Record<RoamingEventType, string> = {
 		move: 'badge-info',
-		disconnect: 'badge-danger',
-		reconnect: 'badge-success'
+		disconnect: 'badge-neutral',
+		reconnect: 'badge-neutral'
 	};
 
 	function eventLabel(type: RoamingEventType): string {
@@ -154,6 +159,17 @@
 	});
 
 	let events = $derived(roamingState.data?.events ?? []);
+
+	/** Rows per page of the events table. */
+	const PAGE_SIZE = 50;
+	let shownCount = $state(PAGE_SIZE);
+	// A new response (range, filter or refresh) starts again at the first page.
+	$effect(() => {
+		void roamingState.data;
+		shownCount = PAGE_SIZE;
+	});
+	let visibleEvents = $derived(events.slice(0, shownCount));
+	let hiddenCount = $derived(Math.max(0, events.length - visibleEvents.length));
 	// Sourced from the store's `leaderboard`, not `data.top_roamers`: a
 	// device-filtered response's `top_roamers` reflects only the selected
 	// device, so rendering from `data` would collapse the strip to one chip.
@@ -175,8 +191,10 @@
 {/snippet}
 
 {#snippet deviceCell(row: RoamingEvent)}
-	<a href="/devices/{row.device_id}">{row.device_name}</a>
-	{#if row.mac}<span class="text-muted text-xs mono mac">{row.mac}</span>{/if}
+	<div class="cell-primary">
+		<a href="/devices/{row.device_id}">{row.device_name}</a>
+		{#if row.mac}<span class="sub mono">{row.mac}</span>{/if}
+	</div>
 {/snippet}
 
 {#snippet eventCell(row: RoamingEvent)}
@@ -216,7 +234,7 @@
 	<div class="stack">
 		{#if !isDeviceMode && topRoamers.length > 0}
 			<div class="stack-sm">
-				<span class="t-eyebrow" id="top-roamers-label">Most roaming devices</span>
+				<span class="t-label" id="top-roamers-label">Most roaming devices</span>
 				<!-- A block wrapper keeps the control at its own width (the column would stretch it);
 				     its block padding leaves room for the buttons' focus ring. -->
 				<div class="roamer-filter">
@@ -251,7 +269,7 @@
 		{:else if roamingState.loading && events.length === 0}
 			<Skeleton variant="table-rows" rows={5} columns={isDeviceMode ? 3 : 4} />
 			{#if slow}
-				<p class="text-muted text-sm" role="status">
+				<p class="t-meta" role="status">
 					Still working: roaming events for the last {roamingState.range} take a moment to compute.
 				</p>
 			{/if}
@@ -262,19 +280,29 @@
 				id={isDeviceMode ? 'roaming-events-device' : 'roaming-events-network'}
 				label="Roaming events"
 				{columns}
-				rows={events}
+				rows={visibleEvents}
 				{getRowId}
 				loading={roamingState.loading}
 				showColumnToggle={false}
 				emptyTitle="No roaming events"
 			/>
-			<p class="text-muted text-sm">
+			{#if hiddenCount > 0}
+				<div class="row-between">
+					<p class="t-meta" role="status">
+						Showing {visibleEvents.length} of {events.length} events
+					</p>
+					<Button size="sm" onclick={() => (shownCount += PAGE_SIZE)}>
+						Show {Math.min(PAGE_SIZE, hiddenCount)} more
+					</Button>
+				</div>
+			{/if}
+			<p class="t-meta">
 				Times are accurate to one collection cycle (~{formatResolution(
 					roamingState.data?.resolution_seconds ?? 60
 				)}): an event is stamped at the first sample where the new state was seen.
 			</p>
 			{#if roamingState.data?.truncated}
-				<p class="text-muted text-sm">
+				<p class="t-meta">
 					Showing the newest {events.length} of {roamingState.data.total_events} events.
 				</p>
 			{/if}
@@ -285,10 +313,6 @@
 <style>
 	.roamer-filter {
 		padding-block: var(--space-1);
-	}
-
-	.mac {
-		display: block;
 	}
 
 	.change-cell {
