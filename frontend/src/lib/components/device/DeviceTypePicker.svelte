@@ -10,6 +10,7 @@
   § 5) lives in the parent route, matching DeviceProfileSelector's split.
 -->
 <script lang="ts">
+	import { deviceTypeLabel } from './device-type';
 	import { devicesStore } from '$stores';
 	import Icon from '$components/common/Icon.svelte';
 	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
@@ -51,12 +52,7 @@
 		return Array.from(new Set([...STATIC_TYPES, ...fromList])).sort();
 	});
 
-	function label(type: string): string {
-		return type
-			.split('_')
-			.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-			.join(' ');
-	}
+	const label = deviceTypeLabel;
 
 	let items = $derived<DropdownItem[]>([
 		...knownTypes.map((type) => ({

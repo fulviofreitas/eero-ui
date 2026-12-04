@@ -84,7 +84,7 @@ describe('DeviceList - URL-encoded filters', () => {
 		render(DeviceList);
 
 		await waitFor(() => {
-			const input = screen.getByPlaceholderText(/search devices/i) as HTMLInputElement;
+			const input = screen.getByLabelText('Search devices') as HTMLInputElement;
 			expect(input.value).toBe('iphone');
 		});
 	});
@@ -98,7 +98,7 @@ describe('DeviceList - URL-encoded filters', () => {
 		render(DeviceList);
 
 		await waitFor(() => {
-			const input = screen.getByPlaceholderText(/search devices/i) as HTMLInputElement;
+			const input = screen.getByLabelText('Search devices') as HTMLInputElement;
 			expect(input.value).toBe('stored-search');
 		});
 	});
@@ -107,9 +107,9 @@ describe('DeviceList - URL-encoded filters', () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		try {
 			render(DeviceList);
-			await vi.waitFor(() => expect(screen.getByPlaceholderText(/search devices/i)).toBeVisible());
+			await vi.waitFor(() => expect(screen.getByLabelText('Search devices')).toBeVisible());
 
-			const input = screen.getByPlaceholderText(/search devices/i);
+			const input = screen.getByLabelText('Search devices');
 			await fireEvent.input(input, { target: { value: 'iphone' } });
 
 			// Not yet - still within the 250ms debounce window.
@@ -135,7 +135,7 @@ describe('DeviceList - URL-encoded filters', () => {
 		await fireEvent.click(resetButton);
 
 		await waitFor(() => {
-			const input = screen.getByPlaceholderText(/search devices/i) as HTMLInputElement;
+			const input = screen.getByLabelText('Search devices') as HTMLInputElement;
 			expect(input.value).toBe('');
 		});
 	});

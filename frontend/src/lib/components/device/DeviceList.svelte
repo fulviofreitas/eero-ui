@@ -28,10 +28,14 @@
 	} from '$components/common/DataTable.svelte';
 	import VirtualBody from '$components/common/VirtualBody.svelte';
 	import EmptyState from '$components/common/EmptyState.svelte';
+	import ErrorState from '$components/common/ErrorState.svelte';
+	import PageHeader from '$components/common/PageHeader.svelte';
+	import SegmentedControl from '$components/common/SegmentedControl.svelte';
 	import DeviceRow from './DeviceRow.svelte';
 	import ExportMenu from '$components/common/ExportMenu.svelte';
 	import Icon from '$components/common/Icon.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
+	import { deviceTypeLabel } from './device-type';
 	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
 	import Button from '$components/common/Button.svelte';
 
@@ -299,9 +303,75 @@
 		);
 	}
 
-	function statusLabel(device: DeviceSummary): string {
-		return device.blocked ? 'blocked' : device.connected ? 'connected' : 'disconnected';
+	/** Blocked, then paused, then connected or offline: one status per row, humanised. */
+	function deviceStatus(device: DeviceSummary): { status: string; label: string } {
+		if (device.blocked) return { status: 'blocked', label: 'Blocked' };
+		if (device.paused) return { status: 'paused', label: 'Paused' };
+		if (device.connected) return { status: 'connected', label: 'Connected' };
+		return { status: 'offline', label: 'Offline' };
 	}
+
+	/** "5GHz" → "5 GHz". */
+	function bandLabel(frequency: string | null): string | null {
+		return frequency ? frequency.replace(/\s*GHz$/i, ' GHz') : null;
+	}
+
+	/** Manufacturer and humanised device type under the name ("Ring · Security camera"). */
+	function nameSubline(device: DeviceSummary): string {
+		const parts: string[] = [];
+		if (device.manufacturer && !visibleColumnKeys.has('manufacturer')) {
+			parts.push(device.manufacturer);
+		}
+		if (device.device_type && !visibleColumnKeys.has('deviceType')) {
+			parts.push(deviceTypeLabel(device.device_type));
+		}
+		return parts.join(' · ');
+	}
+
+	/** Four-bar level for an RSSI in dBm. */
+	function signalLevel(strength: number): 1 | 2 | 3 | 4 {
+		if (strength >= -50) return 4;
+		if (strength >= -60) return 3;
+		if (strength >= -70) return 2;
+		return 1;
+	}
+
+	const statusItems = $derived([
+		{ id: 'all' as const, label: 'All', count: $deviceCounts.total },
+		{ id: 'connected' as const, label: 'Connected', count: $deviceCounts.connected },
+		{ id: 'disconnected' as const, label: 'Offline', count: $deviceCounts.disconnected },
+		{ id: 'blocked' as const, label: 'Blocked', count: $deviceCounts.blocked }
+	]);
+	const connectionItems = $derived([
+		{ id: 'all' as const, label: 'All types' },
+		{
+			id: 'wireless' as const,
+			label: 'Wireless',
+			icon: 'wifi' as const,
+			count: $deviceCounts.wireless
+		},
+		{ id: 'wired' as const, label: 'Wired', icon: 'ethernet' as const, count: $deviceCounts.wired }
+	]);
+	const bandItems = $derived([
+		{ id: 'all' as const, label: 'All bands' },
+		{ id: '2.4GHz' as const, label: '2.4 GHz', count: $deviceCounts.freq24 },
+		{ id: '5GHz' as const, label: '5 GHz', count: $deviceCounts.freq5 },
+		{ id: '6GHz' as const, label: '6 GHz', count: $deviceCounts.freq6 }
+	]);
+
+	let headerMeta = $derived(
+		[
+			`${$deviceCounts.total} ${$deviceCounts.total === 1 ? 'device' : 'devices'}`,
+			`${$deviceCounts.connected} connected`,
+			`${$deviceCounts.disconnected} offline`,
+			`${$deviceCounts.blocked} blocked`,
+			$devicesStore.lastUpdated
+				? `updated ${new Date($devicesStore.lastUpdated).toLocaleTimeString()}`
+				: null
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
 
 	function ipSortKey(ip: string | null): string {
 		if (!ip) return '';
@@ -311,90 +381,75 @@
 			.join('.');
 	}
 
-	function getSignalIcon(strength: number | null): string {
-		if (strength === null) return '━';
-		if (strength >= -50) return '▂▄▆█';
-		if (strength >= -60) return '▂▄▆░';
-		if (strength >= -70) return '▂▄░░';
-		return '▂░░░';
-	}
-
 	function deviceRowClass(device: DeviceSummary): string {
 		const classes = ['device-row'];
 		if (device.blocked) classes.push('blocked');
 		if (!device.connected) classes.push('disconnected');
-		if (device.id && $selectedDevices.has(device.id)) classes.push('selected');
+		if (device.id && $selectedDevices.has(device.id)) classes.push('is-selected');
 		return classes.join(' ');
 	}
 </script>
 
 <!--
-  Device List Component
+  Device list
 
-  Main device listing with filtering and search. Table itself is DataTable
-  (phase-6.0-revamp.md § 6.2 Tier 2) — sort, column visibility, sticky header/actions column and
-  keyboard-accessible `aria-sort` headers all come from there now. This component keeps the
-  field-scoped search, the three filter groups with live counts, bulk selection, and export,
-  which are all orthogonal to how the table itself renders.
+  The Devices page: header (counts, Export, Refresh), a toolbar with the field-scoped search and
+  its syntax help, Select, the three segmented filters with live counts and Reset filters, the
+  bulk bar in selection mode, then the shared DataTable (Columns and Detailed / Compact / List).
+  Every write keeps its class: block is unverified and confirms, unblock and rename are
+  verified, profile assignment is optimistic with rollback.
 -->
 
 {#snippet nameCell(device: DeviceSummary)}
-	<div class="device-name-wrapper">
-		<span
-			class="status-dot"
-			class:online={device.connected && !device.blocked}
-			class:offline={!device.connected}
-			class:danger={device.blocked}
-		></span>
-		<div class="name-info">
-			{#if device.id}
-				<a href="/devices/{device.id}" class="name device-link">{displayName(device)}</a>
-			{:else}
-				<span class="name">{displayName(device)}</span>
-			{/if}
-			{#if !visibleColumnKeys.has('manufacturer') && device.manufacturer}
-				<span class="manufacturer text-muted text-xs">{device.manufacturer}</span>
-			{/if}
-		</div>
+	{@const sub = nameSubline(device)}
+	<div class="cell-primary">
+		{#if device.id}
+			<a href="/devices/{device.id}">{displayName(device)}</a>
+		{:else}
+			<span>{displayName(device)}</span>
+		{/if}
+		{#if sub}<span class="sub">{sub}</span>{/if}
 	</div>
 {/snippet}
 
 {#snippet ipCell(device: DeviceSummary)}
-	<span class="mono text-sm">{device.ip || '—'}</span>
+	<span class="mono">{device.ip || '—'}</span>
 {/snippet}
 
 {#snippet macCell(device: DeviceSummary)}
-	<span class="mono text-sm text-muted">{device.mac || '—'}</span>
+	<span class="mono text-muted">{device.mac || '—'}</span>
 {/snippet}
 
 {#snippet hostnameCell(device: DeviceSummary)}
-	<span class="text-sm">{device.hostname || '—'}</span>
+	{device.hostname || '—'}
 {/snippet}
 
 {#snippet manufacturerCell(device: DeviceSummary)}
-	<span class="text-sm">{device.manufacturer || '—'}</span>
+	{device.manufacturer || '—'}
 {/snippet}
 
 {#snippet deviceTypeCell(device: DeviceSummary)}
-	<span class="text-sm">{device.device_type || '—'}</span>
+	{deviceTypeLabel(device.device_type)}
 {/snippet}
 
 {#snippet connectionCell(device: DeviceSummary)}
-	<span class="text-sm">
-		{#if device.connected}
+	{#if device.connected}
+		<span class="row nowrap">
 			<Icon name={device.wireless ? 'wifi' : 'ethernet'} size={14} />
-			{device.wireless ? 'Wireless' : 'Wired'}
-		{:else}
-			<span class="text-muted">—</span>
-		{/if}
-	</span>
+			{device.wireless ? (bandLabel(device.frequency) ?? 'Wireless') : 'Wired'}
+		</span>
+	{:else}
+		<span class="text-muted">—</span>
+	{/if}
 {/snippet}
 
 {#snippet signalCell(device: DeviceSummary)}
 	{#if device.connected && device.wireless && device.signal_strength}
-		<span class="signal mono" title="{device.signal_strength} dBm">
-			{getSignalIcon(device.signal_strength)}
-			{device.signal_strength} dBm
+		<span class="row nowrap">
+			<span class="signal" data-level={signalLevel(device.signal_strength)} aria-hidden="true">
+				<i></i><i></i><i></i><i></i>
+			</span>
+			<span class="num">{device.signal_strength} dBm</span>
 		</span>
 	{:else}
 		<span class="text-muted">—</span>
@@ -402,31 +457,26 @@
 {/snippet}
 
 {#snippet frequencyCell(device: DeviceSummary)}
-	<span class="text-sm">
-		{#if device.frequency}
-			<span class="badge badge-neutral">{device.frequency}</span>
-		{:else}
-			<span class="text-muted">—</span>
-		{/if}
-	</span>
+	{bandLabel(device.frequency) ?? '—'}
 {/snippet}
 
 {#snippet connectedToCell(device: DeviceSummary)}
-	<span class="text-sm">{device.connected_to_eero || '—'}</span>
+	{device.connected_to_eero || '—'}
 {/snippet}
 
 {#snippet profileCell(device: DeviceSummary)}
-	<span class="text-sm">{device.profile_name || '—'}</span>
+	{device.profile_name || '—'}
 {/snippet}
 
 {#snippet lastActiveCell(device: DeviceSummary)}
-	<span class="text-sm text-muted">
+	<span class="text-muted">
 		{device.last_active ? new Date(device.last_active).toLocaleString() : '—'}
 	</span>
 {/snippet}
 
 {#snippet statusCell(device: DeviceSummary)}
-	<StatusBadge status={statusLabel(device)} size="sm" />
+	{@const st = deviceStatus(device)}
+	<StatusBadge variant="status" status={st.status} label={st.label} />
 {/snippet}
 
 {#snippet actionsCell(device: DeviceSummary)}
@@ -434,13 +484,8 @@
 {/snippet}
 
 <!--
-  Virtualized body (WP9 § 6.2 Tier 4). Only above VIRTUALIZE_THRESHOLD rows - small lists keep
-  DataTable's own <tbody> with `animate:flip`, since a virtual list recycles DOM nodes across
-  unrelated rows (a "move" there would flip the wrong row - see DataTable's `virtualized` prop
-  doc comment). Declared as a snippet inside DeviceList's own scope (not a prop DataTable passes
-  values into) so it can close over the same selection state/store callbacks the non-virtualized
-  path already uses, without DataTable's `body` escape hatch needing to know anything about
-  selection.
+  Virtualized body. Only above VIRTUALIZE_THRESHOLD rows - small lists keep DataTable's own
+  <tbody> with `animate:flip`, since a virtual list recycles DOM nodes across unrelated rows.
 -->
 {#snippet virtualDeviceBody({
 	rows,
@@ -460,549 +505,325 @@
 	/>
 {/snippet}
 
-<div class="device-list-container">
-	<!-- Header -->
-	<div class="list-header">
-		<div class="header-left">
-			<h2>Devices</h2>
-			<div class="device-counts text-sm text-muted">
-				<span>{$filteredDevices.length} filtered</span>
-				<span>•</span>
-				<span>{$deviceCounts.total} total</span>
-				{#if $devicesStore.lastUpdated}
-					<span>•</span>
-					<span title="Click Refresh to update">
-						Updated {new Date($devicesStore.lastUpdated).toLocaleTimeString()}
-					</span>
-				{/if}
+<PageHeader title="Devices" meta={headerMeta}>
+	{#snippet actions()}
+		<ExportMenu data={$filteredDevices} filename="devices" disabled={$isDevicesLoading} />
+		<Button
+			icon="refresh"
+			loading={refreshing}
+			onclick={handleRefresh}
+			disabled={$isDevicesLoading}
+		>
+			Refresh
+		</Button>
+	{/snippet}
+</PageHeader>
+
+<section class="card" aria-label="Device list">
+	<div class="card-body flush">
+		<div class="toolbar search-toolbar">
+			<div class="field search-field">
+				<label class="sr-only" for="device-search">Search devices</label>
+				<div class="search-input">
+					<Icon name="search" size={16} />
+					<input
+						id="device-search"
+						type="search"
+						class="input"
+						placeholder="Search by name, IP, MAC, vendor…"
+						aria-describedby="device-search-help"
+						value={$deviceFilters.search}
+						oninput={handleSearch}
+					/>
+					{#if $deviceFilters.search}
+						<button
+							type="button"
+							class="btn btn-ghost btn-icon btn-sm search-clear"
+							onclick={handleClearSearch}
+							title="Clear search"
+							aria-label="Clear search"
+						>
+							<Icon name="close" size={14} />
+						</button>
+					{/if}
+				</div>
+				<span class="field-help" id="device-search-help">
+					Narrow to one field with <code>ip=192.168.4</code> <code>device=phone</code>
+					<code>mac=02:00</code> <code>vendor=apple</code> <code>eero=office</code>
+				</span>
+			</div>
+			<div class="push-end row">
+				<Button
+					variant={$selectionMode ? 'primary' : 'secondary'}
+					icon={$selectionMode ? 'x' : 'checkbox-on'}
+					aria-pressed={$selectionMode}
+					onclick={toggleSelectionMode}
+				>
+					{$selectionMode ? 'Cancel selection' : 'Select'}
+				</Button>
 			</div>
 		</div>
-		<div class="header-right">
-			<!-- Selection Mode Toggle -->
-			<Button
-				variant={$selectionMode ? 'primary' : 'secondary'}
-				icon={$selectionMode ? 'x' : 'checkbox-on'}
-				onclick={toggleSelectionMode}
-			>
-				{$selectionMode ? 'Cancel Selection' : 'Select'}
-			</Button>
 
-			<!-- Profile Assignment (only in selection mode) -->
-			{#if $selectionMode && selectedCount > 0}
+		<div class="toolbar">
+			<SegmentedControl
+				label="Status filter"
+				items={statusItems}
+				value={$deviceFilters.status}
+				onChange={handleStatusFilter}
+			/>
+			<SegmentedControl
+				label="Connection type filter"
+				items={connectionItems}
+				value={$deviceFilters.connectionType}
+				onChange={handleConnectionFilter}
+			/>
+			<SegmentedControl
+				label="Band filter"
+				items={bandItems}
+				value={$deviceFilters.frequency}
+				onChange={handleFrequencyFilter}
+			/>
+			{#if hasActiveFilters}
+				<Button variant="ghost" size="sm" icon="x" onclick={clearFilters}>Reset filters</Button>
+			{/if}
+			<span class="t-meta push-end" role="status">
+				Showing {$filteredDevices.length} of {$deviceCounts.total}
+			</span>
+		</div>
+
+		{#if $selectionMode}
+			<div class="bulk-bar" role="region" aria-label="Bulk actions">
+				<span class="t-label">{selectedCount} selected</span>
 				<Dropdown
-					label={`Assign to Profile (${selectedCount})`}
+					label={`Assign to profile (${selectedCount})`}
 					items={profileItems}
-					disabled={assigningProfile}
-					triggerClass="btn btn-primary dropdown-trigger"
+					align="left"
+					disabled={assigningProfile || selectedCount === 0}
+					triggerClass="btn btn-sm"
 				>
 					{#snippet trigger()}
-						<Icon name="folder" size={14} /> Assign to Profile ({selectedCount})
+						<Icon name="folder" size={14} /> Assign to profile
+						<Icon name="chevron-down" size={14} />
 					{/snippet}
 				</Dropdown>
-
-				<Button variant="danger" icon="x" onclick={handleBulkBlock} disabled={bulkActionRunning}>
+				<Button
+					size="sm"
+					variant="danger-outline"
+					icon="lock"
+					onclick={handleBulkBlock}
+					disabled={bulkActionRunning || selectedCount === 0}
+				>
 					Block selected
 				</Button>
 				<Button
-					variant="secondary"
+					size="sm"
 					icon="check"
 					onclick={handleBulkUnblock}
-					disabled={bulkActionRunning}
+					disabled={bulkActionRunning || selectedCount === 0}
 				>
 					Unblock selected
 				</Button>
-			{/if}
-
-			<!-- Reset filters -->
-			{#if hasActiveFilters}
-				<Button icon="x" onclick={clearFilters}>Reset filters</Button>
-			{/if}
-
-			<!-- Export -->
-			<ExportMenu data={$filteredDevices} filename="devices" disabled={$isDevicesLoading} />
-
-			<Button
-				icon="refresh"
-				loading={refreshing}
-				onclick={handleRefresh}
-				disabled={$isDevicesLoading}
-			>
-				Refresh
-			</Button>
-		</div>
-	</div>
-
-	<!-- Filters -->
-	<div class="filters">
-		<!-- Search Row -->
-		<div class="search-row">
-			<div class="search-wrapper">
-				<input
-					type="text"
-					class="input search-input"
-					placeholder="Search devices... (try: ip=10.0.5, device=phone, mac=AA:BB)"
-					aria-label="Search devices"
-					value={$deviceFilters.search}
-					oninput={handleSearch}
-				/>
-				{#if $deviceFilters.search}
-					<button class="search-clear-btn" onclick={handleClearSearch} title="Clear search">
-						×
-					</button>
-				{/if}
+				<span class="tag-safety tag-unverified hide-mobile">
+					Block and profile changes are not verified · a confirm dialog opens
+				</span>
 			</div>
-		</div>
-
-		<!-- Filter Row -->
-		<div class="filter-row">
-			<!-- Status Filter -->
-			<div class="filter-group">
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.status === 'all'}
-					onclick={() => handleStatusFilter('all')}
-				>
-					All
-				</button>
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.status === 'connected'}
-					onclick={() => handleStatusFilter('connected')}
-				>
-					<span class="status-dot online"></span>
-					Connected ({$deviceCounts.connected})
-				</button>
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.status === 'disconnected'}
-					onclick={() => handleStatusFilter('disconnected')}
-				>
-					Offline ({$deviceCounts.disconnected})
-				</button>
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.status === 'blocked'}
-					onclick={() => handleStatusFilter('blocked')}
-				>
-					<span class="status-dot danger"></span>
-					Blocked ({$deviceCounts.blocked})
-				</button>
-			</div>
-
-			<!-- Connection Type Filter -->
-			<div class="filter-group">
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.connectionType === 'all'}
-					onclick={() => handleConnectionFilter('all')}
-				>
-					All Types
-				</button>
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.connectionType === 'wireless'}
-					onclick={() => handleConnectionFilter('wireless')}
-				>
-					<Icon name="wifi" size={14} /> Wireless ({$deviceCounts.wireless})
-				</button>
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.connectionType === 'wired'}
-					onclick={() => handleConnectionFilter('wired')}
-				>
-					<Icon name="ethernet" size={14} /> Wired ({$deviceCounts.wired})
-				</button>
-			</div>
-
-			<!-- Frequency Filter -->
-			<div class="filter-group">
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.frequency === 'all'}
-					onclick={() => handleFrequencyFilter('all')}
-				>
-					All Bands
-				</button>
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.frequency === '2.4GHz'}
-					onclick={() => handleFrequencyFilter('2.4GHz')}
-				>
-					2.4 GHz ({$deviceCounts.freq24})
-				</button>
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.frequency === '5GHz'}
-					onclick={() => handleFrequencyFilter('5GHz')}
-				>
-					5 GHz ({$deviceCounts.freq5})
-				</button>
-				<button
-					class="filter-btn"
-					class:active={$deviceFilters.frequency === '6GHz'}
-					onclick={() => handleFrequencyFilter('6GHz')}
-				>
-					6 GHz ({$deviceCounts.freq6})
-				</button>
-			</div>
-		</div>
-	</div>
-
-	<!-- Table -->
-	<div class="table-section">
-		{#if $filteredDevices.length === 0 && !$isDevicesLoading && hasActiveFilters}
-			<EmptyState title="No devices match your filters.">
-				{#snippet action()}
-					<Button onclick={clearFilters}>Clear filters</Button>
-				{/snippet}
-			</EmptyState>
-		{:else}
-			<DataTable
-				id="devices"
-				columns={[
-					{
-						key: 'name',
-						header: 'Device',
-						required: true,
-						sortable: true,
-						accessor: (d) => d.display_name ?? '',
-						render: nameCell
-					},
-					{
-						key: 'ip',
-						header: 'IP Address',
-						sortable: true,
-						accessor: (d) => ipSortKey(d.ip),
-						render: ipCell
-					},
-					{
-						key: 'mac',
-						header: 'MAC Address',
-						sortable: true,
-						accessor: (d) => d.mac ?? '',
-						render: macCell
-					},
-					{
-						key: 'hostname',
-						header: 'Hostname',
-						sortable: true,
-						visible: false,
-						accessor: (d) => d.hostname ?? '',
-						render: hostnameCell
-					},
-					{
-						key: 'manufacturer',
-						header: 'Manufacturer',
-						sortable: true,
-						visible: false,
-						accessor: (d) => d.manufacturer ?? '',
-						render: manufacturerCell
-					},
-					{
-						key: 'deviceType',
-						header: 'Device Type',
-						sortable: true,
-						visible: false,
-						accessor: (d) => d.device_type ?? '',
-						render: deviceTypeCell
-					},
-					{
-						key: 'connection',
-						header: 'Connection',
-						sortable: true,
-						accessor: (d) => d.connection_type ?? '',
-						render: connectionCell
-					},
-					{
-						key: 'signal',
-						header: 'Signal',
-						sortable: true,
-						visible: false,
-						accessor: (d) => (d.signal_strength != null ? -d.signal_strength : 100),
-						render: signalCell
-					},
-					{
-						key: 'frequency',
-						header: 'Frequency',
-						sortable: false,
-						visible: false,
-						render: frequencyCell
-					},
-					{
-						key: 'connectedTo',
-						header: 'Connected To',
-						sortable: true,
-						accessor: (d) => d.connected_to_eero ?? '',
-						render: connectedToCell
-					},
-					{
-						key: 'profile',
-						header: 'Profile',
-						sortable: true,
-						visible: false,
-						accessor: (d) => d.profile_name ?? '',
-						render: profileCell
-					},
-					{
-						key: 'lastActive',
-						header: 'Last Active',
-						sortable: true,
-						visible: false,
-						accessor: (d) => d.last_active ?? '',
-						render: lastActiveCell
-					},
-					{
-						key: 'status',
-						header: 'Status',
-						sortable: false,
-						render: statusCell
-					},
-					{
-						key: 'actions',
-						header: 'Actions',
-						required: true,
-						align: 'right',
-						render: actionsCell
-					}
-				] as DataTableColumn<DeviceSummary>[]}
-				rows={$filteredDevices}
-				getRowId={(d) => d.id || d.mac || ''}
-				loading={$isDevicesLoading}
-				emptyTitle="No devices found on this network."
-				sortBy={toColumnKey($deviceFilters.sortBy)}
-				sortDirection={$deviceFilters.sortOrder === 'asc' ? 'ascending' : 'descending'}
-				onSort={handleSort}
-				selectable={$selectionMode}
-				selected={$selectedDevices}
-				onSelectionChange={(s) => selectedDevices.set(s)}
-				stickyHeader
-				stickyActionsColumn
-				rowClass={deviceRowClass}
-				onVisibleColumnsChange={(v) => (visibleColumnKeys = v)}
-				virtualized={$filteredDevices.length > VIRTUALIZE_THRESHOLD}
-				body={$filteredDevices.length > VIRTUALIZE_THRESHOLD ? virtualDeviceBody : undefined}
-			/>
 		{/if}
+
+		<div class="device-table">
+			{#if $devicesStore.error && $devicesStore.devices.length === 0}
+				<ErrorState
+					title="Could not load devices"
+					message={$devicesStore.error}
+					onRetry={handleRefresh}
+				/>
+			{:else if $filteredDevices.length === 0 && !$isDevicesLoading && hasActiveFilters}
+				<EmptyState
+					icon="search"
+					title="No devices match your filters"
+					description="Change the search or filters to see more devices."
+				>
+					{#snippet action()}
+						<Button onclick={clearFilters}>Clear filters</Button>
+					{/snippet}
+				</EmptyState>
+			{:else}
+				<DataTable
+					id="devices"
+					label="Devices"
+					columns={[
+						{
+							key: 'name',
+							header: 'Device',
+							required: true,
+							primary: true,
+							sortable: true,
+							accessor: (d) => d.display_name ?? '',
+							render: nameCell
+						},
+						{
+							key: 'ip',
+							header: 'IP address',
+							sortable: true,
+							accessor: (d) => ipSortKey(d.ip),
+							render: ipCell
+						},
+						{
+							key: 'mac',
+							header: 'MAC address',
+							sortable: true,
+							accessor: (d) => d.mac ?? '',
+							render: macCell
+						},
+						{
+							key: 'hostname',
+							header: 'Hostname',
+							sortable: true,
+							visible: false,
+							accessor: (d) => d.hostname ?? '',
+							render: hostnameCell
+						},
+						{
+							key: 'manufacturer',
+							header: 'Manufacturer',
+							sortable: true,
+							visible: false,
+							accessor: (d) => d.manufacturer ?? '',
+							render: manufacturerCell
+						},
+						{
+							key: 'deviceType',
+							header: 'Device type',
+							sortable: true,
+							visible: false,
+							accessor: (d) => d.device_type ?? '',
+							render: deviceTypeCell
+						},
+						{
+							key: 'connection',
+							header: 'Connection',
+							sortable: true,
+							accessor: (d) => d.connection_type ?? '',
+							render: connectionCell
+						},
+						{
+							key: 'signal',
+							header: 'Signal',
+							sortable: true,
+							visible: false,
+							accessor: (d) => (d.signal_strength != null ? -d.signal_strength : 100),
+							render: signalCell
+						},
+						{
+							key: 'frequency',
+							header: 'Band',
+							sortable: false,
+							visible: false,
+							render: frequencyCell
+						},
+						{
+							key: 'connectedTo',
+							header: 'Connected to',
+							sortable: true,
+							accessor: (d) => d.connected_to_eero ?? '',
+							render: connectedToCell
+						},
+						{
+							key: 'profile',
+							header: 'Profile',
+							sortable: true,
+							accessor: (d) => d.profile_name ?? '',
+							render: profileCell
+						},
+						{
+							key: 'lastActive',
+							header: 'Last active',
+							sortable: true,
+							visible: false,
+							accessor: (d) => d.last_active ?? '',
+							render: lastActiveCell
+						},
+						{
+							key: 'status',
+							header: 'Status',
+							sortable: false,
+							render: statusCell
+						},
+						{
+							key: 'actions',
+							header: 'Actions',
+							required: true,
+							actions: true,
+							align: 'right',
+							render: actionsCell
+						}
+					] as DataTableColumn<DeviceSummary>[]}
+					rows={$filteredDevices}
+					getRowId={(d) => d.id || d.mac || ''}
+					loading={$isDevicesLoading}
+					emptyTitle="No devices on this network yet"
+					emptyDescription="Devices appear here once they join the network."
+					sortBy={toColumnKey($deviceFilters.sortBy)}
+					sortDirection={$deviceFilters.sortOrder === 'asc' ? 'ascending' : 'descending'}
+					onSort={handleSort}
+					selectable={$selectionMode}
+					selected={$selectedDevices}
+					onSelectionChange={(s) => selectedDevices.set(s)}
+					stickyHeader
+					stickyActionsColumn
+					rowClass={deviceRowClass}
+					onVisibleColumnsChange={(v) => (visibleColumnKeys = v)}
+					virtualized={$filteredDevices.length > VIRTUALIZE_THRESHOLD}
+					body={$filteredDevices.length > VIRTUALIZE_THRESHOLD ? virtualDeviceBody : undefined}
+				/>
+			{/if}
+		</div>
 	</div>
-</div>
+</section>
 
 <style>
-	.device-list-container {
-		background-color: var(--color-bg-secondary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
+	.search-toolbar {
+		align-items: flex-start;
 	}
 
-	.list-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		border-bottom: 1px solid var(--color-border-muted);
+	.search-field {
+		flex: 1 1 320px;
+		max-width: 480px;
 	}
 
-	.header-left {
-		display: flex;
-		align-items: baseline;
-		flex-wrap: wrap;
-		gap: var(--space-4);
+	.search-field .search-input {
+		flex: none;
+		max-width: none;
 	}
 
-	.header-left h2 {
-		margin: 0;
-		font-size: 1.125rem;
-	}
-
-	.header-right {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-	}
-
-	.device-counts {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.filters {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		background-color: var(--color-bg-primary);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.search-row {
-		display: flex;
-		gap: var(--space-3);
-	}
-
-	.search-wrapper {
-		flex: 1;
-		position: relative;
-		max-width: 500px;
-	}
-
-	.search-input {
-		width: 100%;
-		padding-right: 2.5rem;
-	}
-
-	.search-clear-btn {
+	.search-clear {
 		position: absolute;
-		right: 0.5rem;
+		right: var(--space-1);
 		top: 50%;
 		transform: translateY(-50%);
-		width: 1.5rem;
-		height: 1.5rem;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: var(--color-bg-tertiary);
-		border: none;
-		border-radius: var(--radius-sm);
-		color: var(--color-text-muted);
-		font-size: 1rem;
-		cursor: pointer;
-		transition:
-			background-color var(--transition-fast),
-			border-color var(--transition-fast),
-			color var(--transition-fast);
 	}
 
-	.search-clear-btn:hover {
-		background: var(--color-danger);
-		color: white;
+	.nowrap {
+		flex-wrap: nowrap;
+		white-space: nowrap;
 	}
 
-	.filter-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
+	/* DataTable's own toolbar (Columns, view switch) sits inside this flush card: give it the
+	   card's inset. */
+	.device-table :global(.data-table-toolbar) {
+		margin: 0;
+		padding: var(--space-3) var(--space-4);
 	}
 
-	.filter-group {
-		display: flex;
-		gap: var(--space-1);
-		background-color: var(--color-bg-tertiary);
-		border-radius: var(--radius-md);
-		padding: 2px;
-	}
-
-	.filter-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		padding: var(--space-1) var(--space-3);
-		font-size: 0.8125rem;
-		background: none;
-		border: none;
-		border-radius: var(--radius-sm);
-		color: var(--color-text-secondary);
-		cursor: pointer;
-		transition:
-			background-color var(--transition-fast),
-			border-color var(--transition-fast),
-			color var(--transition-fast);
-	}
-
-	.filter-btn:hover {
-		color: var(--color-text-primary);
-	}
-
-	.filter-btn.active {
-		background-color: var(--color-bg-secondary);
-		color: var(--color-text-primary);
-	}
-
-	.table-section {
-		padding: var(--space-2) var(--space-4) var(--space-4);
-	}
-
-	/* Row markup rendered by DataTable's `<tr class={rowClass(row)}>` (see DeviceList's
-	   deviceRowClass) — :global() because DataTable, not this component, owns the element.
-
-	   Dimming is applied per-<td> (via DataTable's data-col attribute), not on the <tr> itself:
-	   CSS opacity composites an element and its whole subtree as one group, so a child's own
-	   opacity can never "undo" an ancestor's — a status badge inside an opacity:0.6 row would
-	   always render at 0.6 regardless of its own opacity. Excluding the status cell from the
-	   dimmed selector keeps it legible at a glance for blocked/offline devices. */
-	:global(.device-row.blocked td) {
-		opacity: 0.7;
-	}
-
+	/* Rows rendered by DataTable's `<tr class={rowClass(row)}>`: :global() because DataTable
+	   owns the element. Offline and blocked rows are dimmed per cell, but the status cell stays
+	   at full strength so the status reads at a glance. */
+	:global(.device-row.blocked td),
 	:global(.device-row.disconnected td) {
-		opacity: 0.6;
+		opacity: 0.7;
 	}
 
 	:global(.device-row.blocked td[data-col='status']),
 	:global(.device-row.disconnected td[data-col='status']) {
 		opacity: 1;
-	}
-
-	:global(.device-row.selected) {
-		background-color: var(--color-accent-muted, rgba(59, 130, 246, 0.1));
-	}
-
-	:global(.device-row.selected:hover) {
-		background-color: var(--color-accent-muted, rgba(59, 130, 246, 0.15));
-	}
-
-	/* Cell content below is rendered via column `render` snippets declared in this component, so
-	   (unlike the `<tr>` above) it compiles into this component's own scope and needs no
-	   :global() — Svelte scopes a snippet's markup to wherever it's *declared*, not where it's
-	   later `{@render}`-ed from. */
-	.device-name-wrapper {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		min-width: 200px;
-	}
-
-	.name-info {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.name {
-		font-weight: 500;
-	}
-
-	.device-link {
-		color: var(--color-text-primary);
-		text-decoration: none;
-		transition: color var(--transition-fast);
-	}
-
-	.device-link:hover {
-		color: var(--color-accent);
-		text-decoration: underline;
-	}
-
-	.manufacturer {
-		font-size: 0.75rem;
-	}
-
-	.signal {
-		font-size: 0.625rem;
-		letter-spacing: -0.05em;
-		color: var(--color-success);
-	}
-
-	@media (max-width: 768px) {
-		.search-wrapper {
-			max-width: none;
-		}
-
-		.filter-row {
-			flex-direction: column;
-		}
-
-		.filter-group {
-			flex-wrap: wrap;
-		}
 	}
 </style>

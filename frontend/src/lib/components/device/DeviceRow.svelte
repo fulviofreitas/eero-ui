@@ -34,10 +34,27 @@
 
 	let menuItems = $derived<DropdownItem[]>([
 		{ id: 'rename', label: 'Rename', icon: 'edit', onSelect: () => (showRenameModal = true) },
+		{
+			id: 'copy-mac',
+			label: 'Copy MAC',
+			icon: 'copy',
+			disabled: !device.mac,
+			onSelect: copyMac
+		},
 		device.blocked
 			? { id: 'unblock', label: 'Unblock', icon: 'check', onSelect: handleUnblock }
-			: { id: 'block', label: 'Block', icon: 'x', danger: true, onSelect: handleBlock }
+			: { id: 'block', label: 'Block…', icon: 'lock', danger: true, onSelect: handleBlock }
 	]);
+
+	async function copyMac() {
+		if (!device.mac) return;
+		try {
+			await navigator.clipboard.writeText(device.mac);
+			uiStore.success(`Copied ${device.mac}`);
+		} catch {
+			uiStore.error('Could not copy the MAC address');
+		}
+	}
 
 	async function handleBlock() {
 		if (!device.id) return;
@@ -93,7 +110,7 @@
 	label="Device actions"
 	items={menuItems}
 	disabled={loading}
-	triggerClass="btn btn-ghost btn-sm action-btn"
+	triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
 >
 	{#snippet trigger()}
 		{#if loading}
@@ -113,13 +130,6 @@
 />
 
 <style>
-	:global(.action-btn) {
-		width: 32px;
-		height: 32px;
-		padding: 0;
-		font-size: 1.25rem;
-	}
-
 	.loading-spinner {
 		width: 14px;
 		height: 14px;

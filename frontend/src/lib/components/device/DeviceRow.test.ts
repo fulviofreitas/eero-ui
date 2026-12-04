@@ -66,6 +66,18 @@ describe('DeviceRow action menu', () => {
 		expect(dialog.details?.join(' ')).toMatch(/not verified/i);
 	});
 
+	it('copies the MAC address from the row menu', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		const device = makeDevice();
+		render(DeviceRow, { props: { device } });
+
+		await openActionMenu();
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Copy MAC/ }));
+
+		expect(writeText).toHaveBeenCalledWith(device.mac);
+	});
+
 	it('unblock (Verified, § 5) never queues a confirm dialog', async () => {
 		render(DeviceRow, { props: { device: makeDevice({ blocked: true }) } });
 
