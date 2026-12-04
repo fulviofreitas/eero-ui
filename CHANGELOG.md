@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [7.0.0](https://github.com/fulviofreitas/eero-ui/compare/v6.10.1...v7.0.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** standardise every page on one design system (#528)
+
+### ✨ Features
+
+* **ui:** standardise every page on one design system ([#528](https://github.com/fulviofreitas/eero-ui/issues/528)) ([8b4ca92](https://github.com/fulviofreitas/eero-ui/commit/8b4ca92efba2da6c2e6d615dc270835ea7669fa0))
+
 ## [6.10.1](https://github.com/fulviofreitas/eero-ui/compare/v6.10.0...v6.10.1) (2026-12-04)
 
 ### 🐛 Bug Fixes
