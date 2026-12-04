@@ -4,7 +4,7 @@
  * Notification settings, the unread flag, and paginated history for a
  * network (`GET
  * /networks/{id}/notifications` and `/notifications/history`). Single
- * per-network store (Advanced tab only mounts one at a time). "Load older"
+ * per-network store (only one network's settings are mounted at a time). "Load older"
  * pagination mirrors `events.ts`'s cursor pattern: the last-loaded history
  * entry's own timestamp field is passed as the next page's cursor.
  *

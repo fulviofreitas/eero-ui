@@ -3,8 +3,8 @@
  *
  * Combined security settings, subnets, multi-static-IP WAN config and
  * DHCP/connection-mode/power-saving/DDNS for a network (`GET /networks/{id}/{security,subnets,
- * multistaticip,advanced}`). Single per-network store (Advanced tab only
- * mounts one at a time), same pattern as `events.ts`.
+ * multistaticip,advanced}`). Single per-network store (only one network's settings
+ * are mounted at a time), same pattern as `events.ts`.
  *
  * `security` itself is fail-soft per-field server-side (each of its sources
  * is fetched independently and defaults to `null` on its own error), and

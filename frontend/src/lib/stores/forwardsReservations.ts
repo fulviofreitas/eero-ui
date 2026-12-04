@@ -4,7 +4,7 @@
  * A network's configured port forwards and DHCP reservations:
  * `GET/POST/PUT/DELETE
  * /networks/{id}/forwards[/{id}]` and `/reservations[/{id}]`. Single
- * per-network store (Advanced tab only mounts one at a time), same pattern
+ * per-network store (only one network's settings are mounted at a time), same pattern
  * as `backupInternet.ts`.
  *
  * The list reads are verified; every write (create/update/delete, either

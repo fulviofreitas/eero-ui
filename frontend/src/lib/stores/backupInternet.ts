@@ -3,8 +3,8 @@
  *
  * Backup-internet (cellular failover) status, cellular usage/events and
  * configured backup Wi-Fi access points for a network (`GET /networks/{id}/backup-internet` and
- * `/backup-access-points`). Single per-network store (Advanced tab only
- * mounts one at a time), same pattern as `events.ts`.
+ * `/backup-access-points`). Single per-network store (only one network's settings
+ * are mounted at a time), same pattern as `events.ts`.
  *
  * Plus-gated: a 402 from either call is recorded as `premiumRequired` rather
  * than `error`, matching `dataUsage.ts`/`insights.ts`.
