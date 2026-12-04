@@ -130,4 +130,17 @@ describe('device detail page', () => {
 		expect(notes.length).toBe(2);
 		expect(notes[0].closest('.locked-stack')).toBe(notes[1].closest('.locked-stack'));
 	});
+
+	it('prints link rates in Mbps through the shared formatter', async () => {
+		server.use(
+			http.get('/api/devices/:deviceId', () =>
+				HttpResponse.json({ ...device, tx_bitrate: '72.2 MBit/s', rx_bitrate: '6.0 MBit/s' })
+			)
+		);
+		render(Page);
+		const rates = await screen.findByRole('region', { name: 'Transfer rates' });
+		expect(within(rates).getByText('72.2 Mbps')).toBeInTheDocument();
+		expect(within(rates).getByText('6 Mbps')).toBeInTheDocument();
+		expect(screen.queryByText(/MBit\/s/)).toBeNull();
+	});
 });

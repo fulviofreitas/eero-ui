@@ -2,13 +2,15 @@
   DeviceStatusCard
 
   Device detail "Status", "Activity" and (when eero reports them) "Transfer rates" facts. Status
-  is always a dot plus a word, never colour alone.
+  is always a dot plus a word, never colour alone. Link rates print in Mbps through the shared
+  formatter ("72.2 Mbps"), whatever unit eero reports them in.
 -->
 <script lang="ts">
 	import type { DeviceDetail } from '$api/types';
 	import Card from '$components/common/Card.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
+	import { formatLinkRate } from './link-rate';
 
 	interface Props {
 		device: DeviceDetail;
@@ -80,11 +82,11 @@
 		<dl class="kv">
 			<div>
 				<dt>Transmit (TX)</dt>
-				<dd class="num">{device.tx_bitrate || '—'}</dd>
+				<dd class="num">{formatLinkRate(device.tx_bitrate)}</dd>
 			</div>
 			<div>
 				<dt>Receive (RX)</dt>
-				<dd class="num">{device.rx_bitrate || '—'}</dd>
+				<dd class="num">{formatLinkRate(device.rx_bitrate)}</dd>
 			</div>
 		</dl>
 	</Card>
