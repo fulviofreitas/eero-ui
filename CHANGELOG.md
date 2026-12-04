@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [7.1.0](https://github.com/fulviofreitas/eero-ui/compare/v7.0.4...v7.1.0) (2026-12-04)
+
+### ✨ Features
+
+* polish the Wi-Fi, DNS, access, roaming and overview sections ([#535](https://github.com/fulviofreitas/eero-ui/issues/535)) ([136f3ce](https://github.com/fulviofreitas/eero-ui/commit/136f3ce6a276f4b8d87ea5a9155d336f91afb8a8))
+
 ## [7.0.4](https://github.com/fulviofreitas/eero-ui/compare/v7.0.3...v7.0.4) (2026-12-04)
 
 ### 🐛 Bug Fixes
