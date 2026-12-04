@@ -2,8 +2,10 @@
  * Breadcrumbs for the shell's top bar, derived from the URL plus entity names the app already
  * holds. Pages never render their own breadcrumbs or "Back to …" links.
  *
- * The last item is the current page; every earlier item links to its parent when there is one
- * (group names such as "Monitor" have no page and render as text).
+ * The last item is the current page; every earlier item links to its parent. A top-level page
+ * (one with its own sidebar entry: Dashboard, Topology, Diagnostics, Roaming, the inventory
+ * lists, Network settings, Account) shows only its own name. Sidebar group names such as
+ * "Monitor" or "Configure" have no page and never appear as a crumb.
  */
 
 import {
@@ -45,7 +47,7 @@ export function deriveBreadcrumbs(pathname: string, ctx: CrumbContext = {}): Cru
 		case 'topology':
 			return [{ label: 'Topology' }];
 		case 'account':
-			return [{ label: 'Configure' }, { label: 'Account' }];
+			return [{ label: 'Account' }];
 		case 'devices':
 			return id
 				? [{ label: 'Devices', href: '/devices' }, { label: ctx.deviceName?.(id) || 'Device' }]
@@ -61,7 +63,7 @@ export function deriveBreadcrumbs(pathname: string, ctx: CrumbContext = {}): Cru
 		case 'network': {
 			if (!id) return [{ label: 'Network settings' }];
 			if (section === 'diagnostics' || section === 'roaming') {
-				return [{ label: 'Monitor' }, { label: networkSectionTitle(section)! }];
+				return [{ label: networkSectionTitle(section)! }];
 			}
 			return [
 				{ label: 'Network settings', href: networkSectionHref(id) },
