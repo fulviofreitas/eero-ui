@@ -1636,7 +1636,9 @@ fieldset.fieldset-reset {
 	font-variant-numeric: tabular-nums;
 }
 .table .actions {
-	width: 1%;
+	/* 1px (not 1%) shrinks the column to its content; a percentage inside a
+	   max-content table would stretch every other column to fill 100x its width. */
+	width: 1px;
 	text-align: right;
 	white-space: nowrap;
 }
