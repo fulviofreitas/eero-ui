@@ -47,7 +47,13 @@ describe('shellInventory', () => {
 
 	it('refresh() reloads the cached network so a new profile shows up', async () => {
 		let profiles = [{ id: 'p1', name: 'Kids' }];
-		server.use(http.get('/api/profiles', () => HttpResponse.json(profiles)));
+		const refreshParams: (string | null)[] = [];
+		server.use(
+			http.get('/api/profiles', ({ request }) => {
+				refreshParams.push(new URL(request.url).searchParams.get('refresh'));
+				return HttpResponse.json(profiles);
+			})
+		);
 
 		await shellInventory.load('n1');
 		expect(get(shellInventory).profiles).toHaveLength(1);
@@ -57,6 +63,8 @@ describe('shellInventory', () => {
 		expect(get(shellInventory).profiles).toHaveLength(1);
 
 		await shellInventory.refresh();
+		// The forced reload asks the backend to skip its cache.
+		expect(refreshParams.at(-1)).toBe('true');
 		expect(get(shellInventory).networkId).toBe('n1');
 		expect(get(shellInventory).profiles).toHaveLength(2);
 	});

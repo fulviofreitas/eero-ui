@@ -28,7 +28,8 @@ function createShellInventory() {
 
 		/**
 		 * Load both lists for `networkId`. A repeat call for the network already loaded (or
-		 * loading) is a no-op unless `force` is set. Failures leave the list `null` (unknown).
+		 * loading) is a no-op unless `force` is set; a forced load also asks the backend to skip
+		 * its cache. Failures leave the list `null` (unknown).
 		 */
 		load(networkId: string, force = false): Promise<void> {
 			const current = get(store);
@@ -39,7 +40,7 @@ function createShellInventory() {
 
 			if (current.networkId !== networkId) store.set({ ...initial, networkId });
 
-			const promise = Promise.allSettled([api.eeros.list(), api.profiles.list()]).then(
+			const promise = Promise.allSettled([api.eeros.list(force), api.profiles.list(force)]).then(
 				([eeros, profiles]) => {
 					if (pending?.promise !== promise) return;
 					pending = null;
