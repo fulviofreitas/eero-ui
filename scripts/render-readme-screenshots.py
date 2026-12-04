@@ -1885,15 +1885,21 @@ def _run_checks(base_url: str) -> list[str]:
             ):
                 context = _new_context(browser, theme, viewport, unhandled)
                 page = context.new_page()
-                page.on(
-                    "console",
-                    lambda msg: (
-                        console_errors.append(msg.text) if msg.type == "error" else None
-                    ),
-                )
-                page.on("pageerror", lambda exc: console_errors.append(str(exc)))
                 label = f"{theme} {viewport['width']}px"
+                # The route being checked, so a browser error names where it happened.
+                where = {"path": ""}
+
+                def on_console(msg, where=where, label=label):
+                    if msg.type == "error":
+                        console_errors.append(f"{where['path']} ({label}): {msg.text}")
+
+                def on_pageerror(exc, where=where, label=label):
+                    console_errors.append(f"{where['path']} ({label}): {exc}")
+
+                page.on("console", on_console)
+                page.on("pageerror", on_pageerror)
                 for path in CHECK_PAGES:
+                    where["path"] = path
                     page.goto(f"{base_url}{path}", wait_until="networkidle")
                     page.wait_for_timeout(400)
                     problems: list[str] = []

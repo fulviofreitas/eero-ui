@@ -94,14 +94,14 @@ describe('design rules', () => {
 
 	it('keeps styles out of markup', () => {
 		// Runtime measurements (virtual scroll spacers) and the hidden icon sprite are the only
-		// inline styles; everything else is a class.
+		// inline styles, static or expression-valued; everything else is a class.
 		const allowed = new Set([
 			'lib/components/common/VirtualBody.svelte',
 			'lib/icons/IconSprite.svelte'
 		]);
 		expect(
 			violations(
-				(f) => [...f.markup.matchAll(/\sstyle="[^"]*"/g)].map((m) => m[0].trim()),
+				(f) => [...f.markup.matchAll(/\sstyle=(?:"[^"]*"|\{[^}]*\})/g)].map((m) => m[0].trim()),
 				(rel) => allowed.has(rel)
 			)
 		).toEqual([]);
