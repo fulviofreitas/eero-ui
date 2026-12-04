@@ -1,12 +1,14 @@
 <!--
-  Login Page
-  
-  Two-step authentication: email/phone entry, then OTP verification.
+  Login
+
+  Two-step sign-in in one auth card: e-mail or phone, then the one-time code. The same card swaps
+  its form between the steps; errors show as a callout and, on the code step, on the field.
 -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { authStore, isLoginPending, authError, isAuthLoading, authReason } from '$stores';
 	import Button from '$components/common/Button.svelte';
+	import Icon from '$components/common/Icon.svelte';
 
 	let identifier = $state('');
 	let code = $state('');
@@ -45,226 +47,152 @@
 </script>
 
 <svelte:head>
-	<title>Login | Eero Dashboard</title>
+	<title>Sign in | Eero Dashboard</title>
 </svelte:head>
 
-<div class="login-container">
-	<div class="login-card">
-		<div class="login-header">
-			<div class="logo">
-				<img src="/logo.png" alt="eero" class="logo-img" />
-				<span class="logo-text">eero</span>
+<div class="auth-page">
+	<section class="card auth-card" aria-labelledby="auth-title">
+		<div class="card-body stack">
+			<div class="row brand">
+				<img src="/logo.png" alt="" class="brand-logo" />
+				<span class="brand-name">eero</span>
 			</div>
-			<h1>Dashboard</h1>
-			<p class="text-muted">Sign in to manage your network</p>
-		</div>
 
-		{#if $authError}
-			<div class="error-message">
-				{$authError}
-			</div>
-		{:else if $authReason === 'expired' && !$isLoginPending}
-			<div class="session-expired-message">Your eero session expired — sign in again.</div>
-		{/if}
-
-		{#if $isLoginPending}
-			<!-- Verification step -->
-			<div class="login-form">
-				<div class="step-indicator">
-					<span class="step-number">2</span>
-					<span>Enter verification code</span>
+			{#if $isLoginPending}
+				<div class="stack-sm">
+					<h1 class="t-page-title" id="auth-title">Enter your code</h1>
+					<p class="text-muted">
+						We sent a code to <strong>{identifier.trim() || 'your e-mail or phone'}</strong>. Enter
+						it below to continue.
+					</p>
 				</div>
+			{:else}
+				<div class="stack-sm">
+					<h1 class="t-page-title" id="auth-title">Sign in</h1>
+					<p class="text-muted">
+						Use the e-mail or phone number of your eero account. We send you a one-time code.
+					</p>
+				</div>
+			{/if}
 
-				<p class="text-sm text-muted">
-					We sent a verification code to your email or phone. Enter it below to continue.
-				</p>
+			{#if $authError}
+				<div class="callout callout-danger" role="alert">
+					<Icon name="alert-triangle" size={16} />
+					<span>{$authError}</span>
+				</div>
+			{:else if $authReason === 'expired' && !$isLoginPending}
+				<div class="callout callout-info" role="status">
+					<Icon name="help-circle" size={16} />
+					<span>Your eero session expired. Sign in again.</span>
+				</div>
+			{/if}
 
-				<label class="input-label" for="login-code">Verification code</label>
-				<input
-					id="login-code"
-					type="text"
-					class="input code-input"
-					placeholder="Enter 6-digit code"
-					bind:value={code}
-					onkeydown={handleKeydown}
-					disabled={$isAuthLoading}
-					autocomplete="one-time-code"
-					inputmode="numeric"
-					maxlength="6"
-				/>
+			{#if $isLoginPending}
+				<div class="field">
+					<label class="field-label" for="login-code">Verification code</label>
+					<input
+						id="login-code"
+						type="text"
+						class="input mono"
+						placeholder="6-digit code"
+						bind:value={code}
+						onkeydown={handleKeydown}
+						disabled={$isAuthLoading}
+						aria-invalid={$authError ? 'true' : undefined}
+						aria-describedby={$authError ? 'login-code-error' : undefined}
+						autocomplete="one-time-code"
+						inputmode="numeric"
+						maxlength="6"
+					/>
+					{#if $authError}
+						<span class="field-error" id="login-code-error">
+							<Icon name="alert-triangle" size={14} />Code not accepted
+						</span>
+					{/if}
+				</div>
 
 				<Button
 					variant="primary"
-					class="btn-full"
+					class="auth-submit"
 					onclick={handleVerify}
 					disabled={!code.trim()}
 					loading={$isAuthLoading}
 				>
-					Verify
+					Verify and sign in
 				</Button>
 
-				<Button variant="ghost" class="btn-full" onclick={handleBack} disabled={$isAuthLoading}>
-					← Back
-				</Button>
-			</div>
-		{:else}
-			<!-- Login step -->
-			<div class="login-form">
-				<div class="step-indicator">
-					<span class="step-number">1</span>
-					<span>Enter your email or phone</span>
+				<div class="row-between">
+					<Button
+						variant="ghost"
+						size="sm"
+						icon="arrow-left"
+						onclick={handleBack}
+						disabled={$isAuthLoading}
+					>
+						Use a different account
+					</Button>
 				</div>
-
-				<label class="input-label" for="login-identifier">Email or phone number</label>
-				<input
-					id="login-identifier"
-					type="text"
-					class="input"
-					placeholder="Email or phone number"
-					bind:value={identifier}
-					onkeydown={handleKeydown}
-					disabled={$isAuthLoading}
-					autocomplete="email"
-				/>
+			{:else}
+				<div class="field">
+					<label class="field-label" for="login-identifier">E-mail or phone</label>
+					<input
+						id="login-identifier"
+						type="text"
+						class="input"
+						placeholder="you@example.com"
+						bind:value={identifier}
+						onkeydown={handleKeydown}
+						disabled={$isAuthLoading}
+						autocomplete="email"
+					/>
+				</div>
 
 				<Button
 					variant="primary"
-					class="btn-full"
+					class="auth-submit"
 					onclick={handleLogin}
 					disabled={!identifier.trim()}
 					loading={$isAuthLoading}
 				>
-					Continue
+					Send code
 				</Button>
-			</div>
-		{/if}
-
-		<div class="login-footer">
-			<p class="text-xs text-muted">
-				This dashboard connects to your Eero account using the same login you use with the Eero app.
+			{/if}
+		</div>
+		<div class="card-footer">
+			<p class="text-muted">
+				Uses the same login as the eero app. Your session stays on this server.
 			</p>
 		</div>
-	</div>
+	</section>
 </div>
 
 <style>
-	.login-container {
-		min-height: 100vh;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: var(--space-4);
+	.brand {
+		font-weight: var(--weight-semibold);
 	}
 
-	.login-card {
-		width: 100%;
-		max-width: 380px;
-		background-color: var(--color-bg-secondary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-xl);
-		padding: var(--space-8);
-	}
-
-	.login-header {
-		text-align: center;
-		margin-bottom: var(--space-8);
-	}
-
-	.logo {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 1.5rem;
-		font-weight: 700;
-		margin-bottom: var(--space-4);
-	}
-
-	.logo-img {
-		width: 40px;
-		height: 40px;
+	.brand-logo {
+		width: 28px;
+		height: 28px;
 		object-fit: contain;
 	}
 
-	.login-header h1 {
-		font-size: 1.25rem;
-		margin-bottom: var(--space-2);
+	.brand-name {
+		font-size: var(--text-lg);
 	}
 
-	.error-message {
-		background-color: var(--color-danger-bg);
-		border: 1px solid var(--color-danger);
-		color: var(--color-danger);
-		padding: var(--space-3);
-		border-radius: var(--radius-md);
-		margin-bottom: var(--space-4);
-		font-size: 0.875rem;
+	p {
+		margin: 0;
 	}
 
-	.session-expired-message {
-		background-color: var(--color-bg-tertiary, var(--color-bg-secondary));
-		border: 1px solid var(--color-border);
-		color: var(--color-text-secondary);
-		padding: var(--space-3);
-		border-radius: var(--radius-md);
-		margin-bottom: var(--space-4);
-		font-size: 0.875rem;
-	}
-
-	.login-form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-	}
-
-	/* A10 (WP5 a11y fix): the identifier/code inputs previously had a placeholder as their only
-	   affordance, which isn't a programmatic label. Tightened against its input via negative
-	   margin so it doesn't inherit the form's full inter-field gap. */
-	.input-label {
-		display: block;
-		font-size: 0.8125rem;
-		color: var(--color-text-secondary);
-		margin-bottom: calc(var(--space-2) - var(--space-4));
-	}
-
-	.step-indicator {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		font-size: 0.875rem;
-		color: var(--color-text-secondary);
-	}
-
-	.step-number {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 24px;
-		height: 24px;
-		background-color: var(--color-accent);
-		color: var(--color-on-accent);
-		border-radius: 50%;
-		font-size: 0.75rem;
-		font-weight: 600;
-	}
-
-	.code-input {
-		text-align: center;
-		font-size: 1.5rem;
-		font-family: var(--font-mono);
-		letter-spacing: 0.5em;
-		padding: var(--space-4);
-	}
-
-	/* :global() - this class reaches the <button> rendered inside the Button component via its
-	   `class` prop, not an element in this component's own template. */
-	:global(.btn-full) {
+	.card-footer p {
 		width: 100%;
+		font-size: var(--text-sm);
+		text-align: center;
 	}
 
-	.login-footer {
-		margin-top: var(--space-8);
-		padding-top: var(--space-4);
-		border-top: 1px solid var(--color-border-muted);
-		text-align: center;
+	/* The class reaches the <button> rendered inside Button via its `class` prop. */
+	:global(.auth-submit) {
+		width: 100%;
 	}
 </style>
