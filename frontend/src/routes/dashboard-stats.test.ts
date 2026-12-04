@@ -104,4 +104,20 @@ describe('dashboard status strip', () => {
 			'/network/network-123'
 		);
 	});
+
+	it('gives every stat card the same structure, with the badge row even when it is empty', async () => {
+		render(Page);
+
+		await screen.findByRole('link', { name: /Profiles/ });
+		const summary = screen.getByRole('region', { name: 'Network summary' });
+		const cards = summary.querySelectorAll(':scope > .card');
+		expect(cards).toHaveLength(4);
+		for (const card of cards) {
+			expect(card.querySelectorAll('.card-body > .stat')).toHaveLength(1);
+			expect(card.querySelectorAll('.card-body > .stat-badges')).toHaveLength(1);
+		}
+		// No eeros and no update: the Eeros card has nothing to flag but keeps the row.
+		const eerosCard = screen.getByRole('link', { name: /Eeros/ });
+		expect(eerosCard.querySelector('.stat-badges')?.children).toHaveLength(0);
+	});
 });

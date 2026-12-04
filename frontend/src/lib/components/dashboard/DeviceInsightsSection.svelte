@@ -42,7 +42,6 @@
 				<PieChart
 					{title}
 					{data}
-					showTitle={false}
 					showLegend={false}
 					cutout="72%"
 					height="120px"
