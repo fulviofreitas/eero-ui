@@ -15,7 +15,9 @@
   `buildCombinedUpdateRequest` (dns-form.ts) only ever carries the one half that changed.
 
   Save opens a review dialog: one current -> new row per changed value, plus the restart
-  consequence. DNS stays outside the experimental-writes flag.
+  consequence. DNS stays outside the experimental-writes flag. Save is the only control that
+  writes, so it alone carries the "Restarts network" tag; the footer (Discard changes, Save)
+  shows only while the form has an unsaved change.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -114,10 +116,12 @@
 	let saveReason = $derived.by((): string | undefined => {
 		if (dnsState.applying) return 'Another change is being applied';
 		if (bothDirty) return 'Servers and caching changed: save them one at a time';
-		if (!serversDirty && !cachingDirty) return 'No changes';
 		if (serversDirty && !valid && !cachingDirty) return 'Fix the highlighted servers first';
 		return undefined;
 	});
+
+	/** The Discard / Save footer shows only while there is an unsaved change to act on. */
+	let footerVisible = $derived(serversDirty || cachingDirty);
 
 	let selectedProviderName = $derived(getSelectedProviderName(form, settings?.providers ?? []));
 
@@ -289,37 +293,41 @@
 	{/if}
 {/snippet}
 
-<Card title="DNS servers" meta="Name servers and caching for every device on this network">
-	{#snippet actions()}
+<!-- The dirty-form footer shared with the other settings forms: why Save is disabled (if it
+     is), Discard changes, then the one "Restarts network" tag beside Save - the only control
+     here that writes. -->
+{#snippet dirtyFooter()}
+	{#if saveReason}
+		<span class="disabled-reason" id="dns-save-reason-{networkId}">{saveReason}</span>
+	{/if}
+	<Button
+		type="button"
+		variant="secondary"
+		disabled={dnsState.applying}
+		onclick={discardChanges}
+	>
+		Discard changes
+	</Button>
+	<span class="row">
 		<SafetyTag kind="restarts" />
-	{/snippet}
-	{#snippet footer()}
-		{#if settings && form && !justApplied}
-			<Button
-				type="button"
-				variant="ghost"
-				disabled={(!serversDirty && !cachingDirty) || dnsState.applying}
-				onclick={discardChanges}
-			>
-				Discard changes
-			</Button>
-			<span class="row">
-				{#if saveReason}
-					<span class="disabled-reason" id="dns-save-reason-{networkId}">{saveReason}</span>
-				{/if}
-				<Button
-					type="button"
-					variant="primary"
-					disabled={!canSave}
-					loading={dnsState.applying}
-					aria-describedby={saveReason ? `dns-save-reason-${networkId}` : undefined}
-					onclick={requestSave}
-				>
-					Save
-				</Button>
-			</span>
-		{/if}
-	{/snippet}
+		<Button
+			type="button"
+			variant="primary"
+			disabled={!canSave}
+			loading={dnsState.applying}
+			aria-describedby={saveReason ? `dns-save-reason-${networkId}` : undefined}
+			onclick={requestSave}
+		>
+			Save
+		</Button>
+	</span>
+{/snippet}
+
+<Card
+	title="DNS servers"
+	meta="Name servers and caching for every device on this network"
+	footer={settings && form && !justApplied && footerVisible ? dirtyFooter : undefined}
+>
 
 	{#if dnsState.loading && !settings}
 		<Skeleton variant="text" lines={4} />
@@ -402,9 +410,7 @@
 				<div>
 					<SettingRow
 						label="DNS caching"
-						help="Answers repeat lookups from the eero instead of asking the servers again."
-						safety={['restarts']}
-						value={caching ? 'On' : 'Off'}
+						help="Answers repeat lookups from the eero instead of asking the servers again. Applies with Save."
 					>
 						{#snippet control(ctx)}
 							<input
