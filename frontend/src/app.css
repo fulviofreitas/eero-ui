@@ -358,6 +358,12 @@ a:hover {
 	color: var(--color-accent-hover);
 }
 
+/* Links inside running text are underlined, so they are not told apart by colour alone. */
+:where(p, .t-meta, .callout, .kv dd, .field-help) a:not(.btn) {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
 :focus-visible {
 	outline: 2px solid var(--color-focus);
 	outline-offset: 2px;
@@ -1646,9 +1652,11 @@ fieldset.fieldset-reset {
 .table th button:hover {
 	color: var(--color-text-primary);
 }
-.table th button:focus-visible {
+/* .table-wrap scrolls, so it clips anything drawn outside it: rings go inside. Checkboxes keep
+   the outer ring (their cells have room around them). */
+.table-wrap :is(button, a, select, [tabindex]):focus-visible {
 	outline: 2px solid var(--color-focus);
-	outline-offset: 2px;
+	outline-offset: -2px;
 }
 .table td {
 	height: var(--row-height);

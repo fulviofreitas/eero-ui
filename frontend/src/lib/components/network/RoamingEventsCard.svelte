@@ -217,8 +217,9 @@
 		{#if !isDeviceMode && topRoamers.length > 0}
 			<div class="stack-sm">
 				<span class="t-eyebrow" id="top-roamers-label">Most roaming devices</span>
-				<!-- A block wrapper keeps the control at its own width (the column would stretch it). -->
-				<div>
+				<!-- A block wrapper keeps the control at its own width (the column would stretch it);
+				     its block padding leaves room for the buttons' focus ring. -->
+				<div class="roamer-filter">
 					<SegmentedControl
 						label="Filter by most roaming device"
 						items={roamerItems}
@@ -282,6 +283,10 @@
 </Card>
 
 <style>
+	.roamer-filter {
+		padding-block: var(--space-1);
+	}
+
 	.mac {
 		display: block;
 	}
