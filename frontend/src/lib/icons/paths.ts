@@ -111,10 +111,12 @@ export const ICON_PATHS: Record<string, string> = {
 	shuffle: 'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5',
 	'log-out': 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
 
-	// Table views (TableViewSwitch) and breadcrumbs
+	// Table views (TableViewSwitch), table columns and breadcrumbs
 	'view-detailed': 'M3 4h18v7H3zM3 13h18v7H3zM6 7h8M6 16h8',
 	'view-compact': 'M3 4h18M3 9h18M3 14h18M3 19h18',
 	'view-list': 'M3 5h4v4H3zM3 15h4v4H3zM10 6h11M10 9h7M10 16h11M10 19h7',
+	// DataTable's "Columns" (column visibility) button: a frame split into three columns.
+	columns: 'M3 4h18v16H3zM9 4v16M15 4v16',
 	'chevron-right': 'M9 18l6-6-6-6'
 } as const;
 
