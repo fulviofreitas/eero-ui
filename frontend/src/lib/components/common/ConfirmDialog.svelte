@@ -41,6 +41,9 @@
 	}
 
 	function handleCancel() {
+		// While the confirmed action is in flight, Escape, the backdrop and Cancel do nothing:
+		// running onCancel now would roll back a write that may still succeed.
+		if (loading) return;
 		$confirmDialog?.onCancel?.();
 		uiStore.closeConfirm();
 	}
