@@ -7,7 +7,6 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { api } from '$api/client';
 	import type { EeroSummary } from '$api/types';
 	import { uiStore, selectedNetworkId } from '$stores';
@@ -99,9 +98,6 @@
 		return eero.led_on === null || eero.led_on === undefined ? '—' : eero.led_on ? 'On' : 'Off';
 	}
 
-	function goToEero(eero: EeroSummary) {
-		if (eero.id) goto(`/eeros/${eero.id}`);
-	}
 	// React to network changes
 	$effect(() => {
 		if ($selectedNetworkId && $selectedNetworkId !== lastNetworkId && lastNetworkId !== null) {
@@ -243,7 +239,6 @@
 			{sortBy}
 			{sortDirection}
 			onSort={handleSort}
-			onRowClick={goToEero}
 		/>
 	</section>
 {/if}

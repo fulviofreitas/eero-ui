@@ -1411,6 +1411,48 @@ ROUTES: list[tuple[str, str, Handler]] = [
     ),
     (
         "GET",
+        "/api/profiles/{profile_id}/dns-policies",
+        lambda params, query, body: _json_response(
+            200,
+            {
+                "profile_id": params["profile_id"],
+                "filters": {
+                    "block_gaming_content": False,
+                    "block_illegal_content": True,
+                    "block_messaging_content": False,
+                    "block_pornographic_content": True,
+                    "block_shopping_content": False,
+                    "block_social_content": False,
+                    "block_streaming_content": False,
+                    "block_violent_content": False,
+                    "safe_search_enabled": True,
+                    "youtube_restricted": False,
+                },
+                "is_content_filters_set": True,
+                "dns_policies_enabled": True,
+                "capable": True,
+                "available_flags": [
+                    "block_gaming_content",
+                    "block_illegal_content",
+                    "block_messaging_content",
+                    "block_pornographic_content",
+                    "block_shopping_content",
+                    "block_social_content",
+                    "block_streaming_content",
+                    "block_violent_content",
+                    "safe_search_enabled",
+                    "youtube_restricted",
+                ],
+            },
+        ),
+    ),
+    (
+        "GET",
+        "/api/account/sms-countries",
+        _fixed(200, {"countries": [{"name": "United States", "dial_code": "+1"}]}),
+    ),
+    (
+        "GET",
         "/api/metrics/roaming",
         _fixed(200, FIXTURES["roaming"]),
     ),
@@ -1603,6 +1645,66 @@ THEME_INIT_SCRIPT = """
 """
 
 
+def _new_context(browser, theme: str, viewport: dict[str, int], unhandled: list[str]):
+    """A browser context with the theme, a frozen clock and every /api request
+    answered from the fixtures (unmatched requests are recorded in `unhandled`)."""
+    context = browser.new_context(
+        viewport=viewport,
+        reduced_motion="reduce",
+        color_scheme=theme,
+    )
+    fixed_now_ms = int(NOW.timestamp() * 1000)
+    context.add_init_script(f"localStorage.setItem('eero-ui-theme', '{theme}');")
+    # Freeze the browser clock at NOW so every chart that
+    # computes its own start/end window (signal history,
+    # speedtest history, client count) is reproducible
+    # run-to-run, not just the Python-side fixtures.
+    context.add_init_script(
+        f"""
+        (() => {{
+          const FIXED = {fixed_now_ms};
+          const RealDate = Date;
+          class FixedDate extends RealDate {{
+            constructor(...args) {{
+              if (args.length === 0) {{
+                super(FIXED);
+              }} else {{
+                super(...args);
+              }}
+            }}
+            static now() {{
+              return FIXED;
+            }}
+          }}
+          window.Date = FixedDate;
+        }})();
+        """
+    )
+
+    def _route_handler(route, request):
+        from urllib.parse import parse_qs, urlparse
+
+        parsed = urlparse(request.url)
+        query = parse_qs(parsed.query)
+        body = None
+        if request.method in ("POST", "PUT", "PATCH"):
+            try:
+                body = request.post_data_json
+            except Exception:  # noqa: BLE001 - best-effort only
+                body = None
+        result = dispatch(request.method, parsed.path, query, body)
+        if not result.matched:
+            unhandled.append(f"{request.method} {parsed.path}")
+        route.fulfill(
+            status=result.status,
+            content_type="application/json",
+            body=json.dumps(result.body),
+        )
+
+    context.route("**/api/**", _route_handler)
+    return context
+
+
 def _run_captures(base_url: str, out_dir: Path) -> list[Path]:
     from playwright.sync_api import sync_playwright
 
@@ -1624,62 +1726,7 @@ def _run_captures(base_url: str, out_dir: Path) -> list[Path]:
                 ):
                     if suffix == 390 and theme == "light":
                         continue  # one mobile shot is enough (task: "at minimum ... one 390px mobile shot")
-                    context = browser.new_context(
-                        viewport=viewport,
-                        reduced_motion="reduce",
-                        color_scheme=theme,
-                    )
-                    fixed_now_ms = int(NOW.timestamp() * 1000)
-                    context.add_init_script(
-                        f"localStorage.setItem('eero-ui-theme', '{theme}');"
-                    )
-                    # Freeze the browser clock at NOW so every chart that
-                    # computes its own start/end window (signal history,
-                    # speedtest history, client count) is reproducible
-                    # run-to-run, not just the Python-side fixtures.
-                    context.add_init_script(
-                        f"""
-                        (() => {{
-                          const FIXED = {fixed_now_ms};
-                          const RealDate = Date;
-                          class FixedDate extends RealDate {{
-                            constructor(...args) {{
-                              if (args.length === 0) {{
-                                super(FIXED);
-                              }} else {{
-                                super(...args);
-                              }}
-                            }}
-                            static now() {{
-                              return FIXED;
-                            }}
-                          }}
-                          window.Date = FixedDate;
-                        }})();
-                        """
-                    )
-
-                    def _route_handler(route, request):
-                        from urllib.parse import parse_qs, urlparse
-
-                        parsed = urlparse(request.url)
-                        query = parse_qs(parsed.query)
-                        body = None
-                        if request.method in ("POST", "PUT", "PATCH"):
-                            try:
-                                body = request.post_data_json
-                            except Exception:  # noqa: BLE001 - best-effort only
-                                body = None
-                        result = dispatch(request.method, parsed.path, query, body)
-                        if not result.matched:
-                            unhandled.append(f"{request.method} {parsed.path}")
-                        route.fulfill(
-                            status=result.status,
-                            content_type="application/json",
-                            body=json.dumps(result.body),
-                        )
-
-                    context.route("**/api/**", _route_handler)
+                    context = _new_context(browser, theme, viewport, unhandled)
                     page = context.new_page()
                     page.on(
                         "console",
@@ -1737,6 +1784,172 @@ def _run_captures(base_url: str, out_dir: Path) -> list[Path]:
     return written
 
 
+# ---------------------------------------------------------------------------
+# Page checks (CI): every page on the fixtures, against the design rules that
+# need a rendered page. The static rules live in frontend/src/design-rules.test.ts.
+# ---------------------------------------------------------------------------
+
+CHECK_PAGES: list[str] = [
+    "/",
+    "/devices",
+    "/devices/d01",
+    "/eeros",
+    "/eeros/e1",
+    "/profiles",
+    "/profiles/p1",
+    "/topology",
+    "/account",
+    f"/network/{NETWORK_ID}",
+    *(
+        f"/network/{NETWORK_ID}/{section}"
+        for section in (
+            "wifi",
+            "internet",
+            "lan",
+            "dns",
+            "access",
+            "system",
+            "diagnostics",
+            "roaming",
+        )
+    ),
+]
+VIEWPORT_REFLOW = {"width": 320, "height": 800}
+AXE_PATH = REPO_ROOT / "frontend" / "node_modules" / "axe-core" / "axe.min.js"
+AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
+
+# Rendered rules. Each returns a list of problems for the current page.
+PAGE_RULES_JS = r"""
+() => {
+  const problems = [];
+  const main = document.querySelector('main');
+  const text = main ? main.innerText : '';
+  if (text.includes('[object Object]')) problems.push('shows "[object Object]"');
+  for (const bad of ['undefined', 'NaN']) {
+    if (new RegExp('\\b' + bad + '\\b').test(text)) problems.push(`shows "${bad}"`);
+  }
+  // Safety tags sit on the control: in a card header only beside a control.
+  for (const tag of document.querySelectorAll('.card-header .tag-safety, .card-header .tag-unverified')) {
+    const box = tag.parentElement;
+    if (!box || !box.querySelector('button, input, select, [role="switch"]')) {
+      problems.push(`"${tag.textContent.trim()}" tag on a card header`);
+    }
+  }
+  // One restart callout per section, at the top.
+  const callouts = [...document.querySelectorAll('.callout')].filter((c) =>
+    /restart every eero/i.test(c.textContent || '')
+  );
+  if (callouts.length > 1) problems.push(`${callouts.length} restart callouts`);
+  // Every Button has an explicit variant (secondary is the default class).
+  for (const btn of document.querySelectorAll('main button.btn')) {
+    if (![...btn.classList].some((c) => /^btn-(primary|secondary|danger|danger-outline|ghost|icon|kebab)$/.test(c))) {
+      problems.push(`button "${btn.textContent.trim().slice(0, 30)}" has no variant class`);
+    }
+  }
+  return problems;
+}
+"""
+
+REFLOW_JS = """
+() => {
+  const width = document.documentElement.clientWidth;
+  const over = document.documentElement.scrollWidth - width;
+  return over > 1 ? [`page scrolls sideways by ${over}px at ${width}px`] : [];
+}
+"""
+
+
+def _run_checks(base_url: str) -> list[str]:
+    from playwright.sync_api import sync_playwright
+
+    axe_source = AXE_PATH.read_text()
+    failures: list[str] = []
+    unhandled: list[str] = []
+    console_errors: list[str] = []
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            executable_path=CHROMIUM_PATH,
+            args=["--no-sandbox", "--disable-gpu"],
+        )
+        try:
+            for theme, viewport in (
+                ("dark", VIEWPORT_DESKTOP),
+                ("light", VIEWPORT_DESKTOP),
+                ("dark", VIEWPORT_REFLOW),
+            ):
+                context = _new_context(browser, theme, viewport, unhandled)
+                page = context.new_page()
+                page.on(
+                    "console",
+                    lambda msg: (
+                        console_errors.append(msg.text) if msg.type == "error" else None
+                    ),
+                )
+                page.on("pageerror", lambda exc: console_errors.append(str(exc)))
+                label = f"{theme} {viewport['width']}px"
+                for path in CHECK_PAGES:
+                    page.goto(f"{base_url}{path}", wait_until="networkidle")
+                    page.wait_for_timeout(400)
+                    problems: list[str] = []
+                    if viewport is VIEWPORT_REFLOW:
+                        problems += page.evaluate(REFLOW_JS)
+                    else:
+                        if theme == "dark":
+                            problems += page.evaluate(PAGE_RULES_JS)
+                        page.add_script_tag(content=axe_source)
+                        result = page.evaluate(
+                            "(tags) => axe.run(document, { runOnly: { type: 'tag', values: tags } })",
+                            AXE_TAGS,
+                        )
+                        for v in result["violations"]:
+                            targets = ", ".join(
+                                " ".join(n["target"])
+                                if isinstance(n["target"], list)
+                                else str(n["target"])
+                                for n in v["nodes"][:3]
+                            )
+                            problems.append(
+                                f"axe {v['id']} ({v['impact']}): {v['help']} [{len(v['nodes'])}x: {targets}]"
+                            )
+                    failures += [f"{path} ({label}): {p}" for p in problems]
+                context.close()
+        finally:
+            browser.close()
+
+    failures += [f"unhandled /api request: {u}" for u in sorted(set(unhandled))]
+    failures += [f"console error: {e}" for e in sorted(set(console_errors))]
+    return failures
+
+
+def cmd_check(args: argparse.Namespace) -> None:
+    build_dir = Path(args.build_dir)
+    if not (build_dir / "index.html").exists():
+        print(
+            f"error: {build_dir}/index.html not found - run `build` first",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    if not AXE_PATH.exists():
+        print(
+            f"error: {AXE_PATH} not found - run `npm ci` in frontend/", file=sys.stderr
+        )
+        raise SystemExit(1)
+    server, port = start_static_server(build_dir)
+    try:
+        failures = _run_checks(f"http://localhost:{port}")
+    finally:
+        server.shutdown()
+    if failures:
+        print(f"Page checks failed ({len(failures)}):", file=sys.stderr)
+        for f in failures:
+            print(f"  {f}", file=sys.stderr)
+        raise SystemExit(1)
+    print(
+        f"Page checks passed: {len(CHECK_PAGES)} pages, dark and light at 1440px, dark at 320px."
+    )
+
+
 def cmd_fixtures(_args: argparse.Namespace) -> None:
     print(json.dumps(FIXTURES, indent=2, default=str))
 
@@ -1788,6 +2001,13 @@ def main() -> None:
     p_shots.add_argument("--build-dir", default=str(DEFAULT_BUILD_DIR))
     p_shots.add_argument("--out", default=str(DEFAULT_OUT_DIR))
     p_shots.set_defaults(func=cmd_shots)
+
+    p_check = sub.add_parser(
+        "check",
+        help="Serve the build and run the page checks (accessibility, reflow, design rules)",
+    )
+    p_check.add_argument("--build-dir", default=str(DEFAULT_BUILD_DIR))
+    p_check.set_defaults(func=cmd_check)
 
     p_all = sub.add_parser("all", help="build then shots")
     p_all.add_argument("--build-dir", default=str(DEFAULT_BUILD_DIR))

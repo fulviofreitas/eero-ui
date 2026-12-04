@@ -266,6 +266,7 @@
 				autocomplete="new-password"
 			/>
 			<Button
+				variant="secondary"
 				type="button"
 				aria-pressed={showPassword}
 				label={showPassword ? 'Hide password' : 'Show password'}
@@ -294,7 +295,14 @@
 			{@render editorFields()}
 			<div class="dialog-actions">
 				<SafetyTag kind="restarts" />
-				<Button type="button" onclick={closeDialog} disabled={wanState.applying}>Cancel</Button>
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={closeDialog}
+					disabled={wanState.applying}
+				>
+					Cancel
+				</Button>
 				<Button type="button" variant="primary" onclick={requestSave} disabled={wanState.applying}>
 					Save subnet
 				</Button>

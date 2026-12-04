@@ -6,10 +6,8 @@
  * sort cycling with `aria-sort`, and the empty state. Uses MSW's default 2-eero fixture
  * (Bedroom, Living Room - already alphabetical) from tests/mocks/handlers.ts.
  *
- * The eeros table is row-clickable (`onRowClick`, navigates to the eero detail page), which
- * gives every body `<tr>` an explicit `role="button"` for keyboard accessibility - that
- * intentionally overrides its implicit `row` role, so body rows must be read via `querySelector`
- * rather than `getAllByRole('row')` (which would only ever find the header row).
+ * Each eero's name is a link to its detail page; the row itself is not a button (a link nested
+ * in a button row fails WCAG 4.1.2). Body rows are read via `querySelector`.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';

@@ -469,6 +469,7 @@
 		{#if showColumnToggle && optionalColumns.length > 0}
 			<div class="column-toggle" bind:this={columnToggleEl}>
 				<Button
+					variant="secondary"
 					size="sm"
 					icon="columns"
 					aria-expanded={columnMenuOpen}

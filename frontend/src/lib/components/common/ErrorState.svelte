@@ -30,6 +30,6 @@
 		<p class="state-title">{message}</p>
 	{/if}
 	{#if onRetry}
-		<Button icon="refresh" size="sm" onclick={onRetry}>{retryLabel}</Button>
+		<Button variant="secondary" icon="refresh" size="sm" onclick={onRetry}>{retryLabel}</Button>
 	{/if}
 </div>

@@ -480,7 +480,7 @@
 	.cp-group-heading {
 		padding: var(--space-1) var(--space-2);
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-semibold);
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
 		color: var(--color-text-muted);
@@ -502,7 +502,7 @@
 	}
 
 	.cp-option-label {
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 		color: var(--color-text-primary);
 	}
 

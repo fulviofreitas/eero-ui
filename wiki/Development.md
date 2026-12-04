@@ -47,7 +47,7 @@ Before changing a page or a setting:
 1. **Read the data first.** Check the eero-api method and the API field before naming or placing a setting, and use eero's own name for it. A setting the eero app can change but eero-api cannot write stays visible with its control disabled and the reason; it is not "Read-only".
 2. **Put it where eero puts it.** Internet & WAN holds the ISP side (WAN type, WAN IP, IPv6, SQM, UPnP, dynamic DNS). LAN & DHCP holds the network services side (DHCP & NAT, subnets, reservations, port forwards). DNS & filtering holds DNS and the content filter.
 3. **Build from the shared components and tokens** listed above, and follow the write-safety rules.
-4. **Check it** with `npm run check`, `npm run lint`, `npx vitest run` and `npm run build`, look at the page in both themes at desktop width and at 320 px, refresh the README screenshot if the page appears there, and update the section table in [Architecture](Architecture) if a section's contents change.
+4. **Check it** with `npm run check`, `npm run lint`, `npx vitest run` (it includes the design rules test) and `npm run build`, then run the page checks (`scripts/render-readme-screenshots.py check`, see [CI-CD](CI-CD)). Look at the page in both themes at desktop width and at 320 px, refresh the README screenshot if the page appears there, and update the section table in [Architecture](Architecture) if a section's contents change.
 
 ## README Screenshots
 

@@ -266,7 +266,9 @@
 						<option value="owner">Owner</option>
 					</select>
 					<SafetyTag kind="unverified" />
-					<Button type="submit" size="sm" disabled={cardState.applying}>Send invite</Button>
+					<Button variant="secondary" type="submit" size="sm" disabled={cardState.applying}>
+						Send invite
+					</Button>
 				</form>
 			</ExperimentalGate>
 		{/snippet}
@@ -382,7 +384,7 @@
 	}
 
 	.invite-form {
-		flex-wrap: nowrap;
+		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
 </style>

@@ -125,7 +125,7 @@
 		background: var(--color-accent);
 		color: var(--color-on-accent);
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-semibold);
 		padding: 2px 6px;
 		border-radius: var(--radius-sm);
 		text-transform: uppercase;
@@ -151,7 +151,7 @@
 	}
 
 	.node-label {
-		font-weight: 600;
+		font-weight: var(--weight-semibold);
 		color: var(--color-text-primary);
 		font-size: var(--text-sm);
 		white-space: nowrap;

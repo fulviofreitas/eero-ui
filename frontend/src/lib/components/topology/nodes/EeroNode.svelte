@@ -152,7 +152,7 @@
 	}
 
 	.node-label {
-		font-weight: 600;
+		font-weight: var(--weight-semibold);
 		color: var(--color-text-primary);
 		font-size: var(--text-xs);
 		white-space: nowrap;

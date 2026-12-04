@@ -60,7 +60,14 @@
 			/>
 		{:else if cardState.hasMore && cardState.events.length > 0}
 			<div class="row load-more">
-				<Button type="button" onclick={loadMore} loading={cardState.loadingMore}>Load older</Button>
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={loadMore}
+					loading={cardState.loadingMore}
+				>
+					Load older
+				</Button>
 			</div>
 		{/if}
 	{/if}

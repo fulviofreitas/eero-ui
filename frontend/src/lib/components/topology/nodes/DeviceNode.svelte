@@ -156,7 +156,7 @@
 
 	.device-label {
 		font-size: var(--text-xs);
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 		color: var(--color-text-primary);
 		max-width: 132px;
 		overflow: hidden;
@@ -188,7 +188,7 @@
 		font-size: var(--text-xs);
 		padding: 1px 4px;
 		border-radius: 3px;
-		font-weight: 600;
+		font-weight: var(--weight-semibold);
 		text-transform: uppercase;
 		letter-spacing: 0.03em;
 	}

@@ -145,11 +145,6 @@
 	<!-- flush: setting rows carry their own inset. Every toggle here is the same unverified write,
 	     so one tag beside the list stands for all of them instead of one per row. -->
 	<Card title="Notifications" meta="What this network alerts you about" flush>
-		{#snippet actions()}
-			{#if $experimentalWrites && settingsEntries.length > 0}
-				<SafetyTag kind="unverified" />
-			{/if}
-		{/snippet}
 		{#if settingsEntries.length === 0}
 			<EmptyState
 				compact
@@ -163,6 +158,7 @@
 					<SettingRow
 						label={text.label}
 						help={text.help}
+						safety={$experimentalWrites ? ['unverified'] : []}
 						disabledReason={settingsReason}
 						value={enabled ? 'On' : 'Off'}
 					>
@@ -199,7 +195,12 @@
 			{#if cardState.hasUnread}
 				<ExperimentalGate silent>
 					<SafetyTag kind="unverified" />
-					<Button size="sm" onclick={requestMarkRead} disabled={cardState.applying}>
+					<Button
+						variant="secondary"
+						size="sm"
+						onclick={requestMarkRead}
+						disabled={cardState.applying}
+					>
 						Mark all read
 					</Button>
 				</ExperimentalGate>
@@ -237,7 +238,9 @@
 {/if}
 
 {#snippet loadOlder()}
-	<Button type="button" onclick={loadMore} loading={cardState.loadingMore}>Load older</Button>
+	<Button variant="secondary" type="button" onclick={loadMore} loading={cardState.loadingMore}>
+		Load older
+	</Button>
 {/snippet}
 
 <style>
