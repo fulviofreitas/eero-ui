@@ -40,6 +40,15 @@ The UI is built on one design system. Before adding markup or CSS, reach for wha
 - **Add a destination once.** A new page or network section goes into `shell/nav.ts` or `sections/network-sections.ts`; the sidebar, breadcrumbs, command palette and section rail read from there. Setting names the palette should find go into `shell/settings-index.ts`.
 - **Call the backend only through `lib/api/client.ts`.** It refuses URLs outside the same-origin `/api/` prefix and adds the CSRF header.
 
+### Changing the UI
+
+Before changing a page or a setting:
+
+1. **Read the data first.** Check the eero-api method and the API field before naming or placing a setting, and use eero's own name for it. A setting the eero app can change but eero-api cannot write stays visible with its control disabled and the reason; it is not "Read-only".
+2. **Put it where eero puts it.** Internet & WAN holds the ISP side (WAN type, WAN IP, IPv6, SQM, UPnP, dynamic DNS). LAN & DHCP holds the network services side (DHCP & NAT, subnets, reservations, port forwards). DNS & filtering holds DNS and the content filter.
+3. **Build from the shared components and tokens** listed above, and follow the write-safety rules.
+4. **Check it** with `npm run check`, `npm run lint`, `npx vitest run` (it includes the design rules test) and `npm run build`, then run the page checks (`scripts/render-readme-screenshots.py check`, see [CI-CD](CI-CD)). Look at the page in both themes at desktop width and at 320 px, refresh the README screenshot if the page appears there, and update the section table in [Architecture](Architecture) if a section's contents change.
+
 ## README Screenshots
 
 The README images in `docs/screenshots/readme/` are rendered against synthetic data by `scripts/render-readme-screenshots.py`; no backend, session or eero network is involved. Rebuild the frontend, then capture:

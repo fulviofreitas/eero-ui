@@ -49,7 +49,7 @@ describe('root layout - top bar', () => {
 		const crumbs = bar.getByRole('navigation', { name: 'Breadcrumb' });
 		const search = bar.getByRole('button', { name: /search devices, settings, actions/i });
 		const theme = bar.getByRole('button', { name: /switch to (light|dark) theme/i });
-		const avatar = bar.getByRole('button', { name: 'Account menu: Operator Person, Owner' });
+		const avatar = bar.getByRole('button', { name: 'OP, account menu: Operator Person, Owner' });
 
 		// The pill names the network and states its status in text.
 		const pill = networkSelect.closest('.network-switcher') as HTMLElement;

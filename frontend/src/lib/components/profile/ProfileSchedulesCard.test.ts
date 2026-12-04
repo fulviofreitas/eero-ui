@@ -70,8 +70,9 @@ describe('ProfileSchedulesCard', () => {
 		expect(screen.getByRole('button', { name: 'Add schedule' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Add bedtime' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Clear all' })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for School nights' }));
+		expect(screen.getByRole('menuitem', { name: /Delete/ })).toBeInTheDocument();
+		expect(screen.getByRole('menuitem', { name: /Edit/ })).toBeInTheDocument();
 		expect(screen.queryByRole('note')).not.toBeInTheDocument();
 		expect(screen.queryByText(/not verified/i)).not.toBeInTheDocument();
 	});
@@ -92,7 +93,8 @@ describe('ProfileSchedulesCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Actions for / }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -124,7 +126,8 @@ describe('ProfileSchedulesCard', () => {
 		render(ProfileSchedulesCard, { props: { profileId: 'profile-1' } });
 		await waitFor(() => expect(screen.getByText('School nights')).toBeInTheDocument());
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Actions for / }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Edit/ }));
 		await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Mon' })).toBeChecked());
 		expect(screen.getByRole('checkbox', { name: 'Tue' })).toBeChecked();
 		expect(document.querySelector('.update-note')).toBeNull();
@@ -157,7 +160,12 @@ describe('ProfileSchedulesCard', () => {
 		render(ProfileSchedulesCard, { props: { profileId: 'profile-1', onChanged } });
 		await waitFor(() => expect(screen.getByText('School nights')).toBeInTheDocument());
 
-		await fireEvent.click(screen.getByRole('button', { name: label }));
+		if (label === 'Delete') {
+			await fireEvent.click(screen.getByRole('button', { name: /^Actions for / }));
+			await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+		} else {
+			await fireEvent.click(screen.getByRole('button', { name: label }));
+		}
 		expect(onChanged).not.toHaveBeenCalled();
 		await get(confirmDialog)!.onConfirm();
 
@@ -178,7 +186,8 @@ describe('ProfileSchedulesCard', () => {
 				HttpResponse.json({ detail: 'boom' }, { status: 500 })
 			)
 		);
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Actions for / }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
 		await get(confirmDialog)!.onConfirm();
 		expect(onChanged).not.toHaveBeenCalled();
 
@@ -189,7 +198,8 @@ describe('ProfileSchedulesCard', () => {
 			)
 		);
 		const before = get(uiStore).toasts.filter((t) => t.type === 'error').length;
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Actions for / }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
 		await get(confirmDialog)!.onConfirm();
 		expect(onChanged).toHaveBeenCalledTimes(1);
 		expect(get(uiStore).toasts.filter((t) => t.type === 'error').length).toBe(before);
@@ -210,7 +220,8 @@ describe('ProfileSchedulesCard', () => {
 			http.get('/api/profiles/:profileId/schedules', () => HttpResponse.json([]))
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Actions for / }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
@@ -231,7 +242,8 @@ describe('ProfileSchedulesCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Actions for / }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 

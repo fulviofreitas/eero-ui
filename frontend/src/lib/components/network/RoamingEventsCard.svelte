@@ -284,7 +284,7 @@
 					<p class="t-meta" role="status">
 						Showing {visibleEvents.length} of {events.length} events
 					</p>
-					<Button size="sm" onclick={() => (shownCount += PAGE_SIZE)}>
+					<Button variant="secondary" size="sm" onclick={() => (shownCount += PAGE_SIZE)}>
 						Show {Math.min(PAGE_SIZE, hiddenCount)} more
 					</Button>
 				</div>

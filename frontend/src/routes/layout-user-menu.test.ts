@@ -38,7 +38,7 @@ async function renderAuthenticatedLayout() {
 
 	render(Layout);
 
-	return screen.findByRole('button', { name: 'Account menu: Sarah Example, Owner' });
+	return screen.findByRole('button', { name: 'SE, account menu: Sarah Example, Owner' });
 }
 
 describe('root layout - user menu', () => {

@@ -25,6 +25,9 @@
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import Button from '$components/common/Button.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
+	import DataTable, { type DataTableColumn } from '$components/common/DataTable.svelte';
+	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
+	import Icon from '$components/common/Icon.svelte';
 	import ProfileScheduleModal from './ProfileScheduleModal.svelte';
 
 	interface Props {
@@ -160,7 +163,56 @@
 			}
 		});
 	}
+
+	function scheduleMenu(schedule: ProfileSchedule): DropdownItem[] {
+		return [
+			{ id: 'edit', label: 'Edit…', icon: 'edit', onSelect: () => openEditModal(schedule) },
+			{
+				id: 'delete',
+				label: 'Delete…',
+				icon: 'trash',
+				danger: true,
+				onSelect: () => requestDelete(schedule)
+			}
+		];
+	}
+
+	const scheduleColumns: DataTableColumn<ProfileSchedule>[] = [
+		{
+			key: 'name',
+			header: 'Name',
+			required: true,
+			primary: true,
+			sortable: true,
+			accessor: (s) => scheduleLabel(s)
+		},
+		{ key: 'days', header: 'Days', accessor: (s) => s.days.join(', ') || '—' },
+		{
+			key: 'time',
+			header: 'Time',
+			accessor: (s) => (s.start && s.end ? `${s.start}–${s.end}` : '—')
+		},
+		{ key: 'status', header: 'Status', render: scheduleStatus },
+		{ key: 'actions', header: 'Actions', actions: true, render: scheduleActions }
+	];
 </script>
+
+{#snippet scheduleStatus(schedule: ProfileSchedule)}
+	<StatusBadge variant="status" status={schedule.enabled ? 'enabled' : 'disabled'} />
+{/snippet}
+
+{#snippet scheduleActions(schedule: ProfileSchedule)}
+	<Dropdown
+		label={`Actions for ${scheduleLabel(schedule)}`}
+		items={scheduleMenu(schedule)}
+		disabled={scheduleState.applying}
+		triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
+	>
+		{#snippet trigger()}
+			<Icon name="more-vertical" />
+		{/snippet}
+	</Dropdown>
+{/snippet}
 
 <Card
 	title="Schedules"
@@ -201,53 +253,14 @@
 			description="This profile has no scheduled pauses."
 		/>
 	{:else}
-		<div class="table-wrap">
-			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">Name</th>
-						<th scope="col">Days</th>
-						<th scope="col">Time</th>
-						<th scope="col">Status</th>
-						<th scope="col"><span class="sr-only">Actions</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each scheduleState.schedules as schedule, index (getRowId(schedule, index))}
-						<tr>
-							<td>{scheduleLabel(schedule)}</td>
-							<td>{schedule.days.join(', ') || '—'}</td>
-							<td class="mono">
-								{schedule.start && schedule.end ? `${schedule.start}–${schedule.end}` : '—'}
-							</td>
-							<td>
-								<StatusBadge variant="status" status={schedule.enabled ? 'enabled' : 'disabled'} />
-							</td>
-							<td class="actions">
-								<Button
-									size="sm"
-									variant="ghost"
-									icon="edit"
-									onclick={() => openEditModal(schedule)}
-									disabled={scheduleState.applying}
-								>
-									Edit
-								</Button>
-								<Button
-									size="sm"
-									variant="ghost"
-									icon="trash"
-									onclick={() => requestDelete(schedule)}
-									disabled={scheduleState.applying}
-								>
-									Delete
-								</Button>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+		<DataTable
+			id="profile-schedules"
+			label="Schedules"
+			columns={scheduleColumns}
+			rows={scheduleState.schedules}
+			getRowId={(row) => getRowId(row, scheduleState.schedules.indexOf(row))}
+			showColumnToggle={false}
+		/>
 	{/if}
 </Card>
 
@@ -258,10 +271,3 @@
 	onClose={closeFormModal}
 	onSubmit={handleFormSubmit}
 />
-
-<style>
-	.actions {
-		text-align: right;
-		white-space: nowrap;
-	}
-</style>

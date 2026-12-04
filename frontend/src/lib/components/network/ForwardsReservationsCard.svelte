@@ -336,7 +336,12 @@
 		{#snippet actions()}
 			<ExperimentalGate>
 				<SafetyTag kind="unverified" />
-				<Button size="sm" onclick={openCreateReservationModal} disabled={cardState.applying}>
+				<Button
+					variant="secondary"
+					size="sm"
+					onclick={openCreateReservationModal}
+					disabled={cardState.applying}
+				>
 					Add reservation
 				</Button>
 			</ExperimentalGate>
@@ -369,7 +374,12 @@
 		{#snippet actions()}
 			<ExperimentalGate>
 				<SafetyTag kind="unverified" />
-				<Button size="sm" onclick={openCreateForwardModal} disabled={cardState.applying}>
+				<Button
+					variant="secondary"
+					size="sm"
+					onclick={openCreateForwardModal}
+					disabled={cardState.applying}
+				>
 					Add forward
 				</Button>
 			</ExperimentalGate>
@@ -430,7 +440,12 @@
 		</label>
 	</div>
 	<div class="dialog-actions">
-		<Button type="button" onclick={closeDeleteReservation} disabled={cardState.applying}>
+		<Button
+			variant="secondary"
+			type="button"
+			onclick={closeDeleteReservation}
+			disabled={cardState.applying}
+		>
 			Cancel
 		</Button>
 		<Button

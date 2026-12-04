@@ -686,7 +686,7 @@
 
 	.premium-note-title {
 		margin: 0 0 var(--space-1);
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 	}
 
 	.premium-note-description {

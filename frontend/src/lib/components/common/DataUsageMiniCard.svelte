@@ -140,7 +140,7 @@
 
 	.total-value {
 		font-size: var(--text-lg);
-		font-weight: 600;
+		font-weight: var(--weight-semibold);
 	}
 
 	.locked-text {
