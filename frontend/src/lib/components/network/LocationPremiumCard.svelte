@@ -1,11 +1,13 @@
 <!--
   LocationPremiumCard
 
-  Network Overview: location, subscription and system facts, one small card each.
+  Network Overview: location, subscription and system facts, one small card each. State values
+  (subscription status, firmware) are a dot plus a text label, like the other Overview cards.
 -->
 <script lang="ts">
 	import type { NetworkDetail } from '$api/types';
 	import Card from '$components/common/Card.svelte';
+	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import { formatDateTime, humanize, humanizeTier } from './overview-format.js';
 	import { networkSectionHref } from './sections/network-sections.js';
 
@@ -68,7 +70,13 @@
 			{#if network.premium_status}
 				<div>
 					<dt>Status</dt>
-					<dd>{humanize(network.premium_status)}</dd>
+					<dd>
+						<StatusBadge
+							variant="status"
+							status={network.premium_status}
+							label={humanize(network.premium_status)}
+						/>
+					</dd>
 				</div>
 			{/if}
 			<div>
@@ -94,7 +102,12 @@
 			<dd>
 				{#if network.updates}
 					<a href="{networkSectionHref(network.id, 'system')}#firmware">
-						{network.updates.has_update ? 'Update available' : 'Up to date'}
+						<StatusBadge
+							variant="status"
+							status={null}
+							tone={network.updates.has_update ? 'warning' : 'success'}
+							label={network.updates.has_update ? 'Update available' : 'Up to date'}
+						/>
 					</a>
 				{:else}
 					—

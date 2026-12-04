@@ -2,8 +2,9 @@
  * Tests for HardwareFeaturesCard.
  *
  * Coverage:
- * - read-only feature and integration values read like every other read-only row: plain "On" /
- *   "Off" / "Linked" / "Not linked" text, no status dots
+ * - feature and integration values are a dot plus a text label: "On" / "Linked" success,
+ *   "Off" / "Not linked" neutral
+ * - an unknown value renders one em dash, with no status
  */
 
 import { describe, it, expect } from 'vitest';
@@ -29,8 +30,8 @@ const network = {
 } as unknown as NetworkDetail;
 
 describe('HardwareFeaturesCard', () => {
-	it('shows feature and integration states as plain text, without status dots', () => {
-		const { container } = render(HardwareFeaturesCard, { props: { network } });
+	it('shows feature and integration states as a coloured dot plus a text label', () => {
+		render(HardwareFeaturesCard, { props: { network } });
 
 		const value = (term: string) =>
 			screen
@@ -43,6 +44,22 @@ describe('HardwareFeaturesCard', () => {
 		expect(value('Amazon account')).toBe('Linked');
 		expect(value('Alexa skill')).toBe('Not linked');
 		expect(value('HomeKit')).toBe('On');
-		expect(container.querySelector('.status, .dot, .badge')).toBeNull();
+
+		const status = (term: string) =>
+			screen.getByText(term, { selector: 'dt, dt a' }).closest('div')!.querySelector('.status');
+		expect(status('WPA3')).toHaveClass('status-success');
+		expect(status('Band steering')).toHaveClass('status-neutral');
+		expect(status('Amazon account')).toHaveClass('status-success');
+		expect(status('Alexa skill')).toHaveClass('status-neutral');
+		expect(status('WPA3')!.querySelector('.dot')).not.toBeNull();
+	});
+
+	it('renders an unknown value as one em dash, with no status', () => {
+		render(HardwareFeaturesCard, {
+			props: { network: { ...network, sqm: null } as unknown as NetworkDetail }
+		});
+		const row = screen.getByText('SQM', { selector: 'dt, dt a' }).closest('div')!;
+		expect(row.querySelector('dd')!.textContent!.trim()).toBe('—');
+		expect(row.querySelector('.status')).toBeNull();
 	});
 });

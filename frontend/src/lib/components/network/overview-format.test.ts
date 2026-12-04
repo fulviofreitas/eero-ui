@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { notificationSetting } from './overview-format';
+import { notificationSetting, onOffState } from './overview-format';
 
 describe('notificationSetting', () => {
 	it('maps known eero keys to a human label with a short description', () => {
@@ -36,5 +36,25 @@ describe('notificationSetting', () => {
 
 	it('never returns an empty label', () => {
 		expect(notificationSetting('...')).toEqual({ label: '—' });
+	});
+});
+
+describe('onOffState', () => {
+	it('is a success "On" and a neutral "Off"', () => {
+		expect(onOffState(true)).toEqual({ label: 'On', tone: 'success' });
+		expect(onOffState(false)).toEqual({ label: 'Off', tone: 'neutral' });
+	});
+
+	it('takes custom labels', () => {
+		expect(onOffState(true, 'Linked', 'Not linked')).toEqual({ label: 'Linked', tone: 'success' });
+		expect(onOffState(false, 'Linked', 'Not linked')).toEqual({
+			label: 'Not linked',
+			tone: 'neutral'
+		});
+	});
+
+	it('gives null for an unknown value', () => {
+		expect(onOffState(null)).toBeNull();
+		expect(onOffState(undefined)).toBeNull();
 	});
 });
