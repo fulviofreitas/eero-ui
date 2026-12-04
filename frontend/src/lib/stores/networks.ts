@@ -304,14 +304,14 @@ function createNetworksStore() {
 		/**
 		 * Rename a network.
 		 *
-		 * Settings-class write (plan § 5): a rename is assumed to reboot the
-		 * mesh (decision 5), so this is pessimistic, runs under the shared
-		 * per-network `settingsLock` (also used by `dns.ts` - both PUT the
-		 * same `settings` link and must never overlap), and skips the write
+		 * Settings-class write: a rename is assumed to restart the mesh, so
+		 * this is pessimistic, runs under the shared per-network
+		 * `settingsLock` (also used by `dns.ts` - both PUT the same
+		 * `settings` link and must never overlap), and skips the write
 		 * entirely - client-side, before ever touching the lock or the API -
-		 * when the requested name matches the current one. The confirmation
-		 * dialog naming the reboot lives in the calling component, matching
-		 * the DNS settings card's pattern.
+		 * when the requested name matches the current one. There is no
+		 * separate confirm dialog: the calling rename dialog shows the
+		 * restart and "not verified" notes inline, and Save writes directly.
 		 */
 		async renameNetwork(
 			networkId: string,
