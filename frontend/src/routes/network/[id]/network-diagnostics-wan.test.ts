@@ -41,9 +41,10 @@ function networkWithMode(mode: string | null) {
 }
 
 async function openDiagnostics() {
-	const Harness = (await import('./route-harness.svelte')).default;
+	const Harness = (await import('../../../../tests/utils/RouteHarness.svelte')).default;
+	const Layout = (await import('./+layout.svelte')).default;
 	const Page = (await import('./[section]/+page.svelte')).default;
-	render(Harness, { props: { Page } });
+	render(Harness, { props: { Layout, Page } });
 	await waitFor(
 		() =>
 			expect(screen.getByRole('heading', { level: 1, name: 'Home Network' })).toBeInTheDocument(),

@@ -53,9 +53,10 @@ function mockEntitlements(experimentalWrites: boolean) {
 }
 
 async function importPage() {
-	const Harness = (await import('./route-harness.svelte')).default;
+	const Harness = (await import('../../../../tests/utils/RouteHarness.svelte')).default;
+	const Layout = (await import('./+layout.svelte')).default;
 	const Page = (await import('./+page.svelte')).default;
-	return { Harness, Page };
+	return { Harness, Layout, Page };
 }
 
 async function waitForHeading() {
@@ -84,8 +85,8 @@ describe('network detail page - rename gate', () => {
 			})
 		);
 
-		const { Harness, Page } = await importPage();
-		render(Harness, { props: { Page } });
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
 		await waitForHeading();
 
 		const button = screen.getByRole('button', { name: /rename/i });
@@ -100,8 +101,8 @@ describe('network detail page - rename gate', () => {
 		mockEntitlements(true);
 		await entitlementsStore.fetch('network-123');
 
-		const { Harness, Page } = await importPage();
-		render(Harness, { props: { Page } });
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
 		await waitForHeading();
 
 		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
@@ -125,8 +126,8 @@ describe('network detail page - rename gate', () => {
 		mockEntitlements(true);
 		await entitlementsStore.fetch('network-123');
 
-		const { Harness, Page } = await importPage();
-		render(Harness, { props: { Page } });
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
 		await waitForHeading();
 
 		expect(screen.getByRole('button', { name: /rename/i })).toBeInTheDocument();
@@ -136,8 +137,8 @@ describe('network detail page - rename gate', () => {
 		mockEntitlements(true);
 		await entitlementsStore.fetch('network-123');
 
-		const { Harness, Page } = await importPage();
-		render(Harness, { props: { Page } });
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
 		await waitForHeading();
 
 		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
@@ -171,8 +172,8 @@ describe('network detail page - rename gate', () => {
 			})
 		);
 
-		const { Harness, Page } = await importPage();
-		render(Harness, { props: { Page } });
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
 		await waitForHeading();
 
 		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
@@ -200,8 +201,8 @@ describe('network detail page - rename gate', () => {
 			)
 		);
 
-		const { Harness, Page } = await importPage();
-		render(Harness, { props: { Page } });
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
 		await waitForHeading();
 
 		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
