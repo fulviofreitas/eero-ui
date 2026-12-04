@@ -36,7 +36,7 @@
 		{/if}
 		<p class="state-body">Error {page.status}</p>
 		<div class="row">
-			<a class="btn btn-primary" href="/"><Icon name="dashboard" size={16} />Back to dashboard</a>
+			<Button variant="primary" icon="dashboard" href="/">Back to dashboard</Button>
 			{#if $isAuthenticated}
 				<Button icon="search" onclick={openSearch}>Search</Button>
 			{/if}

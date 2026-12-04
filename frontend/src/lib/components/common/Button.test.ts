@@ -106,4 +106,31 @@ describe('Button', () => {
 		});
 		expect(screen.getByRole('button', { name: 'Reload list' })).toBeInTheDocument();
 	});
+
+	it('renders a link with the button classes when href is given', () => {
+		render(Button, {
+			props: {
+				href: '/',
+				variant: 'primary',
+				size: 'sm',
+				icon: 'dashboard',
+				children: label('Back to dashboard')
+			}
+		});
+		const link = screen.getByRole('link', { name: 'Back to dashboard' });
+		expect(link.tagName).toBe('A');
+		expect(link).toHaveAttribute('href', '/');
+		expect(link).toHaveClass('btn', 'btn-primary', 'btn-sm');
+		expect(link.querySelector('use')?.getAttribute('href')).toBe('#icon-dashboard');
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+
+	it('a disabled link drops its href and sets aria-disabled', () => {
+		const { container } = render(Button, {
+			props: { href: '/devices', disabled: true, children: label('Devices') }
+		});
+		const link = container.querySelector('a.btn')!;
+		expect(link).not.toHaveAttribute('href');
+		expect(link).toHaveAttribute('aria-disabled', 'true');
+	});
 });

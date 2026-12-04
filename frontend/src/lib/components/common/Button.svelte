@@ -16,10 +16,14 @@
   Icon-only buttons (no `children`) must pass `label`: it becomes the accessible name and the
   hover title. While `loading`, the button shows a spinner in place of the icon, keeps its
   label, and is disabled with `aria-busy`.
+
+  With `href` it renders a link (`<a class="btn ...">`) with the same variants and sizes, for
+  navigation that should look like a button. A disabled or loading link drops its href and sets
+  `aria-disabled`.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { HTMLButtonAttributes } from 'svelte/elements';
+	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 	import Icon from './Icon.svelte';
 	import type { IconName } from '#lib/icons/paths.js';
 
@@ -33,6 +37,8 @@
 		loading?: boolean;
 		icon?: IconName;
 		class?: string;
+		/** Renders an `<a class="btn">` to this URL instead of a `<button>`. */
+		href?: string;
 		onclick?: (event: MouseEvent) => void;
 	};
 
@@ -50,6 +56,7 @@
 		icon,
 		class: className,
 		label,
+		href,
 		onclick,
 		children,
 		...rest
@@ -57,27 +64,21 @@
 
 	const isDisabled = $derived(disabled || loading);
 	const iconOnly = $derived(!children);
+	const classes = $derived(
+		[
+			'btn',
+			`btn-${variant}`,
+			size === 'sm' && 'btn-sm',
+			iconOnly && 'btn-icon',
+			loading && 'is-loading',
+			className
+		]
+			.filter(Boolean)
+			.join(' ')
+	);
 </script>
 
-<button
-	{...rest}
-	{type}
-	class={[
-		'btn',
-		`btn-${variant}`,
-		size === 'sm' && 'btn-sm',
-		iconOnly && 'btn-icon',
-		loading && 'is-loading',
-		className
-	]
-		.filter(Boolean)
-		.join(' ')}
-	disabled={isDisabled}
-	aria-busy={loading}
-	aria-label={label ?? rest['aria-label']}
-	title={rest.title ?? (iconOnly ? label : undefined)}
-	onclick={(e) => onclick?.(e)}
->
+{#snippet content()}
 	{#if loading}
 		<span class="spinner" aria-hidden="true"></span>
 	{:else if icon}
@@ -86,4 +87,32 @@
 	{#if children}
 		{@render children()}
 	{/if}
-</button>
+{/snippet}
+
+{#if href !== undefined}
+	<a
+		{...rest as HTMLAnchorAttributes}
+		class={classes}
+		href={isDisabled ? undefined : href}
+		aria-disabled={isDisabled || undefined}
+		aria-busy={loading}
+		aria-label={label ?? rest['aria-label']}
+		title={rest.title ?? (iconOnly ? label : undefined)}
+		onclick={(e) => onclick?.(e)}
+	>
+		{@render content()}
+	</a>
+{:else}
+	<button
+		{...rest}
+		{type}
+		class={classes}
+		disabled={isDisabled}
+		aria-busy={loading}
+		aria-label={label ?? rest['aria-label']}
+		title={rest.title ?? (iconOnly ? label : undefined)}
+		onclick={(e) => onclick?.(e)}
+	>
+		{@render content()}
+	</button>
+{/if}
