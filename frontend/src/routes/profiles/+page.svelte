@@ -6,6 +6,7 @@
   page), and New profile as the page's primary action.
 -->
 <script lang="ts">
+	import { shellInventory } from '#lib/components/shell/inventory.js';
 	import { onMount } from 'svelte';
 	import { api } from '$api/client';
 	import type { ProfileSummary } from '$api/types';
@@ -145,6 +146,7 @@
 		creating = true;
 		try {
 			await api.profiles.create(name);
+			void shellInventory.refresh();
 			uiStore.success(`Profile "${name}" created`);
 			showCreateModal = false;
 			newProfileName = '';

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { shellInventory } from '#lib/components/shell/inventory.js';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -159,6 +160,7 @@
 		renaming = true;
 		try {
 			profile = await api.profiles.rename(profileId, trimmed);
+			void shellInventory.refresh();
 			uiStore.success(`Profile renamed to "${trimmed}"`);
 			showRenameModal = false;
 		} catch (err) {
@@ -178,6 +180,7 @@
 			onConfirm: async () => {
 				try {
 					await api.profiles.delete(profileId);
+					void shellInventory.refresh();
 					uiStore.success('Profile deleted');
 					goto('/profiles');
 				} catch (err) {

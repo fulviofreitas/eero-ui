@@ -2,6 +2,8 @@
  * Eero and profile lists for the shell: sidebar counts, breadcrumb names and the command
  * palette's Eeros/Profiles groups. Eeros and profiles have no app-wide store, so the shell keeps
  * one small read-only cache here, loaded once per selected network and cleared on sign-out.
+ * Pages that change an eero or profile name, or add or remove a profile, call `refresh()` after
+ * the write succeeds so the sidebar counts, breadcrumbs and palette stay current.
  * Devices come from `devicesStore`.
  */
 
@@ -54,6 +56,15 @@ function createShellInventory() {
 			);
 			pending = { networkId, promise };
 			return promise;
+		},
+
+		/**
+		 * Reload both lists for the network already cached, after a write changed a name or a
+		 * count. A no-op when nothing is cached yet.
+		 */
+		refresh(): Promise<void> {
+			const { networkId } = get(store);
+			return networkId ? this.load(networkId, true) : Promise.resolve();
 		},
 
 		clear(): void {

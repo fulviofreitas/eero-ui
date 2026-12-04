@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { shellInventory } from '#lib/components/shell/inventory.js';
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { api } from '$api/client';
@@ -209,6 +210,7 @@
 					if (eero) {
 						eero = { ...eero, location: result.location ?? location };
 					}
+					void shellInventory.refresh();
 					uiStore.success(`Eero renamed to "${result.location ?? location}"`);
 				} catch (err) {
 					uiStore.error(err instanceof Error ? err.message : 'Failed to rename eero');
