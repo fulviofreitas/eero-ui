@@ -20,6 +20,8 @@
 	import { networkPasswordStore, uiStore } from '$stores';
 	import { ApiClientError } from '$api/client';
 	import Button from '$components/common/Button.svelte';
+	import Card from '$components/common/Card.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
 
 	interface Props {
 		networkId: string;
@@ -144,43 +146,26 @@
 	}
 </script>
 
-<section class="card info-card network-password-card">
-	<h2>Network Wi-Fi Password</h2>
-
-	<div class="network-password-form">
-		<label for="network-password-input" class="sr-only">New network password</label>
-		<input
-			id="network-password-input"
-			type={showPassword ? 'text' : 'password'}
-			placeholder="New password (8-63 characters)"
-			bind:value={password}
-			disabled={passwordState.applying}
-			autocomplete="new-password"
-		/>
-		<Button
-			type="button"
-			aria-pressed={showPassword}
-			label={showPassword ? 'Hide password' : 'Show password'}
-			onclick={() => (showPassword = !showPassword)}
-		>
-			{showPassword ? 'Hide' : 'Show'}
-		</Button>
-		<Button type="button" onclick={handleGenerate} disabled={passwordState.applying}>
-			Generate
-		</Button>
-	</div>
-
-	{#if validationError}
-		<p class="network-password-error" role="alert">{validationError}</p>
-	{/if}
-	{#if submitError}
-		<p class="network-password-error" role="alert">{submitError}</p>
-	{/if}
-	{#if lastNote}
-		<p class="network-password-note" role="status">{lastNote}</p>
-	{/if}
-
-	<div class="network-password-actions">
+<Card title="Wi-Fi password" meta="Main network">
+	{#snippet actions()}
+		<SafetyTag kind="unverified" />
+	{/snippet}
+	{#snippet footer()}
+		<span class="row">
+			<Button
+				type="button"
+				variant="danger-outline"
+				onclick={requestClearPassword}
+				disabled={!canClear}
+				loading={passwordState.applying}
+				aria-describedby={canClear ? undefined : 'network-password-clear-reason'}
+			>
+				Clear password
+			</Button>
+			{#if !canClear && !passwordState.applying}
+				<span class="disabled-reason" id="network-password-clear-reason">Tick the box first</span>
+			{/if}
+		</span>
 		<Button
 			type="button"
 			variant="primary"
@@ -188,83 +173,57 @@
 			disabled={!canSet}
 			loading={passwordState.applying}
 		>
-			Set Password
+			Set password
 		</Button>
+	{/snippet}
+
+	<div class="stack">
+		<div class="field">
+			<label for="network-password-input" class="field-label">New password</label>
+			<div class="input-group">
+				<input
+					id="network-password-input"
+					class="input mono"
+					type={showPassword ? 'text' : 'password'}
+					placeholder="8–63 characters"
+					bind:value={password}
+					disabled={passwordState.applying}
+					autocomplete="new-password"
+					aria-describedby="network-password-help"
+				/>
+				<Button
+					type="button"
+					aria-pressed={showPassword}
+					label={showPassword ? 'Hide password' : 'Show password'}
+					onclick={() => (showPassword = !showPassword)}
+				>
+					{showPassword ? 'Hide' : 'Show'}
+				</Button>
+				<Button type="button" onclick={handleGenerate} disabled={passwordState.applying}>
+					Generate
+				</Button>
+			</div>
+			<p class="field-help" id="network-password-help">
+				Every device disconnects and must rejoin with the new password. The eeros do not restart.
+			</p>
+		</div>
+
+		{#if validationError}
+			<p class="field-error" role="alert">{validationError}</p>
+		{/if}
+		{#if submitError}
+			<p class="field-error" role="alert">{submitError}</p>
+		{/if}
+		{#if lastNote}
+			<p class="t-meta" role="status">{lastNote}</p>
+		{/if}
+
+		<div class="subsection">
+			<h3 class="t-eyebrow">Remove password</h3>
+			<label class="check">
+				<input type="checkbox" bind:checked={openAcknowledged} disabled={passwordState.applying} />
+				I understand clearing the password opens this network to anyone in range.
+			</label>
+		</div>
 	</div>
-
-	<div class="network-password-clear">
-		<label class="checkbox-inline">
-			<input type="checkbox" bind:checked={openAcknowledged} disabled={passwordState.applying} />
-			I understand clearing the password opens this network to anyone in range.
-		</label>
-		<Button
-			type="button"
-			variant="danger"
-			onclick={requestClearPassword}
-			disabled={!canClear}
-			loading={passwordState.applying}
-		>
-			Clear Password
-		</Button>
-	</div>
-</section>
-
-<style>
-	.info-card h2 {
-		font-size: 1rem;
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.network-password-card {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-
-	.network-password-form {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.network-password-form input {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.network-password-error {
-		color: var(--color-danger);
-		background: var(--color-danger-bg);
-		border-radius: var(--radius-md);
-		padding: var(--space-2) var(--space-3);
-		font-size: 0.875rem;
-	}
-
-	.network-password-note {
-		color: var(--color-text-secondary);
-		font-size: 0.875rem;
-	}
-
-	.network-password-actions {
-		display: flex;
-		justify-content: flex-end;
-	}
-
-	.network-password-clear {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		align-items: flex-end;
-		padding-top: var(--space-3);
-		border-top: 1px solid var(--color-border-muted);
-	}
-
-	.checkbox-inline {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.8125rem;
-		color: var(--color-text-secondary);
-	}
-</style>
+</Card>

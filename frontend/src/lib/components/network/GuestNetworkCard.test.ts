@@ -3,27 +3,27 @@ import { render, screen, fireEvent } from '@testing-library/svelte';
 import GuestNetworkCard from './GuestNetworkCard.svelte';
 
 describe('GuestNetworkCard', () => {
-	it('shows Enabled and an Disable action when the guest network is on', () => {
+	it('shows a checked switch and "Guests can join" when the guest network is on', () => {
 		render(GuestNetworkCard, { props: { enabled: true, loading: false, onToggle: () => {} } });
-		expect(screen.getByText('Enabled')).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: /Disable Guest Network/ })).toBeInTheDocument();
+		expect(screen.getByRole('switch', { name: 'Guest network' })).toBeChecked();
+		expect(screen.getByText('Guests can join')).toBeInTheDocument();
 	});
 
-	it('shows Disabled and an Enable action when the guest network is off', () => {
+	it('shows an unchecked switch when the guest network is off', () => {
 		render(GuestNetworkCard, { props: { enabled: false, loading: false, onToggle: () => {} } });
-		expect(screen.getByText('Disabled')).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: /Enable Guest Network/ })).toBeInTheDocument();
+		expect(screen.getByRole('switch', { name: 'Guest network' })).not.toBeChecked();
+		expect(screen.getByText('Guest network is off')).toBeInTheDocument();
 	});
 
-	it('calls onToggle when the action button is clicked', async () => {
+	it('calls onToggle when the switch changes', async () => {
 		const onToggle = vi.fn();
 		render(GuestNetworkCard, { props: { enabled: true, loading: false, onToggle } });
-		await fireEvent.click(screen.getByRole('button', { name: /Disable Guest Network/ }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Guest network' }));
 		expect(onToggle).toHaveBeenCalledOnce();
 	});
 
-	it('disables the button while a toggle is in flight', () => {
+	it('disables the switch while a toggle is in flight', () => {
 		render(GuestNetworkCard, { props: { enabled: true, loading: true, onToggle: () => {} } });
-		expect(screen.getByRole('button', { name: /Disable Guest Network/ })).toBeDisabled();
+		expect(screen.getByRole('switch', { name: 'Guest network' })).toBeDisabled();
 	});
 });
