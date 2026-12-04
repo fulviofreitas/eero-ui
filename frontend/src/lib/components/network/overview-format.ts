@@ -1,5 +1,26 @@
 /** Small display helpers shared by the network Overview cards. */
 
+/** A read-only on/off fact as a status: a text label and the tone of its dot. */
+export interface OnOffState {
+	label: string;
+	tone: 'success' | 'neutral';
+}
+
+/**
+ * On/off (enabled, linked, supported...) as a status for `StatusBadge variant="status"`:
+ * on is a green dot, off a grey one, each with its text label so colour is never the only
+ * cue. Off is neutral, not red: a feature that is off is a choice, not a fault. Unknown
+ * (`null`/`undefined`) gives `null`, which the cards render as one `—`.
+ */
+export function onOffState(
+	value: boolean | null | undefined,
+	onLabel = 'On',
+	offLabel = 'Off'
+): OnOffState | null {
+	if (value === null || value === undefined) return null;
+	return value ? { label: onLabel, tone: 'success' } : { label: offLabel, tone: 'neutral' };
+}
+
 export function formatDateTime(value: string | null | undefined): string {
 	if (!value) return '—';
 	const date = new Date(value);

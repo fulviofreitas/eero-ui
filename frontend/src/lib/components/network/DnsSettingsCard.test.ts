@@ -30,6 +30,7 @@ import { http, HttpResponse } from 'msw';
 import DnsSettingsCard from './DnsSettingsCard.svelte';
 import { dnsStore, uiStore, confirmDialog } from '$stores';
 import { server } from '../../../../tests/mocks/server';
+import type { DnsSettings } from '$api/types';
 
 const automaticSettings = {
 	ipv4: { mode: 'automatic' as const, servers: [] },
@@ -39,7 +40,7 @@ const automaticSettings = {
 	providers: []
 };
 
-async function renderLoaded(settings: typeof automaticSettings = automaticSettings) {
+async function renderLoaded(settings: DnsSettings = automaticSettings) {
 	server.use(http.get('/api/networks/:networkId/dns', () => HttpResponse.json(settings)));
 	const utils = render(DnsSettingsCard, { props: { networkId: 'network-123' } });
 	await waitFor(() => expect(screen.getByText('ISP DNS (default)')).toBeInTheDocument());
@@ -50,6 +51,64 @@ describe('DnsSettingsCard', () => {
 	beforeEach(() => {
 		dnsStore.clear();
 		uiStore.closeConfirm();
+	});
+
+	it("shows the ISP's resolvers in automatic mode", async () => {
+		await renderLoaded();
+
+		const row = screen.getByText('ISP upstream DNS').closest('div')!;
+		expect(row.textContent).toContain('203.0.113.1');
+	});
+
+	it('keeps the ISP upstream DNS hidden after switching to ISP DNS until the network restarts', async () => {
+		await renderLoaded({
+			...automaticSettings,
+			ipv4: { mode: 'custom', servers: ['1.1.1.1', '1.0.0.1'] },
+			parent_ips: ['1.1.1.1', '1.0.0.1']
+		});
+		server.use(
+			http.put('/api/networks/:networkId/dns', () =>
+				HttpResponse.json({
+					success: true,
+					changed: true,
+					dns: { ...automaticSettings, parent_ips: ['1.1.1.1', '1.0.0.1'] }
+				})
+			)
+		);
+
+		await fireEvent.click(screen.getByLabelText('ISP DNS (default)'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await get(confirmDialog)!.onConfirm();
+
+		await waitFor(() =>
+			expect(screen.getByText('Applying — your network will restart shortly.')).toBeInTheDocument()
+		);
+		expect(screen.queryByText('ISP upstream DNS')).not.toBeInTheDocument();
+
+		// The read after the restart fails (mesh still offline): the save's stale resolvers stay hidden.
+		server.use(http.get('/api/networks/:networkId/dns', () => HttpResponse.error()));
+		await fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+		await waitFor(() => expect(screen.getByText('ISP DNS (default)')).toBeInTheDocument());
+		expect(screen.queryByText('ISP upstream DNS')).not.toBeInTheDocument();
+
+		// Once a read succeeds, the ISP's resolvers show.
+		server.use(
+			http.get('/api/networks/:networkId/dns', () => HttpResponse.json(automaticSettings))
+		);
+		await dnsStore.fetchDns('network-123');
+		await waitFor(() => expect(screen.getByText('ISP upstream DNS')).toBeInTheDocument());
+		expect(screen.getByText('203.0.113.1')).toBeInTheDocument();
+	});
+
+	it('hides the ISP upstream DNS while custom DNS is on', async () => {
+		// eero echoes the custom servers in dns.parent.ips while custom DNS is on.
+		await renderLoaded({
+			...automaticSettings,
+			ipv4: { mode: 'custom', servers: ['1.1.1.1', '1.0.0.1'] },
+			parent_ips: ['1.1.1.1', '1.0.0.1']
+		});
+
+		expect(screen.queryByText('ISP upstream DNS')).not.toBeInTheDocument();
 	});
 
 	it('shows no footer while the form is clean', async () => {

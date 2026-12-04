@@ -3,6 +3,7 @@
  *
  * Coverage:
  * - loads and renders role, permissions, members and invites on mount
+ * - permissions sit behind a disclosure button (aria-expanded) and render grouped by area
  * - the partial note renders when any one source reports partial:true
  * - a 5xx renders ErrorState with a working retry
  * - gate-off hides every invite/admin write control
@@ -80,11 +81,60 @@ describe('MembersCard', () => {
 		expect(screen.getByText('3 permissions')).toBeInTheDocument();
 		expect(container.textContent).not.toContain('can_manage');
 
-		// Collapsed by default behind a disclosure, one <li> per permission.
-		const details = container.querySelector('details.disclosure');
-		expect(details).not.toBeNull();
-		expect(details!.hasAttribute('open')).toBe(false);
-		expect(details!.querySelectorAll('li').length).toBe(3);
+		// Collapsed by default behind a real disclosure button that controls the panel.
+		const toggle = screen.getByRole('button', { name: '3 permissions' });
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		const panel = container.querySelector(`#${toggle.getAttribute('aria-controls')}`);
+		expect(panel).not.toBeNull();
+		expect(panel!.hasAttribute('hidden')).toBe(true);
+		expect(panel!.querySelectorAll('li').length).toBe(3);
+
+		await fireEvent.click(toggle);
+		expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		expect(panel!.hasAttribute('hidden')).toBe(false);
+
+		await fireEvent.click(toggle);
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+	});
+
+	it('groups dotted permission keys by area with readable labels', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/permissions', () =>
+				HttpResponse.json({
+					permissions: {
+						network: true,
+						'network.admin_invites': true,
+						'network.subnets.guest.multi_ssid': true,
+						'network.subnets.business.bandwidth_limit': true,
+						'amazon.account': true,
+						'user.conversations_token': true,
+						'network.reboot': false
+					},
+					role: 'owner',
+					partial: false
+				})
+			)
+		);
+
+		const { container } = render(MembersCard, { props: { networkId: 'network-123' } });
+
+		const toggle = await screen.findByRole('button', { name: '6 permissions' });
+		await fireEvent.click(toggle);
+
+		const network = screen.getByRole('list', { name: /^Network/ });
+		expect(within(network).getByText('Access')).toBeInTheDocument();
+		expect(within(network).getByText('Admin invites')).toBeInTheDocument();
+		expect(screen.getByRole('list', { name: /Subnets.*Guest/ })).toHaveTextContent('Multi SSID');
+		expect(screen.getByRole('list', { name: /Subnets.*Business/ })).toHaveTextContent(
+			'Bandwidth limit'
+		);
+		expect(screen.getByRole('list', { name: /^Amazon/ })).toHaveTextContent('Account');
+		expect(screen.getByRole('list', { name: /^Your account/ })).toHaveTextContent(
+			'Conversations token'
+		);
+		// Denied permissions and raw dotted keys never render.
+		expect(container.textContent).not.toContain('Reboot');
+		expect(container.textContent).not.toMatch(/\w\.\w/);
 	});
 
 	it('renders the partial note when any one source reports partial:true', async () => {

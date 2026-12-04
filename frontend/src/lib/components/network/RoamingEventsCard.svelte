@@ -14,12 +14,14 @@
   filter" class of bug, here within a single session rather than across logout).
 
   A busy network logs hundreds of events a day, so the table shows them a page at a time
-  (newest first) with "Show more" under it. Event types use neutral tones (Move is info):
-  a disconnect is a normal event, not an error.
+  (newest first) with "Show more" under it. Event chips are colour-coded by type, always with
+  their text label (`roaming-event.ts`): Move info, Disconnect warning, Reconnect success. A
+  disconnect is a normal event, never danger red.
 -->
 <script lang="ts">
 	import { roamingStore, ROAMING_RANGE_OPTIONS } from '#lib/stores/roaming.js';
-	import type { RoamingEvent, RoamingEventType } from '#lib/api/types.js';
+	import type { RoamingEvent } from '#lib/api/types.js';
+	import { roamingEventStyle } from './roaming-event.js';
 	import Card from '#lib/components/common/Card.svelte';
 	import DataTable, { type DataTableColumn } from '#lib/components/common/DataTable.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
@@ -95,12 +97,6 @@
 
 	function retry() {
 		roamingStore.fetch(networkId, { deviceId: roamingState.deviceId });
-	}
-
-	function eventLabel(type: RoamingEventType): string {
-		if (type === 'move') return 'Move';
-		if (type === 'disconnect') return 'Disconnect';
-		return 'Reconnect';
 	}
 
 	function timeTitle(row: RoamingEvent): string {
@@ -191,7 +187,8 @@
 {/snippet}
 
 {#snippet eventCell(row: RoamingEvent)}
-	<span class="badge badge-neutral">{eventLabel(row.event_type)}</span>
+	{@const style = roamingEventStyle(row.event_type)}
+	<span class="badge badge-{style.tone}">{style.label}</span>
 {/snippet}
 
 {#snippet nodeRef(node: RoamingEvent['from_node'])}

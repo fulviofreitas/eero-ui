@@ -34,7 +34,9 @@
 	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
 	import Icon from '$components/common/Icon.svelte';
 	import RenameModal from '$components/common/RenameModal.svelte';
-	import { formatDay, humanize, humanizePermission } from './overview-format';
+	import PermissionGroups from './PermissionGroups.svelte';
+	import { formatDay, humanize } from './overview-format';
+	import { groupPermissions } from './permission-groups';
 
 	interface Props {
 		networkId: string;
@@ -50,11 +52,16 @@
 	let inviteRole = $state<'owner' | 'admin'>('admin');
 	let renamingInvite = $state<NetworkInvite | null>(null);
 
-	let enabledPermissions = $derived(
-		Object.entries(cardState.permissions)
-			.filter(([, enabled]) => enabled)
-			.map(([key]) => humanizePermission(key))
+	let permissionGroups = $derived(
+		groupPermissions(
+			Object.entries(cardState.permissions)
+				.filter(([, enabled]) => enabled)
+				.map(([key]) => key)
+		)
 	);
+	let permissionCount = $derived(permissionGroups.reduce((n, g) => n + g.count, 0));
+	let permissionsOpen = $state(false);
+	const PERMISSIONS_ID = 'members-permissions';
 
 	let hasInvites = $derived(cardState.invites.length > 0);
 
@@ -281,24 +288,27 @@
 				<div>
 					<dt>Permissions</dt>
 					<dd>
-						{#if enabledPermissions.length === 0}
+						{#if permissionCount === 0}
 							No permissions granted
 						{:else}
-							<details class="disclosure">
-								<summary>
-									{enabledPermissions.length}
-									{enabledPermissions.length === 1 ? 'permission' : 'permissions'}
-								</summary>
-								<ul class="permission-list">
-									{#each enabledPermissions as label (label)}
-										<li>{label}</li>
-									{/each}
-								</ul>
-							</details>
+							<Button
+								variant="ghost"
+								size="sm"
+								icon={permissionsOpen ? 'chevron-up' : 'chevron-down'}
+								aria-expanded={permissionsOpen}
+								aria-controls={PERMISSIONS_ID}
+								onclick={() => (permissionsOpen = !permissionsOpen)}
+							>
+								{permissionCount}
+								{permissionCount === 1 ? 'permission' : 'permissions'}
+							</Button>
 						{/if}
 					</dd>
 				</div>
 			</dl>
+			{#if permissionCount > 0}
+				<PermissionGroups id={PERMISSIONS_ID} groups={permissionGroups} hidden={!permissionsOpen} />
+			{/if}
 			{#if partial}
 				<p class="t-meta" role="note">Some data unavailable for this account.</p>
 			{/if}
@@ -378,11 +388,6 @@
 />
 
 <style>
-	.permission-list {
-		margin: var(--space-2) 0 0;
-		padding-left: var(--space-4);
-	}
-
 	.invite-form {
 		flex-wrap: wrap;
 		gap: var(--space-2);

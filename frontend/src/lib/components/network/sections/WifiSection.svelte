@@ -11,7 +11,6 @@
 	import type { NetworkPageState } from './network-context.svelte.js';
 	import NetworkPasswordCard from '../NetworkPasswordCard.svelte';
 	import GuestNetworkCard from '../GuestNetworkCard.svelte';
-	import GuestPasswordCard from '../GuestPasswordCard.svelte';
 	import SecurityWanCard from '../SecurityWanCard.svelte';
 	import RestartCallout from './RestartCallout.svelte';
 
@@ -49,13 +48,13 @@
 	<div class="span-6" id="wifi-password">
 		<NetworkPasswordCard networkId={network.id} />
 	</div>
-	<div class="span-6 stack" id="guest">
+	<div class="span-6" id="guest">
 		<GuestNetworkCard
+			networkId={network.id}
 			enabled={network.guest_network_enabled}
 			loading={guestToggleLoading}
 			onToggle={handleToggleGuestNetwork}
 		/>
-		<GuestPasswordCard networkId={network.id} />
 	</div>
 </section>
 <SecurityWanCard networkId={network.id} section="wifi" {network} />

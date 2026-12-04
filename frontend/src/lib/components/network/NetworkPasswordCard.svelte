@@ -2,12 +2,12 @@
   NetworkPasswordCard
 
   Sets/clears the network's own Wi-Fi password: `PUT/DELETE /networks/{id}/password`. Mirrors
-  `GuestPasswordCard.svelte`, adjusted for this family's own contract:
+  the password section of `GuestNetworkCard.svelte`, adjusted for this family's own contract:
 
   - Set: input + "Generate" (16 printable-ASCII characters), 8-63 chars,
     never displayed again after submit.
   - Clear: opens a danger dialog that says the network becomes OPEN, the same
-    flow as the guest password card (no separate acknowledgement checkbox).
+    flow as the guest password section (no separate acknowledgement checkbox).
   - `reboot_expected: false` - this disconnects clients while it takes
     effect but does not reboot the mesh, so a static "clients will
     reconnect" note is shown instead of a settings-class applying state.
