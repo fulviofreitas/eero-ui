@@ -9,7 +9,8 @@
   The network switcher is a native `<select>` laid over the pill, so it keeps the platform picker
   and keyboard behaviour; the pill shows the name and a text status, never a colour-only dot.
   While a settings-class write (rename, DNS, ...) is applying to the selected network, the status
-  reads "Restarting…" (warning) instead of Online/Offline: the mesh is rebooting.
+  reads "Applying…" (warning) instead of Online/Offline. It shows only while the request is in
+  flight; the restart that follows is not tracked here.
 -->
 <script lang="ts">
 	import Icon from '$components/common/Icon.svelte';
@@ -90,7 +91,7 @@
 		<div class="network-switcher">
 			<span class="switcher-name" aria-hidden="true">{selectedNetwork.name}</span>
 			{#if restarting}
-				<StatusBadge status="restarting" label="Restarting…" tone="warning" showDot={false} />
+				<StatusBadge status="applying" label="Applying…" tone="warning" showDot={false} />
 			{:else}
 				<StatusBadge status={selectedNetwork.status} showDot={false} />
 			{/if}

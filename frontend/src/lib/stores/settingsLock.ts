@@ -22,7 +22,7 @@ const applyingNetworkIds = writable<Set<string>>(new Set());
 
 /**
  * Read-only view of the network ids currently applying a settings-class
- * write, for status surfaces (the top bar's "Restarting…" badge). The lock
+ * write, for status surfaces (the top bar's "Applying…" badge). The lock
  * itself is only ever taken and released by `withSettingsLock`.
  */
 export const applyingNetworks: Readable<ReadonlySet<string>> = readonly(applyingNetworkIds);

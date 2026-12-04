@@ -50,20 +50,20 @@ describe('TopBar network pill', () => {
 		expect(switcher()).toHaveTextContent('Offline');
 	});
 
-	it('shows a warning "Restarting…" badge while the selected network applies a settings write', async () => {
+	it('shows a warning "Applying…" badge while the selected network applies a settings write', async () => {
 		render(TopBar, { props: props(home) });
 
 		let release!: () => void;
 		const pending = withSettingsLock('net-1', () => new Promise<void>((r) => (release = r)));
 
-		await waitFor(() => expect(switcher()).toHaveTextContent('Restarting…'));
+		await waitFor(() => expect(switcher()).toHaveTextContent('Applying…'));
 		expect(switcher()).not.toHaveTextContent('Online');
 		expect(switcher().querySelector('.badge-warning')).not.toBeNull();
 
 		release();
 		await pending;
 		await waitFor(() => expect(switcher()).toHaveTextContent('Online'));
-		expect(switcher()).not.toHaveTextContent('Restarting…');
+		expect(switcher()).not.toHaveTextContent('Applying…');
 	});
 
 	it('ignores a settings write on a network that is not selected', async () => {
