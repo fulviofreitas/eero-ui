@@ -19,7 +19,6 @@
 	import Icon from '$components/common/Icon.svelte';
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import EmptyState from '$components/common/EmptyState.svelte';
-	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import RenameModal, { type RenameNote } from '$components/common/RenameModal.svelte';
 	import { experimentalWrites } from '#lib/stores/entitlements.js';
 	import { humanizeRole } from '#lib/components/shell/user.js';
@@ -56,8 +55,10 @@
 	let monitorSections = $derived(NETWORK_SECTIONS.filter((s) => s.monitor));
 
 	// The network rename is the one unverified rename, and a settings-class write that restarts
-	// every eero. Both consequences are shown inline in the rename dialog, so Save performs the
-	// write directly - no second confirm. It stays behind the experimental-writes flag.
+	// every eero. Both consequences are shown inline in the rename dialog (the header carries no
+	// safety tag), so Save performs the write directly - no second confirm. It stays behind the
+	// experimental-writes flag. The Rename button does not follow the network fetch's loading
+	// state, so the header looks the same on every section while data loads or refreshes.
 	const RENAME_NOTES: RenameNote[] = [
 		{
 			kind: 'unverified',
@@ -150,19 +151,12 @@
 				Refresh
 			</Button>
 			{#if $experimentalWrites}
-				<Button
-					icon="edit"
-					onclick={() => (showRenameModal = true)}
-					disabled={networkPage.loading}
-					aria-describedby="network-rename-note"
-				>
-					Rename
-				</Button>
+				<Button icon="edit" onclick={() => (showRenameModal = true)}>Rename</Button>
 			{:else}
 				<Button
 					icon="edit"
 					disabled
-					aria-describedby="network-rename-reason network-rename-note"
+					aria-describedby="network-rename-reason"
 					title="Disabled by operator"
 				>
 					Rename
@@ -171,9 +165,6 @@
 					Disabled by operator: set EERO_DASHBOARD_EXPERIMENTAL_WRITES=true to enable.
 				</span>
 			{/if}
-			<span id="network-rename-note" title="Renaming the network restarts every eero">
-				<SafetyTag kind="restarts" />
-			</span>
 		{/snippet}
 	</PageHeader>
 
