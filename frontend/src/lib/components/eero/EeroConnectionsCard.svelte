@@ -215,12 +215,6 @@
 		padding: var(--space-4);
 	}
 
-	/* DataTable's toolbar gets the card's inset inside this flush card. */
-	.connections :global(.data-table-toolbar) {
-		margin: 0;
-		padding: var(--space-3) var(--space-4);
-	}
-
 	/* An eero can carry dozens of clients: about ten rows show, the rest scroll inside the card
 	   under the column headers (sticky within this region). */
 	.connections :global(.table-wrap) {

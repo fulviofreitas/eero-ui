@@ -34,7 +34,4 @@
 <PremiumGate feature="Data usage">
 	<DataUsageCard networkId={network.id} />
 </PremiumGate>
-<TechnicalCard
-	ids={[{ label: 'Network ID', value: network.id }]}
-	apiUrl="/api/networks/{network.id}"
-/>
+<TechnicalCard ids={[{ label: 'Network ID', value: network.id }]} />

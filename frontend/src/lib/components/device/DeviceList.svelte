@@ -794,13 +794,6 @@
 		white-space: nowrap;
 	}
 
-	/* DataTable's own toolbar (Columns, view switch) sits inside this flush card: give it the
-	   card's inset. */
-	.device-table :global(.data-table-toolbar) {
-		margin: 0;
-		padding: var(--space-3) var(--space-4);
-	}
-
 	/* Rows rendered by DataTable's `<tr class={rowClass(row)}>`: :global() because DataTable
 	   owns the element. Offline and blocked rows use secondary text (still 4.5:1, no opacity);
 	   the status cell keeps its own colours and its text label says why. */

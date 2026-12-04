@@ -187,12 +187,6 @@
 </Card>
 
 <style>
-	/* DataTable's toolbar (Columns, views) gets the card's inset inside this flush card. */
-	.devices-table :global(.data-table-toolbar) {
-		margin: 0;
-		padding: var(--space-3) var(--space-4);
-	}
-
 	/* Paused and offline rows use secondary text (no opacity, still 4.5:1); the status cell keeps
 	   its own colours and its label says why. */
 	:global(.profile-device-row.paused td:not(:has(.status))),

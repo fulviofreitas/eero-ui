@@ -83,7 +83,7 @@
 	});
 </script>
 
-<Card title="Connected clients" meta="From the built-in metrics store" class={className}>
+<Card title="Connected clients" meta="Connected clients over the selected range" class={className}>
 	{#snippet actions()}
 		<TimeRangeSelector
 			options={rangeOptions}
@@ -102,7 +102,6 @@
 		{datasets}
 		yAxisLabel="Devices"
 		showLegend={false}
-		showTitle={false}
 		height="220px"
 		{loading}
 		{error}

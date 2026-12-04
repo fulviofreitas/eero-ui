@@ -19,7 +19,8 @@
  *   Manual IP, Bridge) and derives the IP address prefix
  * - an unmodified DHCP & NAT Save is disabled and issues no request; a
  *   modified manual range issues exactly one PUT /dhcp with mode manual
- * - subnets table drops id columns
+ * - subnets table drops id columns, shows flags as plain text in one Access column, and offers
+ *   Edit/Delete in a row menu on non-main subnets (gate on)
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -143,6 +144,7 @@ describe('SecurityWanCard', () => {
 			'Internet settings',
 			'Secondary WAN access',
 			'DHCP',
+			'Subnets',
 			'Firmware',
 			'Power saving',
 			'Thread'
@@ -538,10 +540,22 @@ describe('SecurityWanCard', () => {
 		expect(subnetsSection!.querySelector('th')?.textContent?.toLowerCase()).not.toContain('id');
 	});
 
-	it('renders boolean subnet fields as badges', async () => {
+	it('renders subnet flags as plain text, merging access flags into one column', async () => {
 		server.use(
 			http.get('/api/networks/:networkId/subnets', () =>
-				HttpResponse.json({ subnets: [{ name: 'guest', enabled: true, lan_access: false }] })
+				HttpResponse.json({
+					subnets: [
+						{
+							subnet_type: 'guest_network',
+							name: 'guest',
+							enabled: true,
+							wan_access: true,
+							lan_access: false,
+							open_network: true
+						},
+						{ subnet_type: 'iot', name: 'IoT', enabled: false, wan_access: false }
+					]
+				})
 			)
 		);
 
@@ -549,10 +563,62 @@ describe('SecurityWanCard', () => {
 		await waitFor(() => expect(screen.getByText('UPnP')).toBeInTheDocument());
 
 		const subnetsSection = document.querySelector('[data-family="subnets"]')!;
-		await waitFor(() =>
-			expect(subnetsSection.querySelector('td .badge.badge-success')?.textContent).toBe('Yes')
+		await waitFor(() => expect(subnetsSection.textContent).toContain('WAN access, Open network'));
+		expect(subnetsSection.querySelector('td .badge')).toBeNull();
+		const headers = Array.from(subnetsSection.querySelectorAll('th')).map((th) =>
+			th.textContent?.trim()
 		);
-		expect(subnetsSection.querySelector('td .badge.badge-neutral')?.textContent).toBe('No');
+		expect(headers).toEqual(expect.arrayContaining(['Name', 'Type', 'Enabled', 'Access']));
+		expect(headers).not.toContain('WAN access');
+		expect(headers).not.toContain('Open network');
+		// Types read as words, so a long one wraps instead of widening the table.
+		expect(subnetsSection.textContent).toContain('Guest network');
+		expect(subnetsSection.textContent).toContain('None');
+	});
+
+	it('gate-on: each non-main subnet row has a menu that edits or deletes it', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/subnets', () =>
+				HttpResponse.json({
+					subnets: [
+						{ subnet_type: 'main', name: 'Main', enabled: true },
+						{ subnet_type: 'iot', name: 'IoT', enabled: true, wan_access: true }
+					]
+				})
+			)
+		);
+		await renderWithWrites(true);
+
+		const subnetsSection = document.querySelector<HTMLElement>('[data-family="subnets"]')!;
+		const trigger = await waitFor(() => screen.getByRole('button', { name: 'Actions for IoT' }));
+		expect(screen.queryByRole('button', { name: 'Actions for Main' })).not.toBeInTheDocument();
+		// No separate subnet picker under the table.
+		expect(subnetsSection.querySelector('select')).toBeNull();
+
+		await fireEvent.click(trigger);
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Edit/ }));
+		const dialog = await screen.findByRole('dialog');
+		expect(dialog.textContent).toContain('Restarts network');
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for IoT' }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+		const confirm = get(confirmDialog);
+		expect(confirm!.title).toMatch(/delete subnet/i);
+		expect(confirm!.details?.some((d) => /not verified end-to-end/i.test(d))).toBe(true);
+	});
+
+	it('gate-off: subnet rows have no menu', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/subnets', () =>
+				HttpResponse.json({ subnets: [{ subnet_type: 'iot', name: 'IoT', enabled: true }] })
+			)
+		);
+		await renderWithWrites(false);
+		await waitFor(() =>
+			expect(document.querySelector('[data-family="subnets"]')!.textContent).toContain('IoT')
+		);
+		expect(screen.queryByRole('button', { name: 'Actions for IoT' })).not.toBeInTheDocument();
 	});
 
 	it('gate-on: regenerating Thread credentials names the re-commissioning consequence', async () => {

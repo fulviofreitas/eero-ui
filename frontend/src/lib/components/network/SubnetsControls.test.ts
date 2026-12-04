@@ -112,6 +112,7 @@ describe('SubnetsControls', () => {
 		expect(dialog!.danger).toBe(true);
 		expect(dialog!.details?.some((d) => /restart|reboot/i.test(d))).toBe(true);
 		expect(dialog!.details?.some((d) => /lose your own connection/i.test(d))).toBe(true);
+		expect(dialog!.details?.some((d) => /not verified end-to-end/i.test(d))).toBe(true);
 		expect(receivedBody).toBeNull();
 
 		await dialog!.onConfirm();
@@ -224,10 +225,18 @@ describe('SubnetsControls', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete subnet' }));
+		// Each write control carries only the "Restarts network" tag.
+		const deleteButton = screen.getByRole('button', { name: 'Delete subnet' });
+		expect(deleteButton.parentElement!.textContent).toContain('Restarts network');
+		expect(deleteButton.parentElement!.textContent).not.toContain('Not verified');
+		const saveButton = screen.getByRole('button', { name: 'Save subnet' });
+		expect(saveButton.parentElement!.textContent).toContain('Restarts network');
+
+		await fireEvent.click(deleteButton);
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
+		expect(dialog!.details?.some((d) => /not verified end-to-end/i.test(d))).toBe(true);
 		expect(deleteCalls).toBe(0);
 
 		await dialog!.onConfirm();
@@ -251,6 +260,8 @@ describe('SubnetsControls', () => {
 		const editor = await screen.findByRole('dialog', { name: /Edit subnet IoT/ });
 		expect(editor).toBeInTheDocument();
 		expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('IoT');
+		expect(editor.textContent).toContain('Restarts network');
+		expect(editor.textContent).not.toContain('Not verified');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Save subnet' }));
 		const review = get(confirmDialog);

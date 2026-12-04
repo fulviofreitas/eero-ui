@@ -37,7 +37,7 @@
     IP shows the range fields with the mode, so that first Save is complete.
 -->
 <script lang="ts">
-	import { onMount, createRawSnippet } from 'svelte';
+	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { DataTableColumn } from '$components/common/DataTable.svelte';
 	import { securityWanStore, uiStore } from '$stores';
@@ -65,6 +65,9 @@
 	import SettingRow, { type SettingControlContext } from '$components/common/SettingRow.svelte';
 	import SafetyTag, { type SafetyKind } from '$components/common/SafetyTag.svelte';
 	import Button from '$components/common/Button.svelte';
+	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
+	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
+	import Icon from '$components/common/Icon.svelte';
 	import PowerSavingControls from './PowerSavingControls.svelte';
 	import SubnetsControls from './SubnetsControls.svelte';
 	import WanControls from './WanControls.svelte';
@@ -728,16 +731,25 @@
 
 	type SubnetRow = { fields: Record<string, unknown>; index: number };
 
-	const SUBNET_EXCLUDED_KEYS = new SvelteSet(['subnet_id', 'network_id', 'id']);
-	const SUBNET_BADGE_KEYS = new SvelteSet([
-		'enabled',
-		'wan_access',
-		'lan_access',
-		'open_network',
-		'nat_port_randomization',
-		'password_set',
-		'has_password'
+	const MAIN_SUBNET_TYPE = 'main';
+	/** Shown in their own columns (Name, Type), never as generic ones. */
+	const SUBNET_EXCLUDED_KEYS = new SvelteSet([
+		'subnet_id',
+		'network_id',
+		'id',
+		'name',
+		'subnet_type'
 	]);
+	/** Flags merged into the one "Access" column, in this order, by their readable label. */
+	const SUBNET_FLAG_LABELS: Record<string, string> = {
+		wan_access: 'WAN access',
+		lan_access: 'LAN access',
+		open_network: 'Open network',
+		dedicated_subnet: 'Dedicated subnet',
+		nat_port_randomization: 'NAT port randomization',
+		password_set: 'Password set',
+		has_password: 'Password set'
+	};
 
 	function humanizeSubnetKey(key: string): string {
 		const text = key
@@ -745,30 +757,39 @@
 			.replace(/\bpct\b/, '(%)')
 			.replace(/\bwan\b/, 'WAN')
 			.replace(/\blan\b/, 'LAN')
+			.replace(/\bnat\b/, 'NAT')
 			.replace(/\bip\b/, 'IP');
 		return text.charAt(0).toUpperCase() + text.slice(1);
+	}
+
+	/** Sentence-case words, so a long type wraps in its cell instead of widening the table. */
+	function humanizeSubnetValue(value: string): string {
+		const text = value.replace(/[_-]+/g, ' ').trim();
+		return text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : '—';
 	}
 
 	const subnetRows = $derived.by((): SubnetRow[] =>
 		(cardState.subnets?.subnets ?? []).map((fields, index) => ({ fields, index }))
 	);
 
-	/**
-	 * Compact badge cell for a boolean-ish subnet field, built with
-	 * `createRawSnippet` (raw HTML, not a full component) rather than
-	 * plain text - `DataTableColumn.render` only accepts a `Snippet<[T]>`,
-	 * so each badge column gets its own snippet closed over `key`.
-	 */
-	function subnetBadgeSnippet(key: string) {
-		return createRawSnippet<[SubnetRow]>((getRow) => ({
-			render: () => {
-				const value = getRow().fields[key];
-				const bool = typeof value === 'boolean' ? value : null;
-				const label = bool === null ? '—' : bool ? 'Yes' : 'No';
-				const cls = bool === true ? 'badge-success' : 'badge-neutral';
-				return `<span class="badge ${cls}">${label}</span>`;
-			}
-		}));
+	function subnetRowType(row: SubnetRow): string {
+		return typeof row.fields.subnet_type === 'string' ? row.fields.subnet_type : '';
+	}
+
+	function subnetRowLabel(row: SubnetRow): string {
+		const name = row.fields.name;
+		if (typeof name === 'string' && name) return name;
+		const type = subnetRowType(row);
+		return type ? humanizeSubnetValue(type) : `Subnet ${row.index + 1}`;
+	}
+
+	/** Enabled flags of a row ("WAN access, Open network"), other than `enabled` itself. */
+	function subnetAccess(row: SubnetRow, flagKeys: string[]): string {
+		const labels = new SvelteSet<string>();
+		for (const key of flagKeys) {
+			if (row.fields[key] === true) labels.add(SUBNET_FLAG_LABELS[key] ?? humanizeSubnetKey(key));
+		}
+		return labels.size > 0 ? Array.from(labels).join(', ') : 'None';
 	}
 
 	const subnetColumns = $derived.by((): DataTableColumn<SubnetRow>[] => {
@@ -778,28 +799,95 @@
 				if (!SUBNET_EXCLUDED_KEYS.has(key)) keys.add(key);
 			}
 		}
-		const columns = Array.from(keys).map((key, i) => {
-			const isBadge = SUBNET_BADGE_KEYS.has(key);
-			return {
+		const hasType = subnetRows.some((row) => subnetRowType(row) !== '');
+		// Every boolean field other than `enabled` folds into "Access"; objects are not shown.
+		const flagKeys = Array.from(keys).filter(
+			(key) =>
+				key !== 'enabled' &&
+				(key in SUBNET_FLAG_LABELS ||
+					subnetRows.some((row) => typeof row.fields[key] === 'boolean'))
+		);
+		const flagOrder = Object.keys(SUBNET_FLAG_LABELS);
+		flagKeys.sort((a, b) => {
+			const ia = flagOrder.indexOf(a);
+			const ib = flagOrder.indexOf(b);
+			return (ia < 0 ? flagOrder.length : ia) - (ib < 0 ? flagOrder.length : ib);
+		});
+		const valueKeys = Array.from(keys).filter(
+			(key) =>
+				key !== 'enabled' &&
+				!flagKeys.includes(key) &&
+				subnetRows.some((row) => {
+					const value = row.fields[key];
+					return value !== null && value !== undefined && typeof value !== 'object';
+				})
+		);
+
+		const columns: DataTableColumn<SubnetRow>[] = [
+			{ key: 'name', header: 'Name', required: true, primary: true, accessor: subnetRowLabel }
+		];
+		if (hasType) {
+			columns.push({
+				key: 'subnet_type',
+				header: 'Type',
+				accessor: (row) => humanizeSubnetValue(subnetRowType(row))
+			});
+		}
+		for (const key of valueKeys) {
+			columns.push({
 				key,
 				header: humanizeSubnetKey(key),
-				required: i === 0,
-				...(isBadge
-					? {
-							render: subnetBadgeSnippet(key)
-						}
-					: {}),
 				accessor: (row: SubnetRow) => {
 					const value = row.fields[key];
 					if (typeof value === 'boolean') return value ? 'Yes' : 'No';
 					if (value === null || value === undefined || value === '') return '—';
 					if (typeof value === 'object') return '—';
-					return String(value);
+					return key.endsWith('_type') || key.endsWith('_kind')
+						? humanizeSubnetValue(String(value))
+						: String(value);
 				}
-			};
+			});
+		}
+		if (keys.has('enabled')) {
+			columns.push({
+				key: 'enabled',
+				header: 'Enabled',
+				accessor: (row) =>
+					typeof row.fields.enabled === 'boolean' ? (row.fields.enabled ? 'Yes' : 'No') : '—'
+			});
+		}
+		if (flagKeys.length > 0) {
+			columns.push({
+				key: 'access',
+				header: 'Access',
+				accessor: (row) => subnetAccess(row, flagKeys)
+			});
+		}
+		columns.push({
+			key: 'actions',
+			header: 'Actions',
+			actions: true,
+			sortable: false,
+			render: subnetActions
 		});
-		return columns.length > 0 ? columns : [{ key: 'empty', header: 'Subnet', accessor: () => '—' }];
+		return columns;
 	});
+
+	function subnetMenu(row: SubnetRow): DropdownItem[] {
+		const type = subnetRowType(row);
+		return [
+			{ id: 'edit', label: 'Edit…', icon: 'edit', onSelect: () => subnetsControls?.edit(type) },
+			{
+				id: 'delete',
+				label: 'Delete…',
+				icon: 'trash',
+				danger: true,
+				onSelect: () => subnetsControls?.remove(type)
+			}
+		];
+	}
+
+	let subnetsControls = $state<ReturnType<typeof SubnetsControls>>();
 
 	function getSubnetRowId(row: SubnetRow): string {
 		return String(row.fields.id ?? row.fields.name ?? row.index);
@@ -931,6 +1019,23 @@
 
 	let thread = $derived(cardState.security?.thread ?? null);
 </script>
+
+{#snippet subnetActions(row: SubnetRow)}
+	{#if subnetRowType(row) && subnetRowType(row) !== MAIN_SUBNET_TYPE}
+		<ExperimentalGate silent>
+			<Dropdown
+				label="Actions for {subnetRowLabel(row)}"
+				items={subnetMenu(row)}
+				disabled={cardState.applying}
+				triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
+			>
+				{#snippet trigger()}
+					<Icon name="more-vertical" />
+				{/snippet}
+			</Dropdown>
+		</ExperimentalGate>
+	{/if}
+{/snippet}
 
 {#snippet switchControl(
 	ctx: SettingControlContext,
@@ -1331,7 +1436,7 @@
 				<SettingRow label="IPv6 name servers" help="Follows the DNS mode." readonly>
 					{#snippet value()}
 						{#if ipv6NameServers}
-							<span class="badge badge-info">{modeBadgeLabel(ipv6Mode)}</span>
+							<span>{modeBadgeLabel(ipv6Mode)}</span>
 							{#if ipv6Mode?.toLowerCase() === 'custom' && ipv6CustomServers.length > 0}
 								<span class="mono">{ipv6CustomServers.join(', ')}</span>
 							{/if}
@@ -1479,10 +1584,6 @@
 		</Card>
 
 		<Card title="Subnets" meta="The main subnet cannot be edited or deleted" flush>
-			{#snippet actions()}
-				<SafetyTag kind="restarts" />
-				<SafetyTag kind="unverified" />
-			{/snippet}
 			<div id="subnets" data-family="subnets">
 				<DataTable
 					id="network-subnets"
@@ -1493,8 +1594,9 @@
 					emptyTitle="No configured subnets"
 					showColumnToggle={false}
 				/>
-				<div class="card-body">
-					<SubnetsControls {networkId} />
+				<!-- Note-only when the gate is off (padded like a card body); otherwise just the dialogs. -->
+				<div class={$experimentalWrites ? undefined : 'card-body'}>
+					<SubnetsControls bind:this={subnetsControls} {networkId} layout="dialog" />
 				</div>
 			</div>
 		</Card>

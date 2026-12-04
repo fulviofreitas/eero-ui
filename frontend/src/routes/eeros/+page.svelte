@@ -253,10 +253,4 @@
 		flex-wrap: nowrap;
 		white-space: nowrap;
 	}
-
-	/* DataTable's toolbar (Columns, views) gets the card's inset, as on Devices. */
-	.list-card :global(.data-table-toolbar) {
-		margin: 0;
-		padding: var(--space-3) var(--space-4);
-	}
 </style>

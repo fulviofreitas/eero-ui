@@ -59,6 +59,11 @@ describe('SpeedTestHistoryCard', () => {
 		render(SpeedTestHistoryCard, { props: { networkId: 'network-123' } });
 		await waitFor(() => expect(seenLimits).toContain('10'));
 
+		// The count selector is the shared segmented control, like the time-range selectors.
+		const group = screen.getByRole('group', { name: 'Number of results' });
+		expect(group).toHaveClass('segmented');
+		expect(screen.getByRole('button', { name: '10' })).toHaveAttribute('aria-pressed', 'true');
+
 		await fireEvent.click(screen.getByRole('button', { name: '25' }));
 
 		await waitFor(() => expect(seenLimits).toContain('25'));

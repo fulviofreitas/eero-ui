@@ -382,7 +382,6 @@
 			{ label: 'Device ID', value: device.id },
 			{ label: 'Network ID', value: device.network_id }
 		]}
-		apiUrl={device.url}
 	/>
 
 	{#if device.id}

@@ -24,6 +24,8 @@
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import Button from '$components/common/Button.svelte';
 	import DataTable, { type DataTableColumn } from '$components/common/DataTable.svelte';
+	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
+	import Icon from '$components/common/Icon.svelte';
 	import { normalizeScheduleDays } from '#lib/utils/schedule-days.js';
 	import PowerSavingScheduleModal from './PowerSavingScheduleModal.svelte';
 
@@ -132,27 +134,32 @@
 			}
 		});
 	}
+
+	function scheduleMenu(schedule: PowerSavingSchedule): DropdownItem[] {
+		return [
+			{ id: 'edit', label: 'Edit…', icon: 'edit', onSelect: () => openEditModal(schedule) },
+			{
+				id: 'delete',
+				label: 'Delete…',
+				icon: 'trash',
+				danger: true,
+				onSelect: () => requestDelete(schedule)
+			}
+		];
+	}
 </script>
 
 {#snippet scheduleActions(schedule: PowerSavingSchedule)}
-	<span class="row row-actions">
-		<Button
-			variant="secondary"
-			size="sm"
-			onclick={() => openEditModal(schedule)}
-			disabled={scheduleState.applying}
-		>
-			Edit
-		</Button>
-		<Button
-			size="sm"
-			variant="danger-outline"
-			onclick={() => requestDelete(schedule)}
-			disabled={scheduleState.applying}
-		>
-			Delete
-		</Button>
-	</span>
+	<Dropdown
+		label="Actions for {scheduleLabel(schedule)}"
+		items={scheduleMenu(schedule)}
+		disabled={scheduleState.applying}
+		triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
+	>
+		{#snippet trigger()}
+			<Icon name="more-vertical" />
+		{/snippet}
+	</Dropdown>
 {/snippet}
 
 <Card
@@ -201,9 +208,3 @@
 	onClose={closeFormModal}
 	onSubmit={handleFormSubmit}
 />
-
-<style>
-	.row-actions {
-		justify-content: flex-end;
-	}
-</style>

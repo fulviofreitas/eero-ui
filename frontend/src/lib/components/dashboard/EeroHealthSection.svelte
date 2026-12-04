@@ -12,9 +12,10 @@
 	import type { DataTableColumn } from '$components/common/DataTable.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import TableViewSwitch, {
+		VIEW_SWITCH_MIN_ROWS,
 		loadTableView,
 		type TableView
-	} from '$components/common/TableViewSwitch.svelte';
+	} from '#lib/components/common/TableViewSwitch.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import Icon from '$components/common/Icon.svelte';
 	import MeshQuality from '$components/eero/MeshQuality.svelte';
@@ -72,7 +73,10 @@
 	<div class="section-header">
 		<h2 class="t-section-title" id="eero-health">Eero health</h2>
 		<div class="row">
-			<TableViewSwitch bind:view tableId={TABLE_ID} label="View for Eero health" />
+			<!-- Same threshold as DataTable's own switch: below it the three views look alike. -->
+			{#if rows.length >= VIEW_SWITCH_MIN_ROWS}
+				<TableViewSwitch bind:view tableId={TABLE_ID} label="View for Eero health" />
+			{/if}
 			<a href="/eeros" class="t-meta row">All eeros<Icon name="chevron-right" size={14} /></a>
 		</div>
 	</div>

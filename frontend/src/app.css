@@ -1635,6 +1635,17 @@ fieldset.fieldset-reset {
 .table th button:hover {
 	color: var(--color-text-primary);
 }
+/* DataTable's own toolbar (Columns, view switch) in a card with no body padding (a flush card,
+   or a table card such as the eeros list) takes the card's inset. A padded card body keeps its
+   own inset, so these never match inside one. Each selector outranks DataTable's scoped
+   `.data-table-toolbar` margin (two classes), whatever order the stylesheets load in. */
+.card:has(> .table-wrap) > .data-table-toolbar,
+.card > :not(.card-body) > .data-table-toolbar,
+.card-body.flush > .data-table-toolbar,
+.card-body.flush > * > .data-table-toolbar {
+	margin: 0;
+	padding: var(--space-3) var(--space-4);
+}
 /* .table-wrap scrolls, so it clips anything drawn outside it: rings go inside. Checkboxes keep
    the outer ring (their cells have room around them). */
 .table-wrap :is(button, a, select, [tabindex]):focus-visible {

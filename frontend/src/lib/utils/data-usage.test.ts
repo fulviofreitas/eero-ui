@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+	usagePointLabel,
 	deriveTimeSeries,
 	labelOf,
 	downloadOf,
@@ -127,5 +128,19 @@ describe('usageDeviceIdentity', () => {
 			name: 'Unknown device',
 			manufacturer: null
 		});
+	});
+});
+
+describe('usagePointLabel', () => {
+	it('labels an entry by its date and time', () => {
+		const label = usagePointLabel({ time: '2026-09-25T11:45:00.000Z', download: 1 }, 0);
+		expect(label).not.toMatch(/entry/i);
+		expect(label).toMatch(/Sep/);
+		expect(label).toMatch(/\d{1,2}:\d{2}/);
+	});
+
+	it('falls back to the entry name, then to "Period N"', () => {
+		expect(usagePointLabel({ name: 'Weekly', download: 1 }, 0)).toBe('Weekly');
+		expect(usagePointLabel({ download: 1 }, 2)).toBe('Period 3');
 	});
 });

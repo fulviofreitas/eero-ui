@@ -258,7 +258,7 @@
 {:else if eero}
 	<DetailHeader title={eeroName} {subtitle}>
 		{#snippet status()}
-			<span class="badge {eero!.is_gateway ? 'badge-info' : 'badge-outline'}">
+			<span class="badge badge-neutral">
 				{eeroRole(eero!)}
 			</span>
 			<StatusBadge status={eeroStatusKey(eero!.status)} />
@@ -300,7 +300,7 @@
 				items={[
 					{ id: 'refresh', label: 'Refresh', icon: 'refresh', onSelect: () => fetchEero(true) }
 				]}
-				triggerClass="btn"
+				triggerClass="btn btn-secondary dropdown-trigger"
 			>
 				{#snippet trigger()}
 					<Icon name="more-vertical" size={16} /> More
@@ -343,7 +343,6 @@
 			{ label: 'Eero ID', value: eero.id },
 			{ label: 'Network ID', value: $selectedNetworkId }
 		]}
-		apiUrl={eero.url}
 	/>
 
 	<EeroActionsCard

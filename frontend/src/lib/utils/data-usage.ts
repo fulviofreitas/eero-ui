@@ -8,6 +8,8 @@
  * when a usable time series cannot be derived.
  */
 
+import { formatShortDateTime } from './format-datetime.js';
+
 function pickNumber(record: Record<string, unknown>, keys: string[]): number | null {
 	for (const key of keys) {
 		const value = record[key];
@@ -77,6 +79,20 @@ export function deriveTimeSeries(values: Record<string, unknown>[]): DataUsageTi
 	download.sort((a, b) => a.x - b.x);
 	upload.sort((a, b) => a.x - b.x);
 	return { download, upload };
+}
+
+/**
+ * Heading for one usage entry shown as a record (when no chart can be drawn): the entry's date
+ * and time ("Sep 25, 11:45 AM"), else its name, else "Period N".
+ */
+export function usagePointLabel(record: Record<string, unknown>, index: number): string {
+	const at = pickTimestamp(record);
+	if (at !== null) {
+		const text = formatShortDateTime(new Date(at).toISOString());
+		if (text !== '—') return text;
+	}
+	const name = labelOf(record);
+	return name !== 'Unknown' ? name : `Period ${index + 1}`;
 }
 
 /** Best-effort label for a per-device usage row: nickname/hostname/mac/id, in that order. */

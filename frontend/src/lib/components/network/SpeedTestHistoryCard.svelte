@@ -14,7 +14,7 @@
 	import Card from '$components/common/Card.svelte';
 	import DataTable, { type DataTableColumn } from '$components/common/DataTable.svelte';
 	import ErrorState from '$components/common/ErrorState.svelte';
-	import TimeRangeSelector from '$components/common/TimeRangeSelector.svelte';
+	import SegmentedControl from '#lib/components/common/SegmentedControl.svelte';
 	import TimeSeriesChart from '#lib/components/charts/TimeSeriesChart.svelte';
 	import { seriesColor, withAlpha } from '#lib/charts/defaults.js';
 	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
@@ -27,12 +27,12 @@
 
 	let { networkId }: Props = $props();
 
-	// TimeRangeSelector is generic over `string` values (its options double as time-range
-	// literals elsewhere), so the numeric limit is round-tripped through a string here.
-	const limitOptions: { value: string; label: string }[] = [
-		{ value: '10', label: '10' },
-		{ value: '25', label: '25' },
-		{ value: '50', label: '50' }
+	// SegmentedControl is generic over `string` ids, so the numeric limit is round-tripped through
+	// a string here.
+	const limitItems: { id: string; label: string }[] = [
+		{ id: '10', label: '10' },
+		{ id: '25', label: '25' },
+		{ id: '50', label: '50' }
 	];
 
 	let cardState = $derived($speedTestHistoryStore);
@@ -148,8 +148,8 @@
 
 <Card title="Speed test history">
 	{#snippet actions()}
-		<TimeRangeSelector
-			options={limitOptions}
+		<SegmentedControl
+			items={limitItems}
 			value={String(cardState.limit)}
 			onChange={(limit) => load(Number(limit) as SpeedTestHistoryLimit)}
 			label="Number of results"
