@@ -20,7 +20,7 @@
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import EmptyState from '$components/common/EmptyState.svelte';
 	import SafetyTag from '$components/common/SafetyTag.svelte';
-	import RenameModal from '$components/common/RenameModal.svelte';
+	import RenameModal, { type RenameNote } from '$components/common/RenameModal.svelte';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import {
 		NETWORK_SECTIONS,
@@ -55,43 +55,46 @@
 	let settingsSections = $derived(NETWORK_SECTIONS.filter((s) => !s.monitor));
 	let monitorSections = $derived(NETWORK_SECTIONS.filter((s) => s.monitor));
 
-	function handleRenameNetwork(name: string) {
+	// Maintainer decision 3: the network rename is the one unverified rename, and a
+	// settings-class write (plan § 5) that restarts every eero. Both consequences are shown
+	// inline in the rename dialog, so Save performs the write directly - no second confirm.
+	const RENAME_NOTES: RenameNote[] = [
+		{
+			kind: 'unverified',
+			text: 'This change is not verified end to end; check the name after the restart.'
+		},
+		{
+			kind: 'restarts',
+			text: 'Renaming restarts every eero. You will be disconnected for a short time.'
+		}
+	];
+
+	function closeRenameModal() {
+		if (!renaming) showRenameModal = false;
+	}
+
+	async function handleRenameNetwork(name: string) {
 		const trimmed = name.trim();
 		const id = networkId;
-		if (!trimmed || !id) return;
-		showRenameModal = false;
+		if (!trimmed || !id || renaming) return;
 
-		// Settings-class write (plan § 5, decision 5): a network rename is treated as a mesh
-		// reboot. Pessimistic, behind a danger confirm naming both the reboot and the operator's
-		// own disconnection, same pattern as the DNS settings card.
-		uiStore.confirm({
-			title: 'Rename Network?',
-			message: 'Renaming your network reboots every eero to apply the new name.',
-			details: [
-				'Every eero on this network will restart, and all connected devices will lose ' +
-					'internet access for a short time.',
-				'If you are connected to this network right now, you will lose your own ' +
-					'connection while it restarts.'
-			],
-			confirmText: 'Rename & Restart Network',
-			danger: true,
-			onConfirm: async () => {
-				renaming = true;
-				try {
-					const result = await networksStore.renameNetwork(id, trimmed);
-					if (!result.changed) {
-						uiStore.info('No changes to apply.');
-						return;
-					}
-					networkPage.patch({ name: result.name });
-					uiStore.success(`Network renamed to "${result.name}"`);
-				} catch (err) {
-					uiStore.error(err instanceof Error ? err.message : 'Failed to rename network');
-				} finally {
-					renaming = false;
-				}
+		// Pessimistic: the header keeps the old name until the write succeeds, and the store's
+		// per-network settings lock refuses a second settings write while this one applies.
+		renaming = true;
+		try {
+			const result = await networksStore.renameNetwork(id, trimmed);
+			showRenameModal = false;
+			if (!result.changed) {
+				uiStore.info('No changes to apply.');
+				return;
 			}
-		});
+			networkPage.patch({ name: result.name });
+			uiStore.success(`Network renamed to "${result.name}"`);
+		} catch (err) {
+			uiStore.error(err instanceof Error ? err.message : 'Failed to rename network');
+		} finally {
+			renaming = false;
+		}
 	}
 
 	function onSectionSelect(event: Event) {
@@ -217,7 +220,8 @@
 		title="Rename Network"
 		initialValue={network.name ?? ''}
 		submitting={renaming}
-		onClose={() => (showRenameModal = false)}
+		notes={RENAME_NOTES}
+		onClose={closeRenameModal}
 		onSubmit={handleRenameNetwork}
 	/>
 {/if}
