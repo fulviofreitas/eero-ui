@@ -7,7 +7,8 @@
 
   - `variant="badge"` (default): tinted pill, for tables and headers.
   - `variant="status"`: plain dot + text, for key/value rows and dense lists.
-  - `label` overrides the derived text; `tone` overrides the derived colour.
+  - `label` overrides the derived text; `tone` overrides the derived colour. An unknown, "None"
+    or missing status is neutral grey, never info blue.
   - `size` is accepted for older call sites and ignored: there is one dot size.
 -->
 <script module lang="ts">
@@ -24,6 +25,8 @@
 		red: 'neutral',
 		inactive: 'neutral',
 		disabled: 'neutral',
+		none: 'neutral',
+		unknown: 'neutral',
 		blocked: 'danger',
 		error: 'danger',
 		failed: 'danger',
@@ -40,13 +43,17 @@
 		yellow: 'Warning'
 	};
 
-	export function statusTone(status: string): StatusTone {
-		return TONES[status.trim().toLowerCase()] ?? 'neutral';
+	/**
+	 * Tone for a status value. Anything not listed (an unknown enum, "None", an empty or missing
+	 * value) is neutral: info blue is kept for states that are actually in progress.
+	 */
+	export function statusTone(status: string | null | undefined): StatusTone {
+		return TONES[(status ?? '').trim().toLowerCase()] ?? 'neutral';
 	}
 
 	/** Sentence case, with separators turned into spaces. Empty input gives an em dash. */
-	export function statusLabel(status: string): string {
-		const normalized = status.trim().toLowerCase();
+	export function statusLabel(status: string | null | undefined): string {
+		const normalized = (status ?? '').trim().toLowerCase();
 		if (LABELS[normalized]) return LABELS[normalized];
 		const words = normalized.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 		if (!words) return '—';
@@ -64,7 +71,9 @@
 			| 'blocked'
 			| 'paused'
 			| 'warning'
-			| string;
+			| string
+			| null
+			| undefined;
 		label?: string;
 		tone?: StatusTone;
 		variant?: 'badge' | 'status';

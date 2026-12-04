@@ -62,12 +62,22 @@
 		...rest
 	}: Props = $props();
 
+	const VARIANTS: readonly ButtonVariant[] = [
+		'primary',
+		'secondary',
+		'danger',
+		'danger-outline',
+		'ghost'
+	];
+	// An empty or unknown variant (a stray `variant=""`, an old name) falls back to secondary,
+	// so a Button always gets one of the styled looks.
+	const resolvedVariant = $derived(VARIANTS.includes(variant) ? variant : 'secondary');
 	const isDisabled = $derived(disabled || loading);
 	const iconOnly = $derived(!children);
 	const classes = $derived(
 		[
 			'btn',
-			`btn-${variant}`,
+			`btn-${resolvedVariant}`,
 			size === 'sm' && 'btn-sm',
 			iconOnly && 'btn-icon',
 			loading && 'is-loading',

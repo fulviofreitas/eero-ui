@@ -14,7 +14,7 @@ describe('deriveBreadcrumbs', () => {
 		['/devices', [{ label: 'Devices' }]],
 		['/eeros', [{ label: 'Eeros' }]],
 		['/profiles', [{ label: 'Profiles' }]],
-		['/account', [{ label: 'Configure' }, { label: 'Account' }]]
+		['/account', [{ label: 'Account' }]]
 	])('%s', (path, expected) => {
 		expect(deriveBreadcrumbs(path, ctx)).toEqual(expected);
 	});
@@ -54,15 +54,26 @@ describe('deriveBreadcrumbs', () => {
 		});
 	});
 
-	it('puts Diagnostics and Roaming under Monitor', () => {
-		expect(deriveBreadcrumbs('/network/net-maple/diagnostics')).toEqual([
-			{ label: 'Monitor' },
-			{ label: 'Diagnostics' }
-		]);
-		expect(deriveBreadcrumbs('/network/net-maple/roaming')).toEqual([
-			{ label: 'Monitor' },
-			{ label: 'Roaming' }
-		]);
+	it('shows only the page name for Diagnostics and Roaming, like other top-level pages', () => {
+		expect(deriveBreadcrumbs('/network/net-maple/diagnostics')).toEqual([{ label: 'Diagnostics' }]);
+		expect(deriveBreadcrumbs('/network/net-maple/roaming')).toEqual([{ label: 'Roaming' }]);
+	});
+
+	it('never shows a sidebar group name as a crumb', () => {
+		const groups = ['Monitor', 'Inventory', 'Configure'];
+		for (const path of [
+			'/',
+			'/topology',
+			'/account',
+			'/devices',
+			'/network/net-maple/diagnostics',
+			'/network/net-maple/roaming',
+			'/network/net-maple/dns'
+		]) {
+			for (const crumb of deriveBreadcrumbs(path, ctx)) {
+				expect(groups).not.toContain(crumb.label);
+			}
+		}
 	});
 
 	it('shows an error crumb for error pages and nothing for unknown paths', () => {

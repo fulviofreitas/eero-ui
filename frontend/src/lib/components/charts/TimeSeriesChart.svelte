@@ -15,6 +15,8 @@
 		lineChartOptions,
 		onThemeChange,
 		axisFormatterFor,
+		dataSpanMs,
+		timeAxisFor,
 		type AxisFormatter
 	} from '#lib/charts/defaults.js';
 	import Skeleton from '$components/common/Skeleton.svelte';
@@ -47,7 +49,10 @@
 		yTickFormat?: AxisFormatter;
 		/** Plot height (CSS length). */
 		height?: string;
-		/** Draw `title` inside the chart (default). Off keeps it as the accessible name only. */
+		/**
+		 * Draw `title` inside the chart. Off by default: the card header already names the chart,
+		 * so `title` stays the accessible name only.
+		 */
 		showTitle?: boolean;
 	}
 
@@ -60,11 +65,18 @@
 		showLegend = true,
 		yTickFormat,
 		height = '300px',
-		showTitle = true
+		showTitle = false
 	}: Props = $props();
 
+	// The x span picks the axis unit: day labels ("Nov 27") past 24 h, times of day below.
 	const options = () =>
-		lineChartOptions({ title: showTitle ? title : '', yAxisLabel, showLegend, yTickFormat });
+		lineChartOptions({
+			title: showTitle ? title : '',
+			yAxisLabel,
+			showLegend,
+			yTickFormat,
+			xSpanMs: dataSpanMs(datasets)
+		});
 
 	let canvasElement: HTMLCanvasElement | null = null;
 	let chart: ChartJS | null = null;
@@ -89,7 +101,10 @@
 	const ariaLabel = $derived.by(() => {
 		const latest = getLatestPoint(datasets);
 		if (!latest) return `${title}: no data`;
-		const time = new Date(latest.x).toLocaleTimeString();
+		// Daily points have no meaningful time of day: name the date instead.
+		const daily = timeAxisFor(dataSpanMs(datasets)).unit === 'day';
+		const date = new Date(latest.x);
+		const time = daily ? date.toLocaleDateString() : date.toLocaleTimeString();
 		const format = yTickFormat ?? axisFormatterFor(yAxisLabel);
 		const value = format?.(latest.y) || String(latest.y);
 		return `${title}: latest ${value} at ${time}`;

@@ -3,8 +3,9 @@
 
   Shared detail-page "Technical" section (consistency pass). Replaces four bespoke copies
   (DeviceStatusCard's Technical section, EeroTechnicalCard, ProfileTechnicalCard and
-  OverviewCard's Technical section) with one component: a list of id rows plus an optional
-  API URL row. Always the last block on a detail page.
+  OverviewCard's Technical section) with one component: a list of id rows. Always the last
+  block on a detail page. API paths are a developer detail and are not shown; `apiUrl` is still
+  accepted so existing callers keep compiling, and ignored.
 -->
 <script lang="ts">
 	import InfoRow from './InfoRow.svelte';
@@ -16,10 +17,11 @@
 
 	interface Props {
 		ids: IdRow[];
+		/** @deprecated accepted and ignored: the card no longer shows an API URL row. */
 		apiUrl?: string | null;
 	}
 
-	let { ids, apiUrl = null }: Props = $props();
+	let { ids }: Props = $props();
 
 	const uid = $props.id();
 	const titleId = `technical-title-${uid}`;
@@ -33,9 +35,6 @@
 		{#each ids as row (row.label)}
 			<InfoRow label={row.label} value={row.value || '—'} mono />
 		{/each}
-		{#if apiUrl}
-			<InfoRow label="API URL" value={apiUrl} mono />
-		{/if}
 	</div>
 </section>
 

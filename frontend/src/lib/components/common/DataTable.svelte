@@ -4,7 +4,7 @@
   The one data table (app.css sections 14 and 14b). It scrolls sideways inside its card, its
   header row is sticky only from 1280 px, and it offers three views through TableViewSwitch:
   Detailed, Compact and List (default List below 768 px, remembered per table under
-  `datatable:<id>:view`). Views change presentation only: columns, sort, selection and row
+  `datatable:<id>:view`; the switch shows only from four rows). Views change presentation only: columns, sort, selection and row
   activation work the same in all three. In List, the header row stays in the DOM for screen
   readers, every cell carries its column label (`data-l`), and sort moves to a "Sort by" select.
   The primary column (the column marked `primary`, else the first) leads each list item; a
@@ -60,6 +60,9 @@
 		actions?: boolean;
 	}
 
+	/** The view switch shows from this many rows; smaller tables look alike in every view. */
+	export const VIEW_SWITCH_MIN_ROWS = 4;
+
 	/** Key of the column that leads each row in List view. */
 	export function primaryColumnKey<T>(columns: DataTableColumn<T>[]): string | undefined {
 		return (columns.find((c) => c.primary) ?? columns.find((c) => !isActionsColumn(c)))?.key;
@@ -87,7 +90,11 @@
 		label?: string;
 		/** Current view (bindable). Defaults to the stored choice, else the viewport default. */
 		view?: TableView;
-		/** Render the view switch in the table toolbar (default). Turn off to place it elsewhere. */
+		/**
+		 * Render the view switch in the table toolbar (default). Turn off to place it elsewhere.
+		 * The switch only appears from `VIEW_SWITCH_MIN_ROWS` rows: on an empty or 1-3 row table
+		 * the three views look alike, so the control is noise there.
+		 */
 		showViewSwitch?: boolean;
 		columns: DataTableColumn<T>[];
 		rows: T[];
@@ -165,6 +172,10 @@
 		onVisibleColumnsChange,
 		virtualized = false
 	}: Props = $props();
+
+	// Empty and 1-3 row tables look the same in every view: no switch there. The remembered
+	// view still applies, so a table that grows past the threshold keeps the user's choice.
+	const viewSwitchVisible = $derived(showViewSwitch && rows.length >= VIEW_SWITCH_MIN_ROWS);
 
 	function handleRowKeydown(event: KeyboardEvent, row: T) {
 		if (!onRowClick) return;
@@ -442,7 +453,7 @@
 	</label>
 {/snippet}
 
-{#if (showColumnToggle && optionalColumns.length > 0) || showViewSwitch || (view === 'list' && (sortableColumns.length > 0 || selectable))}
+{#if (showColumnToggle && optionalColumns.length > 0) || viewSwitchVisible || (view === 'list' && (sortableColumns.length > 0 || selectable))}
 	<div class="data-table-toolbar">
 		{#if view === 'list' && selectable && sortedRows.length > 0}
 			<!-- The header row is visually hidden in List view, so select-all lives here. -->
@@ -488,7 +499,7 @@
 				{/if}
 			</div>
 		{/if}
-		{#if showViewSwitch}
+		{#if viewSwitchVisible}
 			<TableViewSwitch bind:view tableId={id} label={label ? `View for ${label}` : 'Table view'} />
 		{/if}
 	</div>
