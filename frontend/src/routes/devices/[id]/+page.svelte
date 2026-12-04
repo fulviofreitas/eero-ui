@@ -242,11 +242,18 @@
 			{/if}
 		{/snippet}
 		{#snippet actions()}
-			<Button icon="edit" onclick={() => (showRenameModal = true)} disabled={actionLoading}>
+			<Button
+				variant="secondary"
+				icon="edit"
+				onclick={() => (showRenameModal = true)}
+				disabled={actionLoading}
+			>
 				Rename
 			</Button>
 			{#if device!.blocked}
-				<Button icon="check" onclick={handleUnblock} loading={actionLoading}>Unblock</Button>
+				<Button variant="secondary" icon="check" onclick={handleUnblock} loading={actionLoading}>
+					Unblock
+				</Button>
 			{:else}
 				<Button variant="danger-outline" icon="lock" onclick={handleBlock} loading={actionLoading}>
 					Block
@@ -264,7 +271,7 @@
 					},
 					{ id: 'refresh', label: 'Refresh', icon: 'refresh', onSelect: () => fetchDevice(true) }
 				]}
-				triggerClass="btn"
+				triggerClass="btn btn-secondary dropdown-trigger"
 			>
 				{#snippet trigger()}
 					<Icon name="more-vertical" size={16} /> More
@@ -351,7 +358,7 @@
 			<PremiumGroup>
 				{#if device.mac}
 					<PremiumGate feature="Data usage">
-						<div class="span-6">
+						<div class="span-6 stack">
 							<DataUsageMiniCard
 								networkId={device.network_id ?? ''}
 								entity="device"
@@ -362,7 +369,7 @@
 					</PremiumGate>
 				{/if}
 				<PremiumGate feature="Device insights">
-					<div class="span-6">
+					<div class="span-6 stack">
 						<InsightsCard scope="device" id={device.id} />
 					</div>
 				</PremiumGate>

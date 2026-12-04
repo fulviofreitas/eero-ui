@@ -143,4 +143,49 @@ describe('device detail page', () => {
 		expect(within(rates).getByText('6 Mbps')).toBeInTheDocument();
 		expect(screen.queryByText(/MBit\/s/)).toBeNull();
 	});
+
+	it('shows each identification fact once', async () => {
+		render(Page);
+		const identification = await screen.findByRole('region', { name: 'Identification' });
+		expect(within(identification).queryByText('Display name')).toBeNull();
+		expect(within(identification).getByText('Nickname')).toBeInTheDocument();
+
+		const network = screen.getByRole('region', { name: 'Network' });
+		expect(within(network).getByText('IP address')).toBeInTheDocument();
+		// ip and ipv4 are the same address: one row.
+		expect(within(network).queryByText('IPv4')).toBeNull();
+		expect(within(network).getAllByText('192.168.4.11')).toHaveLength(1);
+	});
+
+	it('gives the header More menu the same secondary button look as the other actions', async () => {
+		render(Page);
+		const heading = await screen.findByRole('heading', { level: 1, name: 'Phone' });
+		const header = heading.closest('header')!;
+		const more = within(header).getByRole('button', { name: /More/ });
+		expect(more).toHaveClass('btn', 'btn-secondary');
+		expect(within(header).getByRole('button', { name: /Rename/ })).toHaveClass('btn-secondary');
+	});
+
+	it('stretches the eero Plus usage cards to one row height', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/entitlements', () =>
+				HttpResponse.json({
+					features: [],
+					upsell_features: [],
+					is_premium: true,
+					premium_status: null,
+					capabilities: [],
+					experimental_writes: true
+				})
+			)
+		);
+		await entitlementsStore.fetch('network-123');
+		render(Page);
+		const insights = await screen.findByRole('region', { name: 'Insights' });
+		const usage = screen.getByRole('region', { name: 'Data usage' });
+		for (const card of [insights, usage]) {
+			expect(card.parentElement).toHaveClass('span-6', 'stack');
+			expect(card.parentElement!.parentElement).toHaveClass('grid');
+		}
+	});
 });
