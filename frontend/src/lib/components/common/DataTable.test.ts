@@ -180,6 +180,20 @@ describe('DataTable', () => {
 		});
 	});
 
+	it('moves focus into the Columns menu on open and back to its trigger on Escape', async () => {
+		render(DataTable, { props: { id: 'focus-test', columns, rows, getRowId } });
+		const trigger = screen.getByRole('button', { name: /columns/i });
+		expect(trigger).not.toHaveAttribute('aria-haspopup');
+		await fireEvent.click(trigger);
+		expect(trigger).toHaveAttribute('aria-expanded', 'true');
+		// Name is required (disabled), so the first checkbox that can change is IP.
+		expect(document.activeElement).toBe(screen.getByLabelText('IP'));
+
+		await fireEvent.keyDown(document, { key: 'Escape' });
+		expect(screen.queryByRole('group', { name: 'Visible columns' })).toBeNull();
+		expect(document.activeElement).toBe(trigger);
+	});
+
 	it('cannot hide a required column', async () => {
 		render(DataTable, { props: { id: 'test', columns, rows, getRowId } });
 		await fireEvent.click(screen.getByRole('button', { name: /columns/i }));
@@ -445,6 +459,33 @@ describe('DataTable', () => {
 			});
 			await fireEvent.click(screen.getByRole('checkbox', { name: 'Select row 1' }));
 			expect([...onSelectionChange.mock.lastCall![0]]).toEqual(['1']);
+		});
+
+		it('keeps hidden header controls out of the tab order in List view', async () => {
+			setWidth(390);
+			const onSelectionChange = vi.fn();
+			render(DataTable, {
+				props: { id: 'v-list-tab', columns, rows, getRowId, selectable: true, onSelectionChange }
+			});
+			const thead = screen.getByRole('table').querySelector('thead')!;
+			// Header text stays for screen readers, but nothing in the hidden row is focusable.
+			expect(within(thead).getByText('Name')).toBeInTheDocument();
+			expect(thead.querySelectorAll('button, input, select, a, [tabindex]')).toHaveLength(0);
+
+			// Select-all moves to the visible toolbar.
+			await fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+			expect([...onSelectionChange.mock.lastCall![0]]).toEqual(['1', '2']);
+		});
+
+		it('announces sort changes in a polite status region', async () => {
+			setWidth(1280);
+			render(DataTable, { props: { id: 'v-announce', columns, rows, getRowId } });
+			const status = screen.getByRole('status');
+			expect(status).toHaveTextContent('');
+			await fireEvent.click(
+				within(screen.getByRole('columnheader', { name: /^Name/ })).getByRole('button')
+			);
+			expect(status).toHaveTextContent('Sorted by Name, ascending');
 		});
 
 		it('hides the switch when showViewSwitch is false but still honours a given view', () => {

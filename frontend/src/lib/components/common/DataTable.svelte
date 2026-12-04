@@ -250,6 +250,16 @@
 			internalSortDirection = nextDirection;
 		}
 		onSort?.(nextKey, nextDirection);
+		announceSort(nextKey, nextDirection);
+	}
+
+	// Polite status text for sort changes the user makes (never for the initial order).
+	let sortAnnouncement = $state('');
+
+	function announceSort(key: string | null, direction: SortDirection) {
+		const col = key ? columns.find((c) => c.key === key) : undefined;
+		sortAnnouncement =
+			col && direction !== 'none' ? `Sorted by ${col.header}, ${direction}` : 'Default order';
 	}
 
 	// List view hides the header row visually, so sort moves to a select. Its value is
@@ -268,6 +278,7 @@
 			internalSortDirection = nextDirection;
 		}
 		onSort?.(nextKey, nextDirection);
+		announceSort(nextKey, nextDirection);
 	}
 
 	const primaryKey = $derived(primaryColumnKey(visibleColumns));
@@ -363,9 +374,22 @@
 		columnMenuOpen = false;
 	}
 
-	function handleWindowKeydown(event: KeyboardEvent) {
-		if (columnMenuOpen && event.key === 'Escape') columnMenuOpen = false;
+	function columnTrigger(): HTMLButtonElement | null | undefined {
+		return columnToggleEl?.querySelector<HTMLButtonElement>(':scope > button');
 	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (!columnMenuOpen || event.key !== 'Escape') return;
+		columnMenuOpen = false;
+		// Escape returns focus to the trigger, so keyboard users are not dropped on <body>.
+		columnTrigger()?.focus();
+	}
+
+	// Opening the menu moves focus to its first checkbox that can change.
+	$effect(() => {
+		if (!columnMenuOpen || !columnMenuEl) return;
+		columnMenuEl.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus();
+	});
 
 	// --- Sticky header: only when the table fits its card ---------------------------------
 	// From 1280 px the header row sticks under the top bar, which needs the wrapper to clip
@@ -418,8 +442,15 @@
 	</label>
 {/snippet}
 
-{#if (showColumnToggle && optionalColumns.length > 0) || showViewSwitch || (view === 'list' && sortableColumns.length > 0)}
+{#if (showColumnToggle && optionalColumns.length > 0) || showViewSwitch || (view === 'list' && (sortableColumns.length > 0 || selectable))}
 	<div class="data-table-toolbar">
+		{#if view === 'list' && selectable && sortedRows.length > 0}
+			<!-- The header row is visually hidden in List view, so select-all lives here. -->
+			<label class="check list-select-all">
+				<input type="checkbox" checked={allSelected} onchange={toggleSelectAll} />
+				<span>Select all</span>
+			</label>
+		{/if}
 		{#if view === 'list' && sortableColumns.length > 0}
 			{@render sortSelect()}
 		{/if}
@@ -428,14 +459,20 @@
 				<Button
 					size="sm"
 					icon="columns"
-					aria-haspopup="true"
 					aria-expanded={columnMenuOpen}
+					aria-controls={`${id}-columns-menu`}
 					onclick={() => (columnMenuOpen = !columnMenuOpen)}
 				>
 					Columns
 				</Button>
 				{#if columnMenuOpen}
-					<div class="menu column-menu" bind:this={columnMenuEl}>
+					<div
+						class="menu column-menu"
+						id={`${id}-columns-menu`}
+						role="group"
+						aria-label="Visible columns"
+						bind:this={columnMenuEl}
+					>
 						{#each columns as col (col.key)}
 							<label class="menu-item check">
 								<input
@@ -476,12 +513,18 @@
 				<tr>
 					{#if selectable}
 						<th class="select-col">
-							<input
-								type="checkbox"
-								checked={allSelected}
-								onchange={toggleSelectAll}
-								aria-label="Select all rows"
-							/>
+							<!-- In List view the header row is visually hidden: keep focusable controls
+							     out of it (select-all and sort move to the toolbar). -->
+							{#if view !== 'list'}
+								<input
+									type="checkbox"
+									checked={allSelected}
+									onchange={toggleSelectAll}
+									aria-label="Select all rows"
+								/>
+							{:else}
+								<span class="sr-only">Select</span>
+							{/if}
 						</th>
 					{/if}
 					{#each visibleColumns as col, colIndex (col.key)}
@@ -493,7 +536,7 @@
 							class:align-center={col.align === 'center'}
 							class:sticky-actions={stickyActionsColumn && colIndex === visibleColumns.length - 1}
 						>
-							{#if col.sortable}
+							{#if col.sortable && view !== 'list'}
 								<button type="button" onclick={() => handleSort(col)}>
 									{col.header}
 									{#if activeSortBy === col.key && activeSortDirection !== 'none'}
@@ -557,6 +600,7 @@
 		</table>
 	{/if}
 </div>
+<div class="sr-only" role="status" aria-live="polite">{sortAnnouncement}</div>
 
 <style>
 	.data-table-toolbar {
@@ -570,6 +614,10 @@
 
 	.column-toggle {
 		position: relative;
+	}
+
+	.list-select-all {
+		margin-right: auto;
 	}
 
 	.column-menu {
