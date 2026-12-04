@@ -1,5 +1,5 @@
 /**
- * Handler-coverage guard (plan § 8.2): asserts every request the `api` client
+ * Handler-coverage guard: asserts every request the `api` client
  * in `client.ts` can issue is served by a handler in `tests/mocks/handlers.ts`.
  *
  * Approach: call every leaf method on `api` (the same client every store/
@@ -13,9 +13,8 @@
  *
  * The explicit call list below is intentionally exhaustive and mirrors
  * `client.ts`'s public surface 1:1 (deliberate choice over parsing the module
- * with a bundler-level AST walk, which would be brittle and opaque to change
- * - see plan § 8.2 "parse the api object or maintain an explicit list — say
- * which"). Adding a method to `client.ts` without adding it here is caught by
+ * with a bundler-level AST walk, which would be brittle and opaque to
+ * change). Adding a method to `client.ts` without adding it here is caught by
  * `coverage.test.ts`'s companion assertion at the bottom: the call count must
  * match the number of leaf functions found by walking the `api` object.
  */

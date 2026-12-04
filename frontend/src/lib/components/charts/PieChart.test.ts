@@ -1,5 +1,5 @@
 /**
- * Tests for PieChart's skeleton-first loading (phase-6.0-revamp.md § 6.1/6.2 Tier 3, WP9).
+ * Tests for PieChart's skeleton-first loading.
  *
  * The chart shows a card skeleton only on the very first, data-less load. Once data has
  * arrived, a subsequent `loading=true` (a background refresh) keeps the existing chart on

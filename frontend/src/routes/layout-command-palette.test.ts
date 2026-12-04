@@ -1,5 +1,5 @@
 /**
- * Global ⌘K / Ctrl+K command-palette shortcut and "?" shortcuts-help wiring (WP9 § 6.2 Tier 3).
+ * Global ⌘K / Ctrl+K command-palette shortcut and "?" shortcuts-help wiring.
  * See lib/shortcuts.ts for the shared shortcut table/predicates this handler is built on.
  */
 
@@ -36,7 +36,9 @@ async function renderAuthenticatedLayout() {
 
 describe('root layout - command palette shortcut', () => {
 	beforeEach(async () => {
-		authStore.logout().catch(() => {});
+		// Awaited: a logout still in flight when the next test signs in would sign it out again
+		// mid-test (the lazily loaded shortcuts help only opens while signed in).
+		await authStore.logout().catch(() => {});
 		networksStore.clear();
 		localStorage.clear();
 		vi.clearAllMocks();

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import DeviceProfileSelector from './DeviceProfileSelector.svelte';
 
 const profiles = [
@@ -67,6 +67,45 @@ describe('DeviceProfileSelector', () => {
 		});
 		await fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'p1' } });
 		expect(onSelect).toHaveBeenCalledWith('p1', 'Kids');
+	});
+
+	it('snaps the select back to the real profile when the change fails', async () => {
+		const onSelect = vi.fn().mockResolvedValue(false);
+		render(DeviceProfileSelector, {
+			props: {
+				profileName: 'Kids',
+				profileId: 'p1',
+				profiles,
+				loadingProfiles: false,
+				changingProfile: false,
+				onSelect
+			}
+		});
+		const select = screen.getByLabelText('Profile');
+		await fireEvent.change(select, { target: { value: 'p2' } });
+		expect(onSelect).toHaveBeenCalledWith('p2', 'Guests');
+		await waitFor(() => expect(select).toHaveValue('p1'));
+	});
+
+	it('snaps back when onSelect throws, and keeps the choice when it succeeds', async () => {
+		const onSelect = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(true);
+		render(DeviceProfileSelector, {
+			props: {
+				profileName: 'Kids',
+				profileId: 'p1',
+				profiles,
+				loadingProfiles: false,
+				changingProfile: false,
+				onSelect
+			}
+		});
+		const select = screen.getByLabelText('Profile');
+		await fireEvent.change(select, { target: { value: 'p2' } });
+		await waitFor(() => expect(select).toHaveValue('p1'));
+
+		await fireEvent.change(select, { target: { value: 'p2' } });
+		await Promise.resolve();
+		expect(select).toHaveValue('p2');
 	});
 
 	it('renders the profile link only when a profile is assigned', () => {

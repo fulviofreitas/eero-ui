@@ -1,8 +1,7 @@
 <!--
   PowerSavingSchedulesCard
 
-  A network's power-saving schedules (phase-6.0-revamp.md § 5, § 7 WP8,
-  family 8): list, create, edit, delete. Sibling card next to
+  A network's power-saving schedules: list, create, edit, delete. Sibling card next to
   SecurityWanCard - NOT settings-class (own sub-resource, no documented
   reboot behaviour), unlike the power-saving enable/schedule_enabled toggle
   itself (`PowerSavingControls.svelte`, attached to the `powerThreadControls`

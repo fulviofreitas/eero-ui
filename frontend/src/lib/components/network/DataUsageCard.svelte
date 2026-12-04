@@ -1,7 +1,7 @@
 <!--
   DataUsageCard
 
-  Network Overview tab card (phase-6.0-revamp.md § 7 WP6, deliverable 7):
+  Network Overview tab card:
   totals (`GET /networks/{id}/data-usage`), a breakdown
   (`/data-usage/breakdown`) and a top-N per-device table
   (`/data-usage/devices`). Wrapped in `<PremiumGate feature="Data usage">` by

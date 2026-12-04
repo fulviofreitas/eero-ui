@@ -1,5 +1,5 @@
 /**
- * Tests for MembersCard (phase-6.0-revamp.md § 7 WP6, deliverable 10).
+ * Tests for MembersCard.
  *
  * Coverage:
  * - loads and renders role, permissions, members and invites on mount

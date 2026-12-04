@@ -1,8 +1,7 @@
 <!--
   SubnetsControls
 
-  WP8 settings-class write controls for the "subnets" family
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 9): edit and delete for
+  Settings-class write controls for the "subnets" family: edit and delete for
   non-main subnets. Attaches to SecurityWanCard's `subnetsControls` snippet
   seam.
 
@@ -23,11 +22,9 @@
 
 	interface Props {
 		networkId: string;
-		/** Suppress this control's own "disabled by operator" note - the parent card renders one summary note instead. */
-		silent?: boolean;
 	}
 
-	let { networkId, silent = false }: Props = $props();
+	let { networkId }: Props = $props();
 
 	const MAIN_SUBNET_TYPE = 'main';
 	const REBOOT_DETAILS = [
@@ -164,7 +161,7 @@
 	}
 </script>
 
-<ExperimentalGate {silent}>
+<ExperimentalGate>
 	<div class="stack">
 		{#if editableSubnets.length === 0}
 			<p class="t-meta">No other subnets to edit.</p>

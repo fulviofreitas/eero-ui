@@ -1,10 +1,9 @@
 <!--
   ExperimentalGate
 
-  Wraps an unverified or settings-class write control (plan § 5 write-safety
-  policy). Renders `children` only when the operator has set
-  `EERO_DASHBOARD_EXPERIMENTAL_WRITES=true` (surfaced via the entitlements
-  call, decision 6a); otherwise a muted note naming the env var, so the
+  Wraps an unverified or settings-class write control. Renders `children` only when the
+  operator has set `EERO_DASHBOARD_EXPERIMENTAL_WRITES=true` (surfaced via the entitlements
+  call); otherwise a muted note naming the env var, so the
   control is visibly present-but-disabled rather than silently missing.
 
   Bug-fix follow-up (maintainer screenshot, 2026-09-25): a card with several

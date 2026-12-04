@@ -1,8 +1,8 @@
 <!--
   ReservationModal
 
-  Create/edit form for a DHCP reservation (phase-6.0-revamp.md § 7 WP7,
-  family 8). Shared between "Add Reservation" and each row's "Edit" action -
+  Create/edit form for a DHCP reservation. Shared between "Add Reservation" and each row's "Edit"
+  action -
   `reservation` is `null` for create. Client-side validation mirrors the
   backend's own checks (`network-forms.ts`); the backend re-validates
   everything.

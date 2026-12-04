@@ -1,8 +1,7 @@
 <!--
   PowerSavingScheduleModal
 
-  Create/edit form for a network's power-saving schedule
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 8). Shared between "Add
+  Create/edit form for a network's power-saving schedule. Shared between "Add
   Schedule" and each row's "Edit" action - `schedule` is `null` for create.
 
   Days are capitalised full names (`Monday`..`Sunday`), which is what the

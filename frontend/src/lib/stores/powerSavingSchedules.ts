@@ -1,8 +1,7 @@
 /**
  * Power Saving Schedules Store
  *
- * A network's power-saving schedules (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 8): `GET/POST /networks/{id}/power-saving/schedules`, `PUT/DELETE
+ * A network's power-saving schedules: `GET/POST /networks/{id}/power-saving/schedules`, `PUT/DELETE
  * /networks/{id}/power-saving/schedules/{schedule_id}`.
  *
  * These are deliberately NOT settings-class (unlike the power-saving
@@ -10,7 +9,7 @@
  * under `withSettingsLock`): their own sub-resource, no documented reboot
  * behaviour. Same policy as `profileSchedules.ts` - the list itself is a
  * verified read; every write (create/update/delete) is an unverified,
- * non-settings write (plan § 5): pessimistic, gated on
+ * non-settings write: pessimistic, gated on
  * `EERO_DASHBOARD_EXPERIMENTAL_WRITES` server-side, never retried
  * (`client.ts` passes `retries: 0`). The caller (the card component) is
  * responsible for the `ConfirmDialog` naming "not verified end-to-end" -

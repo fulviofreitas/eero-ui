@@ -21,12 +21,12 @@
 	import EmptyState from '$components/common/EmptyState.svelte';
 	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import RenameModal, { type RenameNote } from '$components/common/RenameModal.svelte';
-	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
+	import { experimentalWrites } from '#lib/stores/entitlements.js';
+	import { humanizeRole } from '#lib/components/shell/user.js';
 	import {
 		NETWORK_SECTIONS,
 		findNetworkSection,
-		networkSectionHref,
-		humanizeRole
+		networkSectionHref
 	} from '#lib/components/network/sections/network-sections.js';
 	import {
 		NetworkPageState,
@@ -55,9 +55,9 @@
 	let settingsSections = $derived(NETWORK_SECTIONS.filter((s) => !s.monitor));
 	let monitorSections = $derived(NETWORK_SECTIONS.filter((s) => s.monitor));
 
-	// Maintainer decision 3: the network rename is the one unverified rename, and a
-	// settings-class write (plan § 5) that restarts every eero. Both consequences are shown
-	// inline in the rename dialog, so Save performs the write directly - no second confirm.
+	// The network rename is the one unverified rename, and a settings-class write that restarts
+	// every eero. Both consequences are shown inline in the rename dialog, so Save performs the
+	// write directly - no second confirm. It stays behind the experimental-writes flag.
 	const RENAME_NOTES: RenameNote[] = [
 		{
 			kind: 'unverified',
@@ -69,11 +69,17 @@
 		}
 	];
 
+	// The rename dialog closes if the experimental-writes gate turns off mid-edit.
+	$effect(() => {
+		if (!$experimentalWrites) showRenameModal = false;
+	});
+
 	function closeRenameModal() {
 		if (!renaming) showRenameModal = false;
 	}
 
 	async function handleRenameNetwork(name: string) {
+		if (!$experimentalWrites) return;
 		const trimmed = name.trim();
 		const id = networkId;
 		if (!trimmed || !id || renaming) return;
@@ -143,7 +149,7 @@
 			<Button icon="refresh" onclick={() => networkPage.refresh()} loading={networkPage.loading}>
 				Refresh
 			</Button>
-			<ExperimentalGate silent>
+			{#if $experimentalWrites}
 				<Button
 					icon="edit"
 					onclick={() => (showRenameModal = true)}
@@ -152,10 +158,22 @@
 				>
 					Rename
 				</Button>
-				<span id="network-rename-note" title="Renaming the network restarts every eero">
-					<SafetyTag kind="restarts" />
+			{:else}
+				<Button
+					icon="edit"
+					disabled
+					aria-describedby="network-rename-reason network-rename-note"
+					title="Disabled by operator"
+				>
+					Rename
+				</Button>
+				<span class="sr-only" id="network-rename-reason">
+					Disabled by operator: set EERO_DASHBOARD_EXPERIMENTAL_WRITES=true to enable.
 				</span>
-			</ExperimentalGate>
+			{/if}
+			<span id="network-rename-note" title="Renaming the network restarts every eero">
+				<SafetyTag kind="restarts" />
+			</span>
 		{/snippet}
 	</PageHeader>
 
@@ -215,15 +233,17 @@
 		</div>
 	</div>
 
-	<RenameModal
-		open={showRenameModal}
-		title="Rename Network"
-		initialValue={network.name ?? ''}
-		submitting={renaming}
-		notes={RENAME_NOTES}
-		onClose={closeRenameModal}
-		onSubmit={handleRenameNetwork}
-	/>
+	{#if $experimentalWrites}
+		<RenameModal
+			open={showRenameModal}
+			title="Rename Network"
+			initialValue={network.name ?? ''}
+			submitting={renaming}
+			notes={RENAME_NOTES}
+			onClose={closeRenameModal}
+			onSubmit={handleRenameNetwork}
+		/>
+	{/if}
 {/if}
 
 <style>

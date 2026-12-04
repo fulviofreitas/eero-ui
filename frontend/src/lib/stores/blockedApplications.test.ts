@@ -1,6 +1,5 @@
 /**
- * Tests for the blocked-applications store (phase-6.0-revamp.md § 7 WP7,
- * family 10).
+ * Tests for the blocked-applications store.
  *
  * Coverage:
  * - fetch loads the profile's blocked-application list

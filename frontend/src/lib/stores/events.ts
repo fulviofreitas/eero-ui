@@ -1,8 +1,8 @@
 /**
  * Network Events Store
  *
- * The network's app events, most recent first (phase-6.0-revamp.md § 7 WP6,
- * deliverable 8: `GET /networks/{id}/events?page_size&timestamp`). A single
+ * The network's app events, most recent first (`GET /networks/{id}/events?page_size&timestamp`). A
+ * single
  * per-network store (not keyed - only ever one network's Diagnostics tab is
  * mounted at a time), supporting "load older" pagination via the last
  * event's `timestamp` as the cursor, per the backend contract.

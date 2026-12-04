@@ -1,13 +1,13 @@
 <!--
   DeviceTypePicker
 
-  Device detail "Type" card (phase-6.0-revamp.md § 7 WP6, deliverable 4). A dropdown built on
+  Device detail "Type" card. A dropdown built on
   the shared Dropdown primitive, offering the union of device types currently present across the
   device list (from devicesStore) plus a small static catalogue (eero-api ships no device-type
   catalogue of its own - backend/app/routes/devices.py validates against
   `^[a-z0-9_]{1,40}$` rather than a fixed enum), plus a free-text "Custom…" entry validated by
-  that same pattern. Presentational only - the optimistic write-with-rollback (Verified, plan
-  § 5) lives in the parent route, matching DeviceProfileSelector's split.
+  that same pattern. Presentational only - the optimistic write-with-rollback (a verified
+  write) lives in the parent route, matching DeviceProfileSelector's split.
 -->
 <script lang="ts">
 	import { deviceTypeLabel } from './device-type';

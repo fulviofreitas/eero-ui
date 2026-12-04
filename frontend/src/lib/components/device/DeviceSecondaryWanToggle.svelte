@@ -1,8 +1,7 @@
 <!--
   DeviceSecondaryWanToggle
 
-  Per-device secondary-WAN-access deny toggle (phase-6.0-revamp.md § 5,
-  § 7 WP8, family 10): `PUT /devices/{id}/secondary-wan-access`. Rendered
+  Per-device secondary-WAN-access deny toggle: `PUT /devices/{id}/secondary-wan-access`. Rendered
   in the device detail page's Danger zone.
 
   Settings-class by its own SDK docstring - treated as a mesh reboot: gated

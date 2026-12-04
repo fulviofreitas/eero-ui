@@ -1,7 +1,7 @@
 <!--
   DataUsageMiniCard
 
-  Per-entity data-usage card (phase-6.0-revamp.md § 7 WP6, deliverable 7):
+  Per-entity data-usage card:
   totals + time series for a single device (`/data-usage/devices/{mac}`),
   eero (`/data-usage/eeros/{id}`) or profile (`/data-usage/profiles/{id}`).
   Shares the totals/chart-or-list rendering with `DataUsageCard`, without the

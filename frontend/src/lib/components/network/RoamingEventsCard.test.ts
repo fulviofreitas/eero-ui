@@ -1,5 +1,5 @@
 /**
- * Tests for RoamingEventsCard (eero-ui#431 WP4).
+ * Tests for RoamingEventsCard.
  *
  * Coverage:
  * - loading skeleton shown before the response resolves

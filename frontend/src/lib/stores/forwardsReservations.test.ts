@@ -1,6 +1,5 @@
 /**
- * Tests for the forwards & reservations store (phase-6.0-revamp.md § 7 WP7,
- * family 8).
+ * Tests for the forwards & reservations store.
  *
  * Coverage:
  * - fetch loads forwards and reservations together

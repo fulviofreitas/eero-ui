@@ -1,8 +1,8 @@
 /**
  * Icon path data
  *
- * Single source of truth for the icon set that replaces emoji-as-iconography across the app
- * (see .claude/tasks/phase-6.0-revamp.md § 6.2 Tier 1). Every icon is a hand-authored 24x24
+ * Single source of truth for the icon set that replaces emoji-as-iconography across the app.
+ * Every icon is a hand-authored 24x24
  * stroke outline (`stroke="currentColor"`, `fill="none"`), so status colour tokens apply via
  * `color`. No icon library is used or added as a dependency.
  *
@@ -102,11 +102,11 @@ export const ICON_PATHS: Record<string, string> = {
 	inbox: 'M3 12h4l2 4h6l2-4h4M5 5h14l2 7v7H3v-7z',
 	copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
 	search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
-	// A9 (WP9 a11y fix): replaces bare ▶/⏸ glyphs inside button labels.
+	// Replaces bare ▶/⏸ glyphs inside button labels, which screen readers announce poorly.
 	play: 'M6 4l14 8-14 8z',
 	pause: 'M6 4h4v16H6zM14 4h4v16h-4z',
 
-	// Shell navigation and user menu (from the approved mockup icon set)
+	// Shell navigation and user menu
 	activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
 	shuffle: 'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5',
 	'log-out': 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',

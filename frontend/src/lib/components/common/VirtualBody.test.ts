@@ -1,5 +1,5 @@
 /**
- * Tests for VirtualBody (WP9 § 6.2 Tier 4). Rendered inside a real `<table>` (as DataTable's
+ * Tests for VirtualBody. Rendered inside a real `<table>` (as DataTable's
  * `body` escape hatch does) since `<tr>`/`<td>` accessible roles need a table context, and the
  * `.table-wrapper` ancestor VirtualBody looks for via `closest()` as its scroll container.
  *

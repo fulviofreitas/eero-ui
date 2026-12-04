@@ -18,7 +18,7 @@ interface AuthState {
 	 * Why the session is not authenticated: `"expired"` when a previously
 	 * valid token was rejected by the eero cloud, `"none"` when no session
 	 * was ever established, `null` while authenticated. Lets the login page
-	 * show "your session expired" instead of the bare login form (plan § 4.1).
+	 * show "your session expired" instead of the bare login form.
 	 */
 	reason: 'none' | 'expired' | null;
 	userEmail: string | null;
@@ -231,8 +231,8 @@ export const authReason = derived(authStore, ($auth) => $auth.reason);
 export const marketingEmailsConsent = derived(authStore, ($auth) => $auth.marketingEmailsConsent);
 
 // Listen for 401 events from API client. `checkStatus()` re-probes
-// `/auth/status`, which the backend now clears the token before answering
-// (plan § 4.1), so this settles once and does not loop: the follow-up
+// `/auth/status`, which the backend now clears the token before answering,
+// so this settles once and does not loop: the follow-up
 // `/auth/status` truthfully reports `authenticated: false`, never a second
 // 401. The layout's existing redirect-when-unauthenticated takes the user to
 // `/login`; the login page reads `authReason` to show the "session expired"

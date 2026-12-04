@@ -1,5 +1,5 @@
 /**
- * Tests for EventsCard (phase-6.0-revamp.md § 7 WP6, deliverable 8).
+ * Tests for EventsCard.
  *
  * Coverage:
  * - loads and renders events on mount

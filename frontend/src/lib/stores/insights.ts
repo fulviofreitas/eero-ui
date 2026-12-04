@@ -1,9 +1,9 @@
 /**
  * Insights Store
  *
- * Network/device/profile insights time series (phase-6.0-revamp.md § 7 WP6,
- * deliverable 6: `GET /{networks,devices,profiles}/{id}/insights`). One store
- * keyed by `scope:id` (plan § 7 WP6) since InsightsCard is mounted up to
+ * Network/device/profile insights time series (`GET /{networks,devices,profiles}/{id}/insights`).
+ * One store
+ * keyed by `scope:id` since InsightsCard is mounted up to
  * three times at once (network Overview tab, device detail, profile detail),
  * each tracking its own insight type / time range independently - the same
  * keyed-map pattern as `speedTestFor` in stores/networks.ts.
@@ -48,7 +48,7 @@ function keyOf(scope: InsightScope, id: string): string {
 	return `${scope}:${id}`;
 }
 
-/** `range` -> {cadence, windowMs}, per the plan's stated widget behaviour. */
+/** `range` -> {cadence, windowMs}: the sample cadence and time window each range shows. */
 function windowFor(range: InsightRange): { cadence: InsightCadence; windowMs: number } {
 	switch (range) {
 		case '24h':

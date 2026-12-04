@@ -1,5 +1,5 @@
 /**
- * Tests for DeviceRow.svelte's action menu (plan § 5, § 8.2, WP5 A6):
+ * Tests for DeviceRow.svelte's action menu:
  * - Block is pessimistic and unverified: the confirm dialog it queues via
  *   `uiStore.confirm()` carries wording that says so, so an operator isn't
  *   left assuming the write is as trustworthy as unblock/rename.

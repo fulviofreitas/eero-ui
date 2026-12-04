@@ -1,5 +1,5 @@
 /**
- * Tests for GuestPasswordCard (phase-6.0-revamp.md § 7 WP6, deliverable 2).
+ * Tests for GuestPasswordCard.
  *
  * Coverage:
  * - shows has_password status once loaded

@@ -1,8 +1,7 @@
 <!--
   NetworkPasswordCard
 
-  Sets/clears the network's own Wi-Fi password (phase-6.0-revamp.md § 5,
-  § 7 WP8, family 12): `PUT/DELETE /networks/{id}/password`. Mirrors
+  Sets/clears the network's own Wi-Fi password: `PUT/DELETE /networks/{id}/password`. Mirrors
   `GuestPasswordCard.svelte`, adjusted for this family's own contract:
 
   - Set: input + "Generate" (16 printable-ASCII characters), 8-63 chars,

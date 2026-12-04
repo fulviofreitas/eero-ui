@@ -15,7 +15,7 @@ export interface AuthStatus {
 	/**
 	 * Why `authenticated` is false. `null` when authenticated, `"none"` when
 	 * no session was ever established, `"expired"` when the stored token was
-	 * rejected by the eero cloud (§ 4.1 of the 6.0 revamp plan).
+	 * rejected by the eero cloud.
 	 */
 	reason: 'none' | 'expired' | null;
 	preferred_network_id: string | null;
@@ -175,7 +175,7 @@ export interface NetworkRenameRequest {
 }
 
 // ============================================
-// Guest network password (phase-6.0-revamp.md WP6, deliverable 2)
+// Guest network password
 //
 // The eero cloud API never returns the raw guest password - only whether one
 // is currently set - so `has_password` is the only thing this UI can ever
@@ -194,7 +194,7 @@ export interface GuestPasswordResponse {
 }
 
 // ============================================
-// Network scan (phase-6.0-revamp.md WP6, deliverable 6)
+// Network scan
 //
 // Unfixtured upstream - each entry's shape is not guaranteed, so this is
 // rendered defensively via GenericRecordList rather than a typed model.
@@ -209,9 +209,9 @@ export interface NetworkRenameResponse {
 	/**
 	 * Whether the name actually changed on the eero cloud. `false` means the
 	 * backend's no-op guard skipped the write entirely (the requested name
-	 * matched the current one) - the settings-class contract in plan § 5, the
+	 * matched the current one) - the settings-class contract, the
 	 * same shape as `DnsUpdateResponse.changed`. A network rename is treated
-	 * as a mesh reboot (decision 5), so this flag is what lets the store
+	 * as a mesh reboot, so this flag is what lets the store
 	 * avoid rebooting the network for nothing.
 	 */
 	changed: boolean;
@@ -270,7 +270,7 @@ export type DnsFieldName = 'ipv4Primary' | 'ipv4Secondary' | 'ipv6Primary' | 'ip
  * Single normalised speed-test result shape returned by the backend.
  *
  * `run_speed_test` on eero-api v8 returns 202 with `data: null` - the result
- * itself is never in the POST response. Per plan decision 4, `POST
+ * itself is never in the POST response, so `POST
  * /networks/{id}/speedtest` now only kicks the test off (`{status:
  * 'started'}`); the result is fetched separately via
  * `GET /networks/{id}/speedtests?limit=1` and compared against the time the
@@ -301,7 +301,7 @@ export interface SpeedTestStartResponse {
 // Entitlements
 //
 // One call per network gates every premium-only card (insights, data usage)
-// and every WP7/WP8 unverified/settings-class write control behind the
+// and every unverified/settings-class write control behind the
 // `EERO_DASHBOARD_EXPERIMENTAL_WRITES` operator flag. `features`,
 // `upsell_features` and `capabilities` element shape is undocumented upstream
 // (eero-api v8.0.3) - treat elements defensively (see entitlements.ts).
@@ -579,15 +579,15 @@ export interface EeroConnection {
 }
 
 /**
- * An eero's client connections (phase-6.0-revamp.md WP6, deliverable 5).
+ * An eero's client connections.
  */
 export interface EeroConnectionsResponse {
 	connections: EeroConnection[];
 }
 
 /**
- * Eero location rename (phase-6.0-revamp.md § 7 WP7 follow-up (c)).
- * Unverified, non-settings write (§ 5) - the SDK's own docstring says
+ * Eero location rename.
+ * Unverified, non-settings write - the SDK's own docstring says
  * `set_location` "has not been confirmed against a live network". Read-first
  * with a skip-when-unchanged no-op guard server-side (`changed: false`).
  */
@@ -657,7 +657,7 @@ export interface ProfileRenameRequest {
 
 /**
  * Discriminates the kind of failure a non-2xx response represents, mirroring
- * the SDK exception mapping in plan § 3.4. Present only for the exception
+ * the backend's SDK exception mapping. Present only for the exception
  * classes that carry a machine-readable type; a plain 500/503/etc has none.
  */
 export type ApiErrorType =
@@ -697,17 +697,16 @@ export interface HealthStatus {
 	eero_client_version: string;
 	/**
 	 * Whether `EERO_DASHBOARD_EXPERIMENTAL_WRITES` is enabled on this
-	 * deployment (decision 6a). Replaces `exporter_version`, which no longer
-	 * exists now that the embedded exporter process is gone (§ 2.4).
+	 * deployment. Replaces `exporter_version`, which no longer
+	 * exists now that the embedded exporter process is gone.
 	 *
-	 * Not yet consumed by the UI - gating the unverified / settings-class
-	 * write surfaces on this flag lands in WP7/WP8, not here.
+	 * The UI gates its unverified and settings-class write controls on it.
 	 */
 	experimental_writes: boolean;
 }
 
 // ============================================
-// Insights (phase-6.0-revamp.md § 7 WP6, deliverable 6)
+// Insights
 //
 // Shared shape across `GET /networks/{id}/insights`, `/devices/{id}/insights`
 // and `/profiles/{id}/insights` (backend/app/routes/networks.py:2845-2915,
@@ -738,7 +737,7 @@ export interface InsightsResponse {
 }
 
 // ============================================
-// Data usage (phase-6.0-revamp.md § 7 WP6, deliverable 7)
+// Data usage
 //
 // `values`/`raw` are intentionally loose - the upstream shape is undocumented
 // beyond the common `download`/`upload` key spellings the backend normalizes
@@ -755,7 +754,7 @@ export interface DataUsageResponse {
 }
 
 // ============================================
-// Events + channel utilisation (phase-6.0-revamp.md § 7 WP6, deliverable 8)
+// Events + channel utilisation
 // ============================================
 
 export interface AppEventsResponse {
@@ -769,7 +768,7 @@ export type ChannelUtilizationBand =
 export type ChannelUtilizationResponse = Record<string, unknown>;
 
 // ============================================
-// Members / permissions / invites (phase-6.0-revamp.md § 7 WP6, deliverable 10)
+// Members / permissions / invites
 //
 // Mirrors backend/app/routes/networks.py:3271-3392. `partial: true` on any of
 // the three means the account received a 403 for that one call (fails soft,
@@ -806,8 +805,8 @@ export interface NetworkInvitesResponse {
 	partial: boolean;
 }
 
-// ---- Members / invites writes (phase-6.0-revamp.md § 7 WP7, family 2) ----
-// Unverified, non-settings writes (§ 5). `promote_member`/`remove_admin`
+// ---- Members / invites writes ----
+// Unverified, non-settings writes. `promote_member`/`remove_admin`
 // are NOT wired to any control this pass - `NetworkMember` (above) carries
 // no id (allowlisted server-side to name/role/status only), so there is no
 // non-secret handle to promote/demote a specific member by. `createInvite`/
@@ -828,10 +827,10 @@ export interface InviteUpdateRequest {
 }
 
 // ============================================
-// Profile schedules (phase-6.0-revamp.md § 7 WP7, family 1)
+// Profile schedules
 //
 // Mirrors backend/app/routes/profiles.py `ScheduleSummary`. Unverified,
-// non-settings writes (§ 5) - create/update/delete/clear/bedtime all sit
+// non-settings writes - create/update/delete/clear/bedtime all sit
 // behind `EERO_DASHBOARD_EXPERIMENTAL_WRITES`; the list itself is a
 // verified read and is never gated.
 // ============================================
@@ -873,7 +872,7 @@ export interface ClearSchedulesResponse {
 }
 
 // ============================================
-// Backup internet (phase-6.0-revamp.md § 7 WP6, deliverable 11)
+// Backup internet
 //
 // Mirrors backend/app/routes/networks.py:3400-3507. Plus-gated; each field is
 // fetched independently server-side and fails soft to `null`/`[]`.
@@ -886,8 +885,8 @@ export interface BackupInternetStatus {
 }
 
 /**
- * Backup-internet toggle (phase-6.0-revamp.md § 7 WP7, family 11).
- * Unverified, non-settings write (§ 5), Plus-gated; read-first with a
+ * Backup-internet toggle.
+ * Unverified, non-settings write, Plus-gated; read-first with a
  * skip-when-unchanged no-op guard server-side (`changed: false`).
  */
 export interface BackupInternetToggleResponse {
@@ -911,7 +910,7 @@ export interface BackupAccessPointsResponse {
 }
 
 // ============================================
-// Security / WAN (phase-6.0-revamp.md § 7 WP6, deliverable 12)
+// Security / WAN
 //
 // Mirrors backend/app/routes/networks.py:3515-3692. Every field on
 // `SecuritySettingsResponse` is fetched from its own SDK call server-side and
@@ -997,8 +996,8 @@ export interface AdvancedNetworkSettings {
 }
 
 /**
- * DDNS toggle (phase-6.0-revamp.md § 7 WP7, family 4). Unverified,
- * non-settings write (§ 5); no dedicated getter exists, so the backend's
+ * DDNS toggle. Unverified,
+ * non-settings write; no dedicated getter exists, so the backend's
  * no-op guard reads the network envelope's own `ddns` field - same
  * `changed: false` shape as `BackupInternetToggleResponse`.
  */
@@ -1013,11 +1012,10 @@ export interface DdnsUpdateResultResponse {
 }
 
 // ============================================
-// Notifications (phase-6.0-revamp.md § 7 WP6, deliverable 13)
+// Notifications
 //
 // Mirrors backend/app/routes/networks.py:3924-3987. Editing `settings` is
-// gated behind `EERO_DASHBOARD_EXPERIMENTAL_WRITES` and lands in WP7 - this
-// WP only reads.
+// gated behind `EERO_DASHBOARD_EXPERIMENTAL_WRITES`.
 // ============================================
 
 export interface NetworkNotificationsResponse {
@@ -1030,8 +1028,8 @@ export interface NotificationHistoryResponse {
 }
 
 /**
- * Notification settings write (phase-6.0-revamp.md § 7 WP7, family 3).
- * Unverified, non-settings write (§ 5); the backend validates every key in
+ * Notification settings write.
+ * Unverified, non-settings write; the backend validates every key in
  * `settings` against the network's *current* setting keys and merges rather
  * than replacing wholesale - callers always send the full map read-first
  * from the store. Unlike `DdnsUpdateResultResponse`/`BackupInternetToggleResponse`,
@@ -1043,10 +1041,10 @@ export interface NotificationSettingsUpdateRequest {
 }
 
 // ============================================
-// Backup access points writes (phase-6.0-revamp.md § 7 WP7, family 5)
+// Backup access points writes
 //
 // Mirrors backend/app/routes/networks.py:4276-4521. Unverified, non-settings
-// writes (§ 5); the AP's own password is write-only through this API - it is
+// writes; the AP's own password is write-only through this API - it is
 // accepted on create/update but never echoed back in `BackupAccessPoint`.
 // ============================================
 
@@ -1084,10 +1082,10 @@ export interface BackupSsidDiscoveryResponse {
 }
 
 // ============================================
-// Node/port actions (phase-6.0-revamp.md § 7 WP7, family 6)
+// Node/port actions
 //
 // Mirrors backend/app/routes/eeros.py:704-895. Unverified, non-settings
-// writes (§ 5); `PORT_ACTIONS`/`NODE_ACTIONS` mirror the backend's own
+// writes; `PORT_ACTIONS`/`NODE_ACTIONS` mirror the backend's own
 // allowlists so an invalid action is rejected client-side before any request.
 // ============================================
 
@@ -1130,10 +1128,10 @@ export interface PortActionResponse {
 }
 
 // ============================================
-// Thread write (phase-6.0-revamp.md § 7 WP7, family 7)
+// Thread write
 //
 // Mirrors backend/app/routes/networks.py:3819-3920. Unverified, non-settings
-// write (§ 5); read-compare-skip discipline via `get_thread` - the SDK's own
+// write; read-compare-skip discipline via `get_thread` - the SDK's own
 // docstring says the write "has not been confirmed against a live network".
 // ============================================
 
@@ -1149,10 +1147,10 @@ export interface ThreadUpdateResponse {
 }
 
 // ============================================
-// Forwards and reservations (phase-6.0-revamp.md § 7 WP7, family 8)
+// Forwards and reservations
 //
 // Mirrors backend/app/routes/networks.py:4524-4943. Unverified, non-settings
-// writes (§ 5); client-side validation mirrors the backend's own checks
+// writes; client-side validation mirrors the backend's own checks
 // (ports 1-65535, private IPv4, lowercase colon-separated MAC).
 // ============================================
 
@@ -1215,9 +1213,9 @@ export interface ReservationUpdateRequest {
 }
 
 // ============================================
-// Account profile (phase-6.0-revamp.md § 7 WP7, family 9)
+// Account profile
 //
-// Every write here is unverified, non-settings (plan § 5). The name/consents
+// Every write here is unverified, non-settings. The name/consents
 // writes are gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`; email/phone and
 // their `/verify` counterparts are gated on THAT flag AND
 // `EERO_DASHBOARD_ACCOUNT_IDENTITY_WRITES` independently (backend/app/
@@ -1258,10 +1256,9 @@ export interface SmsCountriesResponse {
 }
 
 // ============================================
-// Content filter / blocked applications (phase-6.0-revamp.md § 7 WP7, family
-// 10). Premium (Plus/Secure) - a 402 surfaces via
+// Content filter / blocked applications. Premium (Plus/Secure) - a 402 surfaces via
 // `ApiClientError.type === 'premium_required'`. Every write is unverified,
-// non-settings (plan § 5), gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`.
+// non-settings, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`.
 // List element shapes are undocumented upstream and rendered defensively.
 // ============================================
 
@@ -1344,7 +1341,7 @@ export interface SetProfileContentFiltersResponse {
 }
 
 // ============================================
-// WP8: settings-class write controls (phase-6.0-revamp.md § 5, § 7 WP8)
+// Settings-class write controls
 //
 // Mirrors backend/app/routes/networks.py (SQM/DHCP/connection-mode/NAT
 // randomization/WPA3/security-envelope/MLO/fast-transition/passpoint/
@@ -1490,8 +1487,8 @@ export interface ProxiedNodesUpdateResponse {
 }
 
 // ============================================
-// WP8 part 2: power saving, subnets, WAN, firmware, network password
-// (phase-6.0-revamp.md § 5, § 7 WP8). Mirrors backend/app/routes/networks.py
+// Power saving, subnets, WAN, firmware, network password. Mirrors
+// backend/app/routes/networks.py
 // ~1719-2635 and backend/app/routes/devices.py:465-527.
 // ============================================
 
@@ -1510,7 +1507,7 @@ export interface PowerSavingUpdateResponse {
 }
 
 /**
- * Power-saving schedules are NOT settings-class (plan § 5) - their own
+ * Power-saving schedules are NOT settings-class - their own
  * sub-resource with no documented reboot behaviour. Unverified,
  * non-settings writes, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`.
  */

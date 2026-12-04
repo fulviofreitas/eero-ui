@@ -74,7 +74,7 @@
 			// result even when the network detail carries none (bug-fix follow-up, 6.0.0).
 			void speedTestHistoryStore.fetch(networkId, 10);
 
-			// WP9 perf (plan § 6.1): these three reads are independent of each other (eeros/
+			// These three reads are independent of each other (eeros/
 			// profiles are scoped server-side to the already-selected network, not to the
 			// `network` detail response), so fetch them concurrently instead of one at a time.
 			// Each result is handled individually so one failure doesn't blank the other cards.
@@ -112,9 +112,9 @@
 		void devicesStore.fetch(true);
 	}
 
-	// NOTE (6.0 revamp, frontend SME): `POST /speedtest` now only starts the
+	// `POST /speedtest` only starts the
 	// test (202, no result) - the result is fetched separately by polling
-	// history (plan decision 4). Routed through `networksStore.runSpeedTest`,
+	// history. Routed through `networksStore.runSpeedTest`,
 	// the same helper the network detail page uses, rather than duplicating
 	// the poll loop here.
 	/** Cancelled on unmount (REVIEWER finding, Medium) so an in-flight poll loop stops immediately rather than leaking past navigation. */
@@ -160,7 +160,7 @@
 			devicesStore.fetch(true);
 		}
 	});
-	// Profiles: each currently known device counts once (decision 4), so the figure can never
+	// Profiles: each currently known device counts once, so the figure can never
 	// exceed the Devices card's total.
 	let devicesInProfiles = $derived(countDevicesInProfiles(profiles, $devicesStore.devices));
 	let pausedProfiles = $derived(profiles.filter((p) => p.paused));

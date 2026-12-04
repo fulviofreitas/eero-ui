@@ -1,6 +1,6 @@
 /**
  * Tests for motion.ts - the pure decision logic behind the layout's View Transition guard and
- * the flip-duration helper used by DataTable/DeviceList (see WP9 "motion and filters").
+ * the flip-duration helper used by DataTable/DeviceList.
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';

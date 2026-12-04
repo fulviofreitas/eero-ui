@@ -1,6 +1,6 @@
 /**
- * Defensive helpers for rendering `DataUsageResponse.values` (phase-6.0-revamp.md
- * § 7 WP6, deliverable 7). The upstream shape is undocumented beyond the
+ * Defensive helpers for rendering `DataUsageResponse.values`. The upstream shape is undocumented
+ * beyond the
  * `download`/`upload` key spellings the backend already normalizes at the
  * top level - each `values` entry may or may not carry a comparable
  * time/download/upload shape of its own, so every accessor here returns

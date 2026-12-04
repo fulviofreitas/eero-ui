@@ -55,7 +55,7 @@ const initialState: RoamingState = {
 	lastUpdated: null
 };
 
-/** Range options for `TimeRangeSelector` (WP4 consumes this directly). */
+/** Range options for `TimeRangeSelector`, passed to it directly. */
 export const ROAMING_RANGE_OPTIONS: { value: RoamingRange; label: string }[] = [
 	{ value: '1h', label: '1h' },
 	{ value: '6h', label: '6h' },

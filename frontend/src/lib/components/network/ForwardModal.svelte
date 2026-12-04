@@ -1,8 +1,8 @@
 <!--
   ForwardModal
 
-  Create/edit form for a port forward (phase-6.0-revamp.md § 7 WP7, family
-  8). Shared between "Add Forward" and each row's "Edit" action - `forward`
+  Create/edit form for a port forward. Shared between "Add Forward" and each row's "Edit" action -
+  `forward`
   is `null` for create. Client-side validation mirrors the backend's own
   checks (`network-forms.ts`); the backend re-validates everything.
 -->

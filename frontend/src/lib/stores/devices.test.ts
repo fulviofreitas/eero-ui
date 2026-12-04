@@ -3,7 +3,7 @@
  *
  * Tests cover:
  * - assignToProfile: optimistic update, success, rollback on failure
- * - blockDevice: PESSIMISTIC (Unverified, plan § 5) - no optimistic flip,
+ * - blockDevice: PESSIMISTIC - no optimistic flip,
  *   422 (no known MAC) surfaces a usable message, and writes never retry
  * - unblockDevice / setNickname: still optimistic (Verified), roll back on
  *   a 4xx
@@ -333,7 +333,7 @@ describe('devicesStore', () => {
 		});
 	});
 
-	describe('blockMany / unblockMany (WP9 § 6.2 Tier 3 - bulk block/unblock)', () => {
+	describe('blockMany / unblockMany (bulk block/unblock)', () => {
 		it('blockMany aggregates per-device outcomes, keeping the 422 (no MAC) path per-row', async () => {
 			server.use(
 				http.get('/api/devices', () =>

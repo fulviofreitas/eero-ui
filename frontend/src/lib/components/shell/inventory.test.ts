@@ -44,4 +44,41 @@ describe('shellInventory', () => {
 		shellInventory.clear();
 		expect(get(shellInventory)).toEqual({ networkId: null, eeros: null, profiles: null });
 	});
+
+	it('refresh() reloads the cached network so a new profile shows up', async () => {
+		let profiles = [{ id: 'p1', name: 'Kids' }];
+		const refreshParams: (string | null)[] = [];
+		server.use(
+			http.get('/api/profiles', ({ request }) => {
+				refreshParams.push(new URL(request.url).searchParams.get('refresh'));
+				return HttpResponse.json(profiles);
+			})
+		);
+
+		await shellInventory.load('n1');
+		expect(get(shellInventory).profiles).toHaveLength(1);
+
+		profiles = [...profiles, { id: 'p2', name: 'Guests' }];
+		await shellInventory.load('n1');
+		expect(get(shellInventory).profiles).toHaveLength(1);
+
+		await shellInventory.refresh();
+		// The forced reload asks the backend to skip its cache.
+		expect(refreshParams.at(-1)).toBe('true');
+		expect(get(shellInventory).networkId).toBe('n1');
+		expect(get(shellInventory).profiles).toHaveLength(2);
+	});
+
+	it('refresh() does nothing before anything is cached', async () => {
+		let calls = 0;
+		server.use(
+			http.get('/api/eeros', () => {
+				calls++;
+				return HttpResponse.json([]);
+			})
+		);
+		await shellInventory.refresh();
+		expect(calls).toBe(0);
+		expect(get(shellInventory).networkId).toBeNull();
+	});
 });

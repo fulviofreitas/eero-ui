@@ -1,8 +1,7 @@
 <!--
   WanControls
 
-  WP8 settings-class write controls for the "wan" family
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 10): the multi-static-IP form
+  Settings-class write controls for the "wan" family: the multi-static-IP form
   and the bulk secondary-WAN deny table. Attaches to SecurityWanCard's
   `wanControls` snippet seam. The per-device secondary-WAN toggle lives on
   the device detail page instead (`DeviceSecondaryWanToggle.svelte`).
@@ -24,11 +23,9 @@
 		networkId: string;
 		/** Which form to render: the multi-static-IP row form, the secondary-WAN list, or both. */
 		part?: 'all' | 'multistaticip' | 'secondary-wan';
-		/** Suppress this control's own "disabled by operator" note - the parent renders its own. */
-		silent?: boolean;
 	}
 
-	let { networkId, part = 'all', silent = false }: Props = $props();
+	let { networkId, part = 'all' }: Props = $props();
 
 	let wanState = $derived($securityWanStore);
 
@@ -188,7 +185,7 @@
 	</div>
 {/snippet}
 
-<ExperimentalGate {silent}>
+<ExperimentalGate>
 	<div class="stack">
 		{#if part !== 'secondary-wan'}
 			<div class="stack-sm">

@@ -1,6 +1,5 @@
 /**
- * Tests for Toast.svelte's stacking/eviction, pause-on-hover and a11y roles (WP9 § 6.2 Tier 3
- * "toast stacking with pause-on-hover").
+ * Tests for Toast.svelte's stacking/eviction, pause-on-hover and a11y roles.
  *
  * Assertions after a dismissal check the store's own `toasts` list (`get(toasts)`) rather than
  * the DOM - Toast.svelte's outro is a `transition:fly`, whose completion timing in jsdom is not

@@ -1,14 +1,13 @@
 <!--
   VirtualBody
 
-  Virtualized `<tbody>` slotted into DataTable's `body` escape hatch (WP9 § 6.2 Tier 4 - see
-  DataTable.svelte's doc comment "this is the seam WP9 will use"). Only DeviceList uses this, and
+  Virtualized `<tbody>` slotted into DataTable's `body` escape hatch (see DataTable.svelte's
+  doc comment on `body`). Only DeviceList uses this, and
   only above its 60-row threshold - small tables keep DataTable's own `<tbody>` (with
   `animate:flip`), since recycled DOM nodes make a "move" flip animate the wrong row.
 
   Design notes:
-  - `@tanstack/svelte-virtual` (the one new runtime dependency allowed for the whole revamp, § 11
-    Q5 option B) is headless: it decides which row *indices* are in view, this component still
+  - `@tanstack/svelte-virtual` is headless: it decides which row *indices* are in view, this component still
     owns every `<tr>`/`<td>`. That's what lets a real `<table>` keep its native column widths
     instead of degrading to fixed pixel widths per cell.
   - Rows stay in normal table flow (no `position: absolute`/`transform`) - two padding `<tr>`s

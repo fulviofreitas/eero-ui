@@ -1,5 +1,5 @@
 /**
- * Tests for NotificationsCard (phase-6.0-revamp.md § 7 WP6, deliverable 13).
+ * Tests for NotificationsCard.
  *
  * Coverage:
  * - loads and renders settings (disabled), unread flag and history on mount

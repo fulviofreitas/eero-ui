@@ -1,7 +1,7 @@
 <!--
   SpeedTestHistoryCard
 
-  Network Diagnostics tab card (phase-6.0-revamp.md § 7 WP6, deliverable 1). Shows past
+  Network Diagnostics tab card. Shows past
   speed-test results (`GET /networks/{id}/speedtests?limit=10|25|50`) as a DataTable plus a
   line chart, with the existing "Run Test" action (NetworkSpeedTestCard) reused unchanged - this
   card is read-only history alongside it, not a replacement.

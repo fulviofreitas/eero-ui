@@ -23,7 +23,7 @@
 	let network = $derived(page.network!);
 	let guestToggleLoading = $state(false);
 
-	// Verified write (plan § 5): optimistic with rollback and an inline busy state.
+	// Verified write: optimistic with rollback and an inline busy state.
 	async function handleToggleGuestNetwork() {
 		const networkId = network.id;
 		const previous = network.guest_network_enabled;

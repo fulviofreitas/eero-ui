@@ -1,5 +1,5 @@
 /**
- * Tests for InsightsCard (phase-6.0-revamp.md § 7 WP6, deliverable 6).
+ * Tests for InsightsCard.
  *
  * Coverage:
  * - loads and renders the default insight type/range on mount

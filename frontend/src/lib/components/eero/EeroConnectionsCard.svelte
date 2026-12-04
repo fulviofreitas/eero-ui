@@ -1,7 +1,7 @@
 <!--
   EeroConnectionsCard
 
-  Eero detail card (phase-6.0-revamp.md § 7 WP6, deliverable 5): this eero's client/eero
+  Eero detail card: this eero's client/eero
   connections (`GET /eeros/{id}/connections`), a Verified read.
 
   Consistency pass (2026-10-07): the backend now flattens both the wireless-device list and the

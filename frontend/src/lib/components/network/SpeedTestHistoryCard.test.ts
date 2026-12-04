@@ -1,5 +1,5 @@
 /**
- * Tests for SpeedTestHistoryCard (phase-6.0-revamp.md § 7 WP6, deliverable 1).
+ * Tests for SpeedTestHistoryCard.
  *
  * Coverage:
  * - loads and renders history rows on mount (default limit 10)

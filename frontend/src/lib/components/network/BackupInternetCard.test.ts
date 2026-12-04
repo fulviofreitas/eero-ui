@@ -1,5 +1,5 @@
 /**
- * Tests for BackupInternetCard (phase-6.0-revamp.md § 7 WP6, deliverable 11).
+ * Tests for BackupInternetCard.
  *
  * Coverage:
  * - loads and renders status and access points on mount
@@ -13,7 +13,7 @@
  *   success toast
  * - a failed toggle surfaces an error toast
  * - gate-off hides the add/edit/delete/reorder/discover/check access-point
- *   controls (phase-6.0-revamp.md § 7 WP7, family 5)
+ *   controls
  * - gate-on: adding an access point goes through ConfirmDialog naming "not
  *   verified end-to-end" before any POST fires
  * - a successful add confirmation re-fetches the access-point list

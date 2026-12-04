@@ -1,6 +1,6 @@
 /**
  * Tests for the networks store's settings-class and speed-test writes
- * (plan § 5, § 8.2; REVIEWER follow-up on WP1):
+ *:
  * - runSpeedTest: starts the test using the server's `started_at` as the
  *   poll baseline (never `Date.now()`), polls speed-test history until a
  *   matching result appears, is reentrant per network id (a second call for

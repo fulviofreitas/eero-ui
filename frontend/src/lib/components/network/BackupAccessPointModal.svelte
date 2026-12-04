@@ -1,8 +1,8 @@
 <!--
   BackupAccessPointModal
 
-  Create/edit form for a backup Wi-Fi access point (phase-6.0-revamp.md § 7
-  WP7, family 5). Shared between "Add Access Point" and each row's "Edit"
+  Create/edit form for a backup Wi-Fi access point. Shared between "Add Access Point" and each
+  row's "Edit"
   action - `ap` is `null` for create. `prefill` seeds the SSID/UUID fields
   from a discovery result when opened via "Use this SSID".
 

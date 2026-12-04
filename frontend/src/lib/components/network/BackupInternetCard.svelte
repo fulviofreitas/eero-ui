@@ -1,7 +1,7 @@
 <!--
   BackupInternetCard
 
-  Network Advanced tab card (phase-6.0-revamp.md § 7 WP6, deliverable 11):
+  Network Advanced tab card:
   backup-internet (cellular failover) status, cellular usage/events (`GET
   /networks/{id}/backup-internet`) and configured backup Wi-Fi access points
   (`/backup-access-points`). Plus-gated - wrapped in `<PremiumGate>` by the
@@ -10,10 +10,10 @@
   unfixtured upstream and rendered defensively - usage as InfoRows plus an
   itemised list (never `JSON.stringify`), events via the shared `EventsTable`.
 
-  Write controls (phase-6.0-revamp.md § 7 WP7, family 11 and family 5): the
+  Write controls: the
   enable/disable toggle on the Status section, and add/edit/delete/reorder/
   discover/check on the Backup Access Points section, are all unverified,
-  non-settings writes (plan § 5) - pessimistic, gated on
+  non-settings writes - pessimistic, gated on
   `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write goes through a
   `ConfirmDialog` naming "not verified end-to-end".
 -->

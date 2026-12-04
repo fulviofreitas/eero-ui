@@ -1,6 +1,5 @@
 /**
- * Tests for SubnetsControls (phase-6.0-revamp.md § 5, § 7 WP8, family 9:
- * edit/delete for non-main subnets).
+ * Tests for SubnetsControls (edit/delete for non-main subnets).
  *
  * Coverage:
  * - gate-off hides every control

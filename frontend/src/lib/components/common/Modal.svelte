@@ -4,7 +4,7 @@
   Generic backdrop + card container, extracted from the `.modal-backdrop` markup duplicated
   across route files (network/[id], profiles/[id]) on top of the pattern ConfirmDialog already
   used. Caller owns the body/footer content via snippets; this component owns the backdrop,
-  outside-click-to-close, Escape-to-close, and (WP5 A5) initial focus / focus trap (via the
+  outside-click-to-close, Escape-to-close, and initial focus / focus trap (via the
   shared `trapFocus` action) plus focus restore to the opener on close (handled here, not in the
   action - see focusTrap.ts).
 -->
@@ -21,7 +21,7 @@
 		children: Snippet;
 		/**
 		 * Card width variant. `sm` (default) is the original 400px used by every settings/confirm
-		 * dialog; `lg` is for content-dense dialogs (WP9's CommandPalette) that need more
+		 * dialog; `lg` is for content-dense dialogs (the CommandPalette) that need more
 		 * horizontal room for result rows. Existing callers are unaffected - `sm` is the default.
 		 */
 		size?: 'sm' | 'lg';
@@ -33,7 +33,7 @@
 	// ever mounted at once (they wouldn't share an id and collide on aria-labelledby).
 	const titleId = `modal-title-${Math.random().toString(36).slice(2)}`;
 
-	// A5 (WP5 a11y fix): restore focus to the opener on close, keyed off `open` itself rather
+	// Restore focus to the opener on close, keyed off `open` itself rather
 	// than this element unmounting - unmount only happens after the close `transition:` outro
 	// finishes (see focusTrap.ts for the full rationale).
 	// `$effect.pre` (runs before the DOM update that mounts the dialog and its `trapFocus`

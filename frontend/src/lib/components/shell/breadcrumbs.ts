@@ -6,7 +6,10 @@
  * (group names such as "Monitor" have no page and render as text).
  */
 
-import { networkPath, sectionTitle } from './nav';
+import {
+	networkSectionHref,
+	networkSectionTitle
+} from '#lib/components/network/sections/network-sections.js';
 
 export interface Crumb {
 	label: string;
@@ -58,11 +61,11 @@ export function deriveBreadcrumbs(pathname: string, ctx: CrumbContext = {}): Cru
 		case 'network': {
 			if (!id) return [{ label: 'Network settings' }];
 			if (section === 'diagnostics' || section === 'roaming') {
-				return [{ label: 'Monitor' }, { label: sectionTitle(section)! }];
+				return [{ label: 'Monitor' }, { label: networkSectionTitle(section)! }];
 			}
 			return [
-				{ label: 'Network settings', href: networkPath(id) },
-				{ label: (section && sectionTitle(section)) || 'Overview' }
+				{ label: 'Network settings', href: networkSectionHref(id) },
+				{ label: networkSectionTitle(section) || 'Overview' }
 			];
 		}
 		default:

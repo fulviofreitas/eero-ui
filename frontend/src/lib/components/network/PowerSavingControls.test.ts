@@ -1,6 +1,5 @@
 /**
- * Tests for PowerSavingControls (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 8: power-saving enable/schedule_enabled toggles).
+ * Tests for PowerSavingControls (power-saving enable/schedule_enabled toggles).
  *
  * Coverage:
  * - gate-off shows both switches disabled with the reason "Disabled by operator"
@@ -53,6 +52,24 @@ describe('PowerSavingControls', () => {
 		expect(screen.getByRole('switch', { name: 'Power-saving schedule' })).toBeDisabled();
 		expect(screen.getAllByText('Disabled by operator')).toHaveLength(2);
 		expect(screen.getAllByText('Restarts network')).toHaveLength(2);
+	});
+
+	it('gate-off: a forced toggle opens no confirm, calls no store and snaps back', async () => {
+		mockEntitlements(false);
+		await entitlementsStore.fetch('network-123');
+		const spy = vi.spyOn(securityWanStore, 'updatePowerSaving');
+
+		render(PowerSavingControls, { props: { networkId: 'network-123' } });
+
+		const toggle = screen.getByRole('switch', { name: 'Power saving' }) as HTMLInputElement;
+		const before = toggle.checked;
+		toggle.disabled = false;
+		await fireEvent.click(toggle);
+
+		expect(get(confirmDialog)).toBeNull();
+		expect(spy).not.toHaveBeenCalled();
+		expect(toggle.checked).toBe(before);
+		spy.mockRestore();
 	});
 
 	it('gate-on: toggling Power Saving goes through ConfirmDialog naming the reboot and own disconnection', async () => {

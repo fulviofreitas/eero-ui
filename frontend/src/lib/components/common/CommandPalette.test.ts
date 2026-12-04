@@ -1,5 +1,5 @@
 /**
- * Tests for the ⌘K command palette (WP9 § 6.2 Tier 3). Uses the default MSW fixtures
+ * Tests for the ⌘K command palette. Uses the default MSW fixtures
  * (tests/mocks/handlers.ts): devices iPhone/Laptop/Smart TV, eeros "Living Room"/second unit,
  * profiles Kids/Guests, network "Home Network".
  */
@@ -7,7 +7,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
-import { devicesStore, networksStore } from '$stores';
+import { http, HttpResponse } from 'msw';
+import { devicesStore, networksStore, selectedNetworkId } from '$stores';
+import { api } from '$api/client';
+import { server } from '../../../../tests/mocks/server';
 import { shellInventory } from '#lib/components/shell/inventory.js';
 import CommandPalette from './CommandPalette.svelte';
 
@@ -104,6 +107,19 @@ describe('CommandPalette', () => {
 	it('does not render the dialog when closed', () => {
 		render(CommandPalette, { props: { open: false } });
 		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('does not load eeros or profiles while no network is selected', async () => {
+		server.use(http.get('/api/networks', () => HttpResponse.json([])));
+		vi.mocked(api.eeros.list).mockClear();
+		vi.mocked(api.profiles.list).mockClear();
+
+		await renderOpen();
+
+		expect(get(selectedNetworkId)).toBeNull();
+		expect(api.eeros.list).not.toHaveBeenCalled();
+		expect(api.profiles.list).not.toHaveBeenCalled();
+		expect(get(shellInventory).networkId).toBeNull();
 	});
 
 	it('shows a hint when the query is empty and there are no recents', async () => {

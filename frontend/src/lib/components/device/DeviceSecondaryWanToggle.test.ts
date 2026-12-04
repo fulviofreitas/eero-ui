@@ -1,6 +1,5 @@
 /**
- * Tests for DeviceSecondaryWanToggle (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 10: per-device secondary-WAN-access deny toggle).
+ * Tests for DeviceSecondaryWanToggle (per-device secondary-WAN-access deny toggle).
  *
  * Coverage:
  * - gate-off hides the control

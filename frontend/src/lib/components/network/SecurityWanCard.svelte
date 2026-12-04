@@ -96,10 +96,17 @@
 	let gatedReason = $derived(
 		!showControls ? 'Disabled by operator' : cardState.applying ? APPLYING_REASON : undefined
 	);
+	/**
+	 * Handler-side guard: every gated request handler returns at once while the experimental-writes
+	 * flag is off, even if a disabled control were somehow activated.
+	 */
+	function writesGated(): boolean {
+		return !showControls;
+	}
 	/** SQM is never gated; only the applying lock disables it. */
 	let applyingReason = $derived(cardState.applying ? APPLYING_REASON : undefined);
 
-	/** Settings-class and not live-verified (experimental-writes ledger). */
+	/** Settings-class and not live-verified. */
 	const RESTARTS_UNVERIFIED: ('restarts' | 'unverified')[] = ['restarts', 'unverified'];
 	const UNVERIFIED: ('restarts' | 'unverified')[] = ['unverified'];
 
@@ -149,6 +156,10 @@
 	) {
 		const key = band === '2_4_ghz' ? 'band_2_4_ghz' : 'band_5_ghz';
 		const previous = normalizeWpa3Mode(wpa3PerBand?.[key]);
+		if (writesGated()) {
+			selectEl.value = previous ?? '';
+			return;
+		}
 		if (mode === previous) return;
 		uiStore.confirm({
 			title: 'Update WPA3',
@@ -197,6 +208,10 @@
 
 	function requestToggleEnvelope(field: SecurityEnvelopeField, inputEl: HTMLInputElement) {
 		const previous = envelopeValue(field);
+		if (writesGated()) {
+			inputEl.checked = previous;
+			return;
+		}
 		const nextValue = !previous;
 		uiStore.confirm({
 			title: `Update ${envelopeLabel(field)}`,
@@ -237,8 +252,13 @@
 		previous: boolean,
 		action: (networkId: string, enabled: boolean) => Promise<{ changed: boolean }>,
 		label: string,
-		inputEl: HTMLInputElement
+		inputEl: HTMLInputElement,
+		{ ungated = false }: { ungated?: boolean } = {}
 	) {
+		if (!ungated && writesGated()) {
+			inputEl.checked = previous;
+			return;
+		}
 		const nextEnabled = !previous;
 		uiStore.confirm({
 			title: `Update ${title}`,
@@ -294,6 +314,10 @@
 
 	function requestMlo(mode: 'disabled' | 'single' | 'multi', selectEl: HTMLSelectElement) {
 		const previous = mloMode;
+		if (writesGated()) {
+			selectEl.value = previous ?? '';
+			return;
+		}
 		if (mode === previous) return;
 		uiStore.confirm({
 			title: 'Update MLO',
@@ -334,6 +358,10 @@
 
 	function requestHide5g(inputEl: HTMLInputElement) {
 		const previous = hide5g === true;
+		if (writesGated()) {
+			inputEl.checked = previous;
+			return;
+		}
 		const nextEnabled = !previous;
 		uiStore.confirm({
 			title: nextEnabled ? 'Hide 5 GHz' : 'Show 5 GHz',
@@ -493,6 +521,7 @@
 	let dhcpPrefixDisplay = $derived(rfc1918PrefixFor(dhcpForm.manual.subnetIp) ?? '—');
 
 	function requestDhcpSave() {
+		if (writesGated()) return;
 		if (!dhcpIsDirty) {
 			uiStore.info('No changes to apply.');
 			return;
@@ -620,6 +649,10 @@
 		const revert = () => {
 			selectEl.value = previous === null ? '' : String(previous);
 		};
+		if (writesGated()) {
+			revert();
+			return;
+		}
 		uiStore.confirm({
 			title: 'Update hour',
 			message: `Apply future firmware updates between ${formatUpdateHour(hour)} (network time)?`,
@@ -767,6 +800,7 @@
 	let threadEnabled = $derived(Boolean(cardState.security?.thread?.enabled));
 
 	function requestToggleThread() {
+		if (writesGated()) return;
 		const nextEnabled = !threadEnabled;
 		uiStore.confirm({
 			title: 'Update Thread',
@@ -789,6 +823,7 @@
 	}
 
 	function requestRegenerateThreadCredentials() {
+		if (writesGated()) return;
 		uiStore.confirm({
 			title: 'Regenerate Thread Credentials',
 			message: 'Regenerate this network’s Thread credentials?',
@@ -817,6 +852,10 @@
 		const revert = () => {
 			if (inputEl) inputEl.checked = previous;
 		};
+		if (writesGated()) {
+			revert();
+			return;
+		}
 		uiStore.confirm({
 			title: 'Update Dynamic DNS',
 			message: `${nextEnabled ? 'Enable' : 'Disable'} dynamic DNS for this network?`,
@@ -1271,7 +1310,8 @@
 								sqmEnabled,
 								(id, enabled) => securityWanStore.updateSqm(id, enabled),
 								'SQM',
-								el
+								el,
+								{ ungated: true }
 							)
 						)}
 					{/snippet}

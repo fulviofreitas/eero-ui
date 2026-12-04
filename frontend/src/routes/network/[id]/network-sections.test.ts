@@ -37,11 +37,12 @@ vi.mock('$app/state', () => ({
 
 async function renderRoute(section?: string) {
 	routeState.params = section ? { id: 'network-123', section } : { id: 'network-123' };
-	const Harness = (await import('./route-harness.svelte')).default;
+	const Harness = (await import('../../../../tests/utils/RouteHarness.svelte')).default;
+	const Layout = (await import('./+layout.svelte')).default;
 	const Page = section
 		? (await import('./[section]/+page.svelte')).default
 		: (await import('./+page.svelte')).default;
-	const result = render(Harness, { props: { Page } });
+	const result = render(Harness, { props: { Layout, Page } });
 	await waitFor(
 		() =>
 			expect(screen.getByRole('heading', { level: 1, name: 'Home Network' })).toBeInTheDocument(),

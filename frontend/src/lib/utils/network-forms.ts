@@ -1,6 +1,6 @@
 /**
  * Client-side validation for the Forwards & Reservations forms
- * (phase-6.0-revamp.md § 7 WP7, family 8). Mirrors the backend's own checks
+ * Mirrors the backend's own checks
  * (`backend/app/routes/networks.py` `_validate_port`/`_validate_private_ipv4`/
  * `is_valid_mac`) closely enough to catch obvious mistakes before a round
  * trip - the backend remains the source of truth and re-validates everything
@@ -56,7 +56,7 @@ const DOMAIN_MAX_LEN = 253;
 const LABEL_RE = /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 
 /**
- * A content-filter domain (phase-6.0-revamp.md § 7 WP7, family 10). Mirrors
+ * A content-filter domain. Mirrors
  * `backend/app/routes/networks.py` `_validate_domain`: a bare hostname, no
  * scheme or path, at most 253 characters (DNS wire-format ceiling), not an
  * IP address literal. Does not attempt IDNA/punycode conversion client-side

@@ -1,5 +1,5 @@
 /**
- * Tests for ProfileSchedulesCard (phase-6.0-revamp.md § 7 WP7, family 1).
+ * Tests for ProfileSchedulesCard.
  *
  * Coverage:
  * - the list renders once loaded

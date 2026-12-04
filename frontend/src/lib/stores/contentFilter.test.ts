@@ -1,5 +1,5 @@
 /**
- * Tests for the content-filter store (phase-6.0-revamp.md § 7 WP7, family 10).
+ * Tests for the content-filter store.
  *
  * Coverage:
  * - fetch loads the allow/block lists

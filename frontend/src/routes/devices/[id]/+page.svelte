@@ -113,9 +113,13 @@
 		}
 	}
 
-	async function handleProfileChange(profileId: string | null, profileName: string) {
-		if (!device?.id) return;
-		if (profileId === null) return; // removing profile not yet supported by this endpoint
+	/** Resolves `false` when the change failed, so the selector snaps back to the real profile. */
+	async function handleProfileChange(
+		profileId: string | null,
+		profileName: string
+	): Promise<boolean> {
+		if (!device?.id) return false;
+		if (profileId === null) return false; // removing profile not yet supported by this endpoint
 
 		changingProfile = true;
 
@@ -123,16 +127,18 @@
 			await devicesStore.assignToProfile([device.id], profileId, profileName);
 			uiStore.success(`Device assigned to "${profileName}"`);
 			await fetchDevice(true);
+			return true;
 		} catch (err) {
 			uiStore.error(err instanceof Error ? err.message : 'Failed to change profile');
+			return false;
 		} finally {
 			changingProfile = false;
 		}
 	}
 
 	/**
-	 * Set the device's type (plan § 7 WP6, deliverable 4). Verified write -
-	 * optimistic with rollback (plan § 5), matching the LED-toggle pattern
+	 * Set the device's type. Verified write -
+	 * optimistic with rollback, matching the LED-toggle pattern
 	 * on the eero detail page.
 	 */
 	async function handleDeviceTypeChange(newType: string) {

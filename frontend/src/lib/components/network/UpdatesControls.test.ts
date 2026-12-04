@@ -1,6 +1,5 @@
 /**
- * Tests for UpdatesControls (phase-6.0-revamp.md § 5, § 7 WP8, family 11:
- * "Apply update").
+ * Tests for UpdatesControls ("Apply update").
  *
  * Coverage:
  * - hidden entirely when no update is available

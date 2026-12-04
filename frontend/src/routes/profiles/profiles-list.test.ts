@@ -1,6 +1,5 @@
 /**
- * Tests for the profiles list view after the DataTable migration
- * (phase-6.0-revamp.md § 6.2 Tier 2 / § 7 WP3).
+ * Tests for the profiles list view after the DataTable migration.
  *
  * MSW's default fixture (tests/mocks/handlers.ts) returns profiles in API order "Kids", "Guests"
  * - deliberately non-alphabetical, so a passing default-sort assertion proves DataTable (not the

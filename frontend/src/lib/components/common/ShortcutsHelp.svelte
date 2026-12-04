@@ -1,7 +1,7 @@
 <!--
   Shortcuts Help
 
-  Lists every entry in lib/shortcuts.ts (WP9 § 6.2 Tier 3) so the shortcut table never drifts
+  Lists every entry in lib/shortcuts.ts so the shortcut table never drifts
   from what's documented - opened via the bare "?" key (see +layout.svelte's global keydown
   handler) and built on the same Modal primitive as CommandPalette.
 -->

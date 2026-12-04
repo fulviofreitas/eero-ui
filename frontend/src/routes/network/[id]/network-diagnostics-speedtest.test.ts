@@ -30,9 +30,10 @@ describe('network detail page - diagnostics speed test history', () => {
 	});
 
 	it('renders a single speed test history card', async () => {
-		const Harness = (await import('./route-harness.svelte')).default;
+		const Harness = (await import('../../../../tests/utils/RouteHarness.svelte')).default;
+		const Layout = (await import('./+layout.svelte')).default;
 		const Page = (await import('./[section]/+page.svelte')).default;
-		render(Harness, { props: { Page } });
+		render(Harness, { props: { Layout, Page } });
 
 		await waitFor(
 			() =>

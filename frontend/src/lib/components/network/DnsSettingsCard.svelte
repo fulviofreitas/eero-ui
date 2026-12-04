@@ -15,7 +15,7 @@
   `buildCombinedUpdateRequest` (dns-form.ts) only ever carries the one half that changed.
 
   Save opens a review dialog: one current -> new row per changed value, plus the restart
-  consequence. DNS stays outside the experimental-writes flag (maintainer decision 1).
+  consequence. DNS stays outside the experimental-writes flag.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -104,7 +104,7 @@
 	let valid = $derived(form ? formIsValid(form) : false);
 	let serversDirty = $derived(settings && form ? isFormDirty(settings, form) : false);
 	let cachingDirty = $derived(settings ? caching !== settings.caching : false);
-	// Enabled when servers are dirty+valid OR caching is dirty (plan § consistency pass) - an
+	// Enabled when servers are dirty+valid OR caching is dirty - an
 	// in-progress, not-yet-valid servers edit must never block an otherwise-ready caching save -
 	// but never both at once: that would be two settings writes (two restarts) in one Save.
 	let bothDirty = $derived(serversDirty && valid && cachingDirty);

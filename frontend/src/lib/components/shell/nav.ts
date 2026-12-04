@@ -8,6 +8,7 @@
  */
 
 import type { IconName } from '#lib/icons/paths.js';
+import { networkSectionHref } from '#lib/components/network/sections/network-sections.js';
 
 export type NavId =
 	| 'dashboard'
@@ -60,35 +61,8 @@ export const NAV_GROUPS: NavGroup[] = [
 	}
 ];
 
-/** Network settings sections (WP5 contract). An empty id is the Overview at `/network/:id`. */
-export interface NetworkSection {
-	id: string;
-	title: string;
-}
-
-export const NETWORK_SECTIONS: NetworkSection[] = [
-	{ id: '', title: 'Overview' },
-	{ id: 'wifi', title: 'Wi-Fi & security' },
-	{ id: 'internet', title: 'Internet & WAN' },
-	{ id: 'lan', title: 'LAN & DHCP' },
-	{ id: 'dns', title: 'DNS & filtering' },
-	{ id: 'access', title: 'Members & notifications' },
-	{ id: 'system', title: 'Updates & hardware' },
-	{ id: 'diagnostics', title: 'Diagnostics' },
-	{ id: 'roaming', title: 'Roaming' }
-];
-
 /** Sections that live in the Monitor group rather than under Network settings. */
 const MONITOR_SECTIONS = new Set(['diagnostics', 'roaming']);
-
-export function sectionTitle(sectionId: string): string | undefined {
-	return NETWORK_SECTIONS.find((s) => s.id === sectionId)?.title;
-}
-
-export function networkPath(networkId: string, sectionId = ''): string {
-	const base = `/network/${encodeURIComponent(networkId)}`;
-	return sectionId ? `${base}/${sectionId}` : base;
-}
 
 /** Where a nav item points, or `null` when it needs a network and none is selected. */
 export function navHref(id: NavId, networkId: string | null | undefined): string | null {
@@ -107,9 +81,9 @@ export function navHref(id: NavId, networkId: string | null | undefined): string
 			return '/account';
 		case 'diagnostics':
 		case 'roaming':
-			return networkId ? networkPath(networkId, id) : null;
+			return networkId ? networkSectionHref(networkId, id) : null;
 		case 'network':
-			return networkId ? networkPath(networkId) : null;
+			return networkId ? networkSectionHref(networkId) : null;
 	}
 }
 
