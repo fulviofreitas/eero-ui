@@ -15,7 +15,7 @@
 		VIEW_SWITCH_MIN_ROWS,
 		loadTableView,
 		type TableView
-	} from '$components/common/TableViewSwitch.svelte';
+	} from '#lib/components/common/TableViewSwitch.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import Icon from '$components/common/Icon.svelte';
 	import MeshQuality from '$components/eero/MeshQuality.svelte';
