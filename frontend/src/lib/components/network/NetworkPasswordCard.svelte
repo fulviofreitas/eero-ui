@@ -195,6 +195,7 @@
 					aria-describedby="network-password-help"
 				/>
 				<Button
+					variant="secondary"
 					type="button"
 					aria-pressed={showPassword}
 					label={showPassword ? 'Hide password' : 'Show password'}
@@ -202,7 +203,12 @@
 				>
 					{showPassword ? 'Hide' : 'Show'}
 				</Button>
-				<Button type="button" onclick={handleGenerate} disabled={passwordState.applying}>
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={handleGenerate}
+					disabled={passwordState.applying}
+				>
 					Generate
 				</Button>
 			</div>

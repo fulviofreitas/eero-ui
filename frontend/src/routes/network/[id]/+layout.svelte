@@ -138,7 +138,7 @@
 		description="The eero cloud returned nothing for this network."
 	>
 		{#snippet action()}
-			<Button onclick={() => networkPage.refresh()}>Retry</Button>
+			<Button variant="secondary" onclick={() => networkPage.refresh()}>Retry</Button>
 		{/snippet}
 	</EmptyState>
 {:else}
@@ -147,13 +147,21 @@
 			<StatusBadge status={network!.status === 'online' ? 'connected' : 'disconnected'} />
 		{/snippet}
 		{#snippet actions()}
-			<Button icon="refresh" onclick={() => networkPage.refresh()} loading={networkPage.loading}>
+			<Button
+				variant="secondary"
+				icon="refresh"
+				onclick={() => networkPage.refresh()}
+				loading={networkPage.loading}
+			>
 				Refresh
 			</Button>
 			{#if $experimentalWrites}
-				<Button icon="edit" onclick={() => (showRenameModal = true)}>Rename</Button>
+				<Button variant="secondary" icon="edit" onclick={() => (showRenameModal = true)}>
+					Rename
+				</Button>
 			{:else}
 				<Button
+					variant="secondary"
 					icon="edit"
 					disabled
 					aria-describedby="network-rename-reason"

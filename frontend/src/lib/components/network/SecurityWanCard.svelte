@@ -1091,11 +1091,7 @@
 				</SettingRow>
 
 				{#each [{ band: '2_4_ghz', key: 'band_2_4_ghz', name: '2.4 GHz' }, { band: '5_ghz', key: 'band_5_ghz', name: '5 GHz' }] as const as item (item.band)}
-					<SettingRow
-						label="WPA3 on {item.name}"
-						safety={RESTARTS}
-						disabledReason={gatedReason}
-					>
+					<SettingRow label="WPA3 on {item.name}" safety={RESTARTS} disabledReason={gatedReason}>
 						{#snippet control(ctx)}
 							<select
 								class="select select-auto"

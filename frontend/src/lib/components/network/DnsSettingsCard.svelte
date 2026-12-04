@@ -300,12 +300,7 @@
 	{#if saveReason}
 		<span class="disabled-reason" id="dns-save-reason-{networkId}">{saveReason}</span>
 	{/if}
-	<Button
-		type="button"
-		variant="secondary"
-		disabled={dnsState.applying}
-		onclick={discardChanges}
-	>
+	<Button type="button" variant="secondary" disabled={dnsState.applying} onclick={discardChanges}>
 		Discard changes
 	</Button>
 	<span class="row">
@@ -328,7 +323,6 @@
 	meta="Name servers and caching for every device on this network"
 	footer={settings && form && !justApplied && footerVisible ? dirtyFooter : undefined}
 >
-
 	{#if dnsState.loading && !settings}
 		<Skeleton variant="text" lines={4} />
 	{:else if dnsState.error && !settings}
@@ -342,7 +336,9 @@
 						Eeros typically finish restarting within a short time. This page will not update on its
 						own while the mesh is offline.
 					</p>
-					<Button type="button" size="sm" onclick={handleRefresh}>Refresh status</Button>
+					<Button variant="secondary" type="button" size="sm" onclick={handleRefresh}>
+						Refresh status
+					</Button>
 				</div>
 			</div>
 		{:else}

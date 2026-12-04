@@ -1019,9 +1019,9 @@ describe('SecurityWanCard', () => {
 			expect(dhcpCard.querySelector('.card-footer')!.textContent).toContain('Restarts network');
 
 			await fireEvent.click(screen.getAllByRole('button', { name: 'Discard changes' })[0]);
-			expect(
-				(screen.getByRole('textbox', { name: 'Ending IP' }) as HTMLInputElement).value
-			).toBe('10.0.5.254');
+			expect((screen.getByRole('textbox', { name: 'Ending IP' }) as HTMLInputElement).value).toBe(
+				'10.0.5.254'
+			);
 			expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 		});
 

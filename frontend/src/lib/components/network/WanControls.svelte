@@ -327,8 +327,8 @@
 	<ExperimentalGate>
 		<div class="stack-sm">
 			<p class="t-meta">
-				eero does not report the current per-device state here, so this list shows only the
-				changes you are about to send. You can also set it on each device's page.
+				eero does not report the current per-device state here, so this list shows only the changes
+				you are about to send. You can also set it on each device's page.
 			</p>
 			{#each Object.entries(denyByMac) as [mac, deny] (mac)}
 				<label class="check">

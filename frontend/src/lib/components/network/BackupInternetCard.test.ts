@@ -128,9 +128,9 @@ describe('BackupInternetCard', () => {
 		expect(container.querySelector('.card-header .tag-safety')).toBeNull();
 		const toggle = screen.getByRole('switch', { name: 'Backup internet' }) as HTMLInputElement;
 		expect(toggle.closest('.setting-row')!.textContent).toContain('Not verified');
-		expect(
-			screen.getByRole('button', { name: 'Discover' }).parentElement!.textContent
-		).toContain('Not verified');
+		expect(screen.getByRole('button', { name: 'Discover' }).parentElement!.textContent).toContain(
+			'Not verified'
+		);
 
 		await fireEvent.click(toggle);
 		expect(get(confirmDialog)).not.toBeNull();
@@ -269,9 +269,7 @@ describe('BackupInternetCard', () => {
 		expect(screen.queryByRole('button', { name: 'Add access point' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Discover' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Check Connectivity' })).not.toBeInTheDocument();
-		expect(
-			screen.queryByRole('button', { name: 'Actions for Backup-5G' })
-		).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Actions for Backup-5G' })).not.toBeInTheDocument();
 		// One operator note for the section, not one per row.
 		expect(screen.getAllByText(/EERO_DASHBOARD_EXPERIMENTAL_WRITES/)).toHaveLength(1);
 	});

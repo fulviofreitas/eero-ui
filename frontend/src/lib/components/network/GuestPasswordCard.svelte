@@ -188,6 +188,7 @@
 						autocomplete="new-password"
 					/>
 					<Button
+						variant="secondary"
 						type="button"
 						aria-pressed={showPassword}
 						label={showPassword ? 'Hide password' : 'Show password'}
@@ -195,7 +196,12 @@
 					>
 						{showPassword ? 'Hide' : 'Show'}
 					</Button>
-					<Button type="button" onclick={handleGenerate} disabled={guestState.applying}>
+					<Button
+						variant="secondary"
+						type="button"
+						onclick={handleGenerate}
+						disabled={guestState.applying}
+					>
 						Generate
 					</Button>
 				</div>
