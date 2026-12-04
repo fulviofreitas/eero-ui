@@ -61,11 +61,6 @@
 
 <Modal {open} title={schedule ? 'Edit Schedule' : 'Add Schedule'} {onClose}>
 	<form onsubmit={handleSubmit}>
-		{#if schedule}
-			<p class="update-note text-sm text-muted" role="note">
-				Editing a schedule is not verified end-to-end against the eero cloud.
-			</p>
-		{/if}
 		<label class="modal-label" for="schedule-name-input">Name</label>
 		<input
 			id="schedule-name-input"
@@ -153,10 +148,6 @@
 
 	.modal-input:focus-visible {
 		box-shadow: var(--focus-ring);
-	}
-
-	.update-note {
-		margin: 0 0 var(--space-4);
 	}
 
 	.days-fieldset {

@@ -8,6 +8,12 @@ describe('schedule-days', () => {
 		expect(normalizeScheduleDay(' Sunday ')).toBe('Sunday');
 	});
 
+	it('maps legacy three-letter codes case-insensitively', () => {
+		expect(normalizeScheduleDay('mon')).toBe('Monday');
+		expect(normalizeScheduleDay('THU')).toBe('Thursday');
+		expect(normalizeScheduleDays(['sun', 'Sunday', 'sat'])).toEqual(['Sunday', 'Saturday']);
+	});
+
 	it('leaves unknown values alone', () => {
 		expect(normalizeScheduleDay('someday')).toBe('someday');
 	});

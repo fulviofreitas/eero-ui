@@ -770,7 +770,7 @@ export const handlers = [
 				{
 					id: 'schedule-1',
 					name: 'Overnight',
-					days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+					days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
 					start_time: '01:00',
 					end_time: '06:00',
 					enabled: true

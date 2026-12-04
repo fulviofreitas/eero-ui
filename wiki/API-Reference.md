@@ -59,7 +59,7 @@ Conventions that apply to every route below:
 | `GET` | `/api/networks/{network_id}/subnets` | `SubnetsResponse` | |
 | `GET` | `/api/networks/{network_id}/multistaticip` | `MultiStaticIpResponse` | `404` from the cloud is reported as no config |
 | `GET` | `/api/networks/{network_id}/advanced` | `AdvancedNetworkSettings` | DHCP, connection mode, power saving, DDNS, NAT port randomization, MLO mode (`proxied_nodes_enabled` always `null` - no reliable source) |
-| `GET` | `/api/networks/{network_id}/power-saving/schedules` | `PowerSavingSchedulesResponse` | |
+| `GET` | `/api/networks/{network_id}/power-saving/schedules` | `PowerSavingSchedulesResponse` | days capitalised (`Monday`…`Sunday`) |
 | `GET` | `/api/networks/{network_id}/notifications` | `NotificationsResponse` | settings and unread flag |
 | `GET` | `/api/networks/{network_id}/notifications/history` | `NotificationHistoryResponse` | `400` bad paging |
 | `GET` | `/api/networks/{network_id}/forwards` | `ForwardsResponse` | |
@@ -76,6 +76,9 @@ Conventions that apply to every route below:
 | `PUT` | `/api/networks/{network_id}/guest/password` | 5/minute `guest_password` | `GuestPasswordRequest {password}` | `GuestPasswordResponse` | read-back returned; password never echoed |
 | `DELETE` | `/api/networks/{network_id}/guest/password` | 5/minute `guest_password` | — | `GuestPasswordResponse` | |
 | `PUT` | `/api/networks/{network_id}/sqm` | 2/minute `settings_writes` | `SqmUpdateRequest` | `SqmUpdateResponse` | verified since eero-api 8.4.3 (JSON body; the old query-string form was a silent no-op); live-verified upstream 2026-12-01 with no node reboot observed on one network — not a guarantee, so the UI keeps the reboot-warning confirmation; read-first no-op guard |
+| `POST` | `/api/networks/{network_id}/power-saving/schedules` | 10/minute `experimental_writes` | `PowerSavingScheduleCreateRequest` | `PowerSavingScheduleActionResponse` | verified (eero-api 8.5.3); `422`; days: capitalised full names (`Monday`…`Sunday`) in any case, or `mon`…`sun` for compatibility; sent to the eero API and returned as capitalised full names (the API refuses `mon` and `monday`) |
+| `PUT` | `/api/networks/{network_id}/power-saving/schedules/{schedule_id}` | 10/minute `experimental_writes` | `PowerSavingScheduleUpdateRequest` | `PowerSavingScheduleActionResponse` | verified (eero-api 8.5.3); `400`/`422`; days as for create |
+| `DELETE` | `/api/networks/{network_id}/power-saving/schedules/{schedule_id}` | 10/minute `experimental_writes` | — | `PowerSavingScheduleActionResponse` | verified (eero-api 8.5.3); `400` |
 
 ### Settings-class write, pre-existing (not gated; reboots the mesh)
 
@@ -142,9 +145,6 @@ Each route depends on its own gate constant in `networks.py` (`_DHCP_GATE`, …)
 | `POST` / `DELETE` | `/api/networks/{network_id}/content-filter/block` | `DomainRequest {domain}` | `ContentFilterResponse` | premium |
 | `POST` / `DELETE` | `/api/networks/{network_id}/content-filter/allow-for-profiles` | `DomainForProfilesRequest` | `{success}` | premium |
 | `POST` / `DELETE` | `/api/networks/{network_id}/content-filter/block-for-profiles` | `DomainBlockForProfilesRequest` | `{success}` | premium |
-| `POST` | `/api/networks/{network_id}/power-saving/schedules` | `PowerSavingScheduleCreateRequest` | `PowerSavingScheduleActionResponse` | `422` |
-| `PUT` | `/api/networks/{network_id}/power-saving/schedules/{schedule_id}` | `PowerSavingScheduleUpdateRequest` | `PowerSavingScheduleActionResponse` | `400`/`422` |
-| `DELETE` | `/api/networks/{network_id}/power-saving/schedules/{schedule_id}` | — | `PowerSavingScheduleActionResponse` | `400` |
 
 ## 📱 Devices (`/api/devices`)
 
@@ -180,9 +180,9 @@ Each route depends on its own gate constant in `networks.py` (`_DHCP_GATE`, …)
 |---|---|---|---|---|---|---|
 | `GET` | `/api/profiles` | — | — | — | `list[ProfileSummary]` | |
 | `GET` | `/api/profiles/{profile_id}` | — | — | — | `ProfileSummary` | |
-| `POST` | `/api/profiles` | experimental | 10/minute `experimental_writes` | `ProfileCreateRequest {name}` | `201 ProfileSummary` | `400` |
+| `POST` | `/api/profiles` | — | 10/minute `experimental_writes` | `ProfileCreateRequest {name}` | `201 ProfileSummary` | `400`; verified (eero-api 8.5.3) |
 | `PATCH` | `/api/profiles/{profile_id}` | experimental | 10/minute `experimental_writes` | `ProfileRenameRequest {name}` | `ProfileSummary` | `400` |
-| `DELETE` | `/api/profiles/{profile_id}` | experimental | 10/minute `experimental_writes` | — | `ProfileAction` | devices become unassigned |
+| `DELETE` | `/api/profiles/{profile_id}` | — | 10/minute `experimental_writes` | — | `ProfileAction` | devices become unassigned; verified (eero-api 8.5.3) |
 | `POST` | `/api/profiles/{profile_id}/pause` | experimental | 10/minute `experimental_writes` | — | `ProfileAction` | SDK logs a WARNING |
 | `POST` | `/api/profiles/{profile_id}/unpause` | experimental | 10/minute `experimental_writes` | — | `ProfileAction` | |
 | `POST` | `/api/profiles/{profile_id}/assign-devices` | experimental | 10/minute `experimental_writes` | `AssignDevicesRequest {device_ids}` | `AssignDevicesResponse` | merges with the existing list |
@@ -191,7 +191,7 @@ Each route depends on its own gate constant in `networks.py` (`_DHCP_GATE`, …)
 | `GET` | `/api/profiles/{profile_id}/insights` | — | — | — | `InsightsResponse` | premium |
 | `GET` | `/api/profiles/{profile_id}/schedules` | — | — | — | `list[ScheduleSummary]` | read from the profile's `schedule` array; days capitalised (`Monday`…`Sunday`) |
 | `POST` | `/api/profiles/{profile_id}/schedules` | — | 10/minute `experimental_writes` | `ScheduleCreateRequest` | `201 ScheduleSummary` | verified (eero-api 8.4.4); days accepted in any case and normalised |
-| `PUT` | `/api/profiles/{profile_id}/schedules/{schedule_id}` | experimental | 10/minute `experimental_writes` | `ScheduleUpdateRequest` | `ScheduleSummary` | unverified: non-atomic read-merge-write in the SDK (SDK logs a WARNING); days accepted in any case |
+| `PUT` | `/api/profiles/{profile_id}/schedules/{schedule_id}` | — | 10/minute `experimental_writes` | `ScheduleUpdateRequest` | `ScheduleSummary` | verified (eero-api 8.5.3); still a non-atomic read-merge-write in the SDK, so a concurrent edit can be overwritten; days accepted in any case |
 | `DELETE` | `/api/profiles/{profile_id}/schedules/{schedule_id}` | — | 10/minute `experimental_writes` | — | `{success}` | verified (eero-api 8.4.4) |
 | `DELETE` | `/api/profiles/{profile_id}/schedules` | — | 10/minute `experimental_writes` | — | `{success}` | clears every schedule; verified (eero-api 8.4.4) |
 | `POST` | `/api/profiles/{profile_id}/bedtime` | — | 10/minute `experimental_writes` | `BedtimeCreateRequest` | `201 ScheduleSummary` | verified (eero-api 8.4.4) |

@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool, field_validator
 
 from .._coercion import coerce_bool
+from .._schedule_days import DAYS_BY_LOWER, capitalise_days
 from ..deps import (
     get_network_id,
     require_auth,
@@ -246,7 +247,6 @@ async def unpause_profile(
     "",
     response_model=ProfileSummary,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_experimental_writes)],
 )
 @limiter.shared_limit("10/minute", scope="experimental_writes")
 async def create_profile(
@@ -255,7 +255,11 @@ async def create_profile(
     client: EeroClient = Depends(require_auth),
     network_id: str = Depends(get_network_id),
 ) -> ProfileSummary:
-    """Create a new profile on the network."""
+    """Create a new profile on the network.
+
+    Not gated: ``create_profile`` is live-verified upstream (eero-api 8.5.3,
+    2026-12-03, with read-back).
+    """
     if not body.name.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -448,7 +452,6 @@ async def assign_devices_to_profile(
 @router.delete(
     "/{profile_id}",
     response_model=ProfileAction,
-    dependencies=[Depends(require_experimental_writes)],
 )
 @limiter.shared_limit("10/minute", scope="experimental_writes")
 async def delete_profile(
@@ -457,7 +460,12 @@ async def delete_profile(
     client: EeroClient = Depends(require_auth),
     network_id: str = Depends(get_network_id),
 ) -> ProfileAction:
-    """Delete a profile from the network. Devices assigned to this profile will become unassigned."""
+    """Delete a profile from the network.
+
+    Devices assigned to this profile will become unassigned. Not gated:
+    ``delete_profile`` is live-verified upstream (eero-api 8.5.3,
+    2026-12-03, with read-back).
+    """
     raw_result = await client.delete_profile(profile_id, network_id=network_id)
     success = check_success(raw_result)
     return ProfileAction(
@@ -498,12 +506,12 @@ async def get_profile_insights_route(
 # ---------------------------------------------------------------------------
 # Profile schedules (phase-6.0-revamp.md WP7, family 1).
 #
-# Verification status (eero-api 8.4.4, #213): create, delete, clear-all and
-# bedtime are live-verified upstream, so those routes are always available
-# (not behind ``require_experimental_writes``); update is still
-# uncharacterised upstream (the SDK logs a WARNING) and stays gated.
+# Verification status: create, delete, clear-all and bedtime are live-verified
+# upstream (eero-api 8.4.4, #213) and update is live-verified too (8.5.3,
+# 2026-12-03, with read-back), so every schedule route is always available
+# (none is behind ``require_experimental_writes``).
 #
-# SDK shape facts that drive this section (eero-api 8.5.2):
+# SDK shape facts that drive this section (eero-api 8.5.3):
 #   * ``get_schedules`` reads the profile's ``schedule`` array; entries have a
 #     ``url`` but no ``id`` (the id is the url's last segment).
 #   * ``create_schedule`` / ``enable_bedtime`` / ``update_schedule`` return the
@@ -518,7 +526,7 @@ async def get_profile_insights_route(
 #: API 400s on lowercase, so input of any case is normalised to these.
 SCHEDULE_DAYS = ALL_DAYS
 
-_DAYS_BY_LOWER = {day.lower(): day for day in ALL_DAYS}
+_DAYS_BY_LOWER = DAYS_BY_LOWER
 
 _TIME_RE = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
@@ -623,22 +631,11 @@ class ScheduleSummary(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
-def _capitalise_days(days: Any) -> list[str]:
-    """Capitalise known weekday names read back from the API (unknown values
-    are passed through untouched)."""
-    if not isinstance(days, list):
-        return []
-    return [
-        _DAYS_BY_LOWER.get(d.strip().lower(), d) if isinstance(d, str) else d
-        for d in days
-    ]
-
-
 def _normalize_schedule(raw: dict) -> ScheduleSummary:
     return ScheduleSummary(
         id=extract_id_from_url(raw.get("url")),
         name=raw.get("name"),
-        days=_capitalise_days(raw.get("days")),
+        days=capitalise_days(raw.get("days")),
         start=raw.get("start"),
         end=raw.get("end"),
         enabled=bool(raw.get("enabled", True)),
@@ -703,7 +700,7 @@ async def _find_raw_schedule(
 def _schedule_matches(entry: dict, expected: ScheduleSummary) -> bool:
     return (
         entry.get("name") == expected.name
-        and set(_capitalise_days(entry.get("days"))) == set(expected.days)
+        and set(capitalise_days(entry.get("days"))) == set(expected.days)
         and entry.get("start") == expected.start
         and entry.get("end") == expected.end
     )
@@ -846,7 +843,6 @@ class ScheduleUpdateRequest(BaseModel):
 @router.put(
     "/{profile_id}/schedules/{schedule_id}",
     response_model=ScheduleSummary,
-    dependencies=[Depends(require_experimental_writes)],
 )
 @limiter.shared_limit("10/minute", scope="experimental_writes")
 async def update_profile_schedule(
@@ -859,8 +855,8 @@ async def update_profile_schedule(
 ) -> ScheduleSummary:
     """Update a profile's scheduled pause.
 
-    Still gated: ``update_schedule`` remains uncharacterised upstream (the
-    SDK logs a WARNING; eero-api 8.4.4 verified create/delete only).
+    Not gated: ``update_schedule`` is live-verified upstream (eero-api 8.5.3,
+    2026-12-03, with read-back).
     Read-first to resolve ``schedule_id`` to the pause's own URL, skipping the
     write entirely when nothing differs from the stored value. The SDK
     returns the profile envelope, so the response is the schedule re-read by
@@ -879,9 +875,7 @@ async def update_profile_schedule(
 
     changed = (
         (name is not None and name != current.get("name"))
-        or (
-            days is not None and set(days) != set(_capitalise_days(current.get("days")))
-        )
+        or (days is not None and set(days) != set(capitalise_days(current.get("days"))))
         or (body.start is not None and body.start != current.get("start"))
         or (body.end is not None and body.end != current.get("end"))
         or (
@@ -892,11 +886,6 @@ async def update_profile_schedule(
     if not changed:
         return _normalize_schedule(current)
 
-    _LOGGER.warning(
-        "Updating schedule %s on profile %s - write not yet characterised upstream",
-        schedule_id,
-        profile_id,
-    )
     await client.update_schedule(
         _require_schedule_entry(current),
         name=name,

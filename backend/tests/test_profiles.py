@@ -78,13 +78,12 @@ class TestGetProfile:
 class TestCreateProfile:
     """Tests for POST /api/profiles."""
 
-    @pytest.fixture(autouse=True)
-    def _enable_experimental_writes(self, experimental_writes_enabled):
-        """Unverified write (phase-6.0-revamp.md § 5): gated behind
-        require_experimental_writes (decision 6a). See
-        TestExperimentalWritesGate for the default-disabled 403 case."""
+    # Live-verified (eero-api 8.5.3, 2026-12-03): not behind
+    # require_experimental_writes, so these run without the flag.
 
-    async def test_create_profile_success(self, auth_client, authenticated_client):
+    async def test_create_profile_success_without_experimental_flag(
+        self, auth_client, authenticated_client
+    ):
         """Creates a profile and returns 201 with ProfileSummary."""
         authenticated_client.create_profile = AsyncMock(
             return_value=make_raw_response(sample_profile)
@@ -179,13 +178,12 @@ class TestRenameProfile:
 class TestDeleteProfile:
     """Tests for DELETE /api/profiles/{profile_id}."""
 
-    @pytest.fixture(autouse=True)
-    def _enable_experimental_writes(self, experimental_writes_enabled):
-        """Unverified write (phase-6.0-revamp.md § 5): gated behind
-        require_experimental_writes (decision 6a). See
-        TestExperimentalWritesGate for the default-disabled 403 case."""
+    # Live-verified (eero-api 8.5.3, 2026-12-03): not behind
+    # require_experimental_writes, so these run without the flag.
 
-    async def test_delete_profile_success(self, auth_client, authenticated_client):
+    async def test_delete_profile_success_without_experimental_flag(
+        self, auth_client, authenticated_client
+    ):
         """Deletes a profile and returns ProfileAction with success=True."""
         authenticated_client.delete_profile = AsyncMock(
             return_value=make_raw_response({}, code=200)
@@ -481,19 +479,11 @@ class TestAssignDevicesToProfile:
 
 
 class TestExperimentalWritesGate:
-    """Every profile write classed Unverified in phase-6.0-revamp.md § 5 is
+    """Every still-unverified profile write (rename, pause/unpause, assign
+    devices, blocked applications, content filters) is
     403 experimental_disabled unless EERO_DASHBOARD_EXPERIMENTAL_WRITES is
     set (decision 6a) - the flag defaults to false, so these hit the SDK
     mock zero times."""
-
-    async def test_create_profile_disabled_by_default(
-        self, auth_client, authenticated_client
-    ):
-        authenticated_client.create_profile = AsyncMock()
-        response = await auth_client.post("/api/profiles", json={"name": "Kids"})
-        assert response.status_code == 403
-        assert response.json()["type"] == "experimental_disabled"
-        authenticated_client.create_profile.assert_not_called()
 
     async def test_rename_profile_disabled_by_default(
         self, auth_client, authenticated_client
@@ -505,15 +495,6 @@ class TestExperimentalWritesGate:
         assert response.status_code == 403
         assert response.json()["type"] == "experimental_disabled"
         authenticated_client.rename_profile.assert_not_called()
-
-    async def test_delete_profile_disabled_by_default(
-        self, auth_client, authenticated_client
-    ):
-        authenticated_client.delete_profile = AsyncMock()
-        response = await auth_client.delete("/api/profiles/profile-1")
-        assert response.status_code == 403
-        assert response.json()["type"] == "experimental_disabled"
-        authenticated_client.delete_profile.assert_not_called()
 
     async def test_pause_profile_disabled_by_default(
         self, auth_client, authenticated_client
