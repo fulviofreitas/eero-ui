@@ -317,7 +317,6 @@
 			{ label: 'Profile ID', value: profile.id },
 			{ label: 'Network ID', value: $selectedNetworkId }
 		]}
-		apiUrl={profile.url}
 	/>
 
 	<Card title="Danger zone" danger flush>

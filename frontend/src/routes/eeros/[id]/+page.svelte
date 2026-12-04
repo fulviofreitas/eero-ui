@@ -343,7 +343,6 @@
 			{ label: 'Eero ID', value: eero.id },
 			{ label: 'Network ID', value: $selectedNetworkId }
 		]}
-		apiUrl={eero.url}
 	/>
 
 	<EeroActionsCard
