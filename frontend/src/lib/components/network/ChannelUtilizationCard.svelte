@@ -9,6 +9,9 @@
   `id` (if numeric) or the trailing digits of its `url`, and omitting any
   eero neither yields a numeric id for (no `eerosStore` exists to reuse; this
   is a plain on-mount fetch, matching `+page.svelte` routes elsewhere).
+
+  A plan limit is not a failure: when the eero cloud answers that the feature needs eero Plus,
+  the card shows a neutral locked note without Retry. Retry stays for real errors.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -23,6 +26,7 @@
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import EmptyState from '$components/common/EmptyState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
+	import Icon from '$components/common/Icon.svelte';
 	import RecordTable from './RecordTable.svelte';
 
 	interface Props {
@@ -94,6 +98,11 @@
 		load(cu.range, cu.band, value === '' ? null : Number(value));
 	}
 
+	// The store keeps only the error message, so a 402 is recognised by the backend's fixed
+	// premium message (app/main.py) or the client's own 402 fallback.
+	const PLAN_LIMIT = /requires an eero Plus/i;
+	let planLimited = $derived(!!cu.error && PLAN_LIMIT.test(cu.error));
+
 	const records = $derived.by((): Record<string, unknown>[] => {
 		if (!cu.data) return [];
 		// The dict itself may already be a single record, or carry a list under
@@ -115,46 +124,61 @@
 
 <Card title="Channel utilisation">
 	{#snippet actions()}
-		<TimeRangeSelector options={rangeOptions} value={cu.range} onChange={(r) => load(r)} />
+		{#if !planLimited}
+			<TimeRangeSelector
+				options={rangeOptions}
+				value={cu.range}
+				onChange={(r) => load(r)}
+				label="Channel utilisation time range"
+			/>
+		{/if}
 	{/snippet}
 
-	<div class="row filters">
-		<div class="field">
-			<label class="field-label" for="cu-band">Band</label>
-			<select
-				id="cu-band"
-				class="select select-auto"
-				value={cu.band ?? ''}
-				onchange={(e) => handleBandChange(e.currentTarget.value)}
-			>
-				<option value="">All bands</option>
-				{#each bandOptions as option (option.value)}
-					<option value={option.value}>{option.label}</option>
-				{/each}
-			</select>
-		</div>
-		{#if eeroOptions.length > 0}
+	{#if !planLimited}
+		<div class="row filters">
 			<div class="field">
-				<label class="field-label" for="cu-eero">eero</label>
+				<label class="field-label" for="cu-band">Band</label>
 				<select
-					id="cu-eero"
+					id="cu-band"
 					class="select select-auto"
-					value={cu.eeroId === null ? '' : String(cu.eeroId)}
-					onchange={(e) => handleEeroChange(e.currentTarget.value)}
+					value={cu.band ?? ''}
+					onchange={(e) => handleBandChange(e.currentTarget.value)}
 				>
-					<option value="">All eeros</option>
-					{#each eeroOptions as option (option.value)}
+					<option value="">All bands</option>
+					{#each bandOptions as option (option.value)}
 						<option value={option.value}>{option.label}</option>
 					{/each}
 				</select>
 			</div>
-		{/if}
-	</div>
+			{#if eeroOptions.length > 0}
+				<div class="field">
+					<label class="field-label" for="cu-eero">eero</label>
+					<select
+						id="cu-eero"
+						class="select select-auto"
+						value={cu.eeroId === null ? '' : String(cu.eeroId)}
+						onchange={(e) => handleEeroChange(e.currentTarget.value)}
+					>
+						<option value="">All eeros</option>
+						{#each eeroOptions as option (option.value)}
+							<option value={option.value}>{option.label}</option>
+						{/each}
+					</select>
+				</div>
+			{/if}
+		</div>
+	{/if}
 
 	{#if cu.loading && !cu.data}
 		<Skeleton variant="table-rows" rows={3} columns={3} />
 	{:else if cu.unavailable}
 		<EmptyState compact title="Channel utilisation is not available on this network right now" />
+	{:else if planLimited}
+		<div class="locked" role="note">
+			<Icon name="lock" />
+			<span class="locked-text">Channel utilisation needs an eero Plus subscription.</span>
+			<span class="badge badge-premium">eero Plus</span>
+		</div>
 	{:else if cu.error}
 		<ErrorState message={cu.error} onRetry={() => load()} />
 	{:else}
@@ -168,6 +192,11 @@
 </Card>
 
 <style>
+	.locked-text {
+		flex: 1;
+		min-width: 0;
+	}
+
 	.filters {
 		flex-wrap: wrap;
 		margin-bottom: var(--space-4);

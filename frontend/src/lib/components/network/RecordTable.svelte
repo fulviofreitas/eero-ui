@@ -3,7 +3,8 @@
 
   Defensive table for diagnostics reads whose entry shape is not fixed upstream (network scan,
   channel utilisation): one column per key seen across the records, with readable headers
-  ("rssi" -> "Signal (RSSI)") instead of raw keys. Nested values are shown as compact JSON.
+  ("rssi" -> "Signal (RSSI)") instead of raw keys. Flags read "Yes"/"No"; nested values are
+  shown as compact JSON.
 -->
 <script lang="ts">
 	import DataTable, { type DataTableColumn } from '$components/common/DataTable.svelte';
@@ -38,6 +39,8 @@
 
 	function display(value: unknown): string {
 		if (value === null || value === undefined || value === '') return '—';
+		// Plain text, never a coloured badge: a flag is not a status.
+		if (typeof value === 'boolean') return value ? 'Yes' : 'No';
 		if (typeof value === 'object') return JSON.stringify(value);
 		return String(value);
 	}
