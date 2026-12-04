@@ -2,7 +2,8 @@
   DeviceProfileSelector
 
   Device detail "Profile" field: an inline select. Changing it assigns the device at once
-  (decision 2: instant, no confirm; the store write is optimistic with rollback). Removing a
+  (instant, no confirm; the store write is optimistic with rollback). When `onSelect` reports a
+  failure (resolves `false` or throws), the select snaps back to the real profile. Removing a
   device from its profile is not supported by the endpoint, so "No profile" is only shown as
   the current state, never offered as a change.
 -->
@@ -15,7 +16,11 @@
 		profiles: ProfileSummary[];
 		loadingProfiles: boolean;
 		changingProfile: boolean;
-		onSelect: (profileId: string | null, profileName: string) => void;
+		/** Resolve `false` (or throw) when the change failed, so the select can snap back. */
+		onSelect: (
+			profileId: string | null,
+			profileName: string
+		) => void | boolean | Promise<void | boolean>;
 	}
 
 	let { profileName, profileId, profiles, loadingProfiles, changingProfile, onSelect }: Props =
@@ -29,10 +34,18 @@
 			.sort((a, b) => a.name.localeCompare(b.name))
 	);
 
-	function handleChange(event: Event) {
-		const id = (event.currentTarget as HTMLSelectElement).value;
-		const profile = options.find((p) => p.id === id);
-		if (profile) onSelect(profile.id, profile.name);
+	async function handleChange(event: Event) {
+		const select = event.currentTarget as HTMLSelectElement;
+		const profile = options.find((p) => p.id === select.value);
+		if (!profile) return;
+		let ok = true;
+		try {
+			ok = (await onSelect(profile.id, profile.name)) !== false;
+		} catch {
+			ok = false;
+		}
+		// Failed: show the profile the device really has, not the rejected choice.
+		if (!ok) select.value = profileId ?? '';
 	}
 </script>
 
