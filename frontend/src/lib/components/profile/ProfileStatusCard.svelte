@@ -1,67 +1,35 @@
 <!--
   ProfileStatusCard
 
-  Profile detail "Internet Access {Paused|Active}" banner. Extracted from
-  routes/profiles/[id]/+page.svelte (WP5 decomposition).
+  Warning callout under the profile header while the profile is paused. Renders nothing while
+  internet access is active: the header badge already says so.
 -->
 <script lang="ts">
 	import Icon from '$components/common/Icon.svelte';
 
 	interface Props {
 		paused: boolean;
+		name?: string;
 	}
 
-	let { paused }: Props = $props();
+	let { paused, name }: Props = $props();
 </script>
 
-<section class="card status-card" class:paused>
-	{#if paused}
-		<div class="status-message paused">
-			<span class="status-icon">⏸</span>
-			<div>
-				<strong>Internet Access Paused</strong>
-				<p class="text-sm text-muted">
-					All devices in this profile are currently blocked from accessing the internet.
-				</p>
-			</div>
+{#if paused}
+	<div class="callout callout-warning" role="status">
+		<Icon name="pause" size={16} />
+		<div>
+			<p class="callout-title">Internet access paused</p>
+			<p>
+				Every device in {name ? `the ${name} profile` : 'this profile'} is blocked from the internet until
+				you resume it.
+			</p>
 		</div>
-	{:else}
-		<div class="status-message active">
-			<span class="status-icon"><Icon name="check" size={14} /></span>
-			<div>
-				<strong>Internet Access Active</strong>
-				<p class="text-sm text-muted">Devices in this profile have normal internet access.</p>
-			</div>
-		</div>
-	{/if}
-</section>
+	</div>
+{/if}
 
 <style>
-	.status-card.paused {
-		border-color: var(--color-warning);
-		background-color: rgba(245, 180, 50, 0.05);
-	}
-
-	.status-message {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-3);
-	}
-
-	.status-icon {
-		font-size: 1.5rem;
-	}
-
-	.status-message.paused {
-		color: var(--color-warning);
-	}
-
-	.status-message.active {
-		color: var(--color-success);
-	}
-
-	.status-message p {
-		margin: var(--space-1) 0 0 0;
-		color: var(--color-text-secondary);
+	p {
+		margin: 0;
 	}
 </style>
