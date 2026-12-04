@@ -16,10 +16,22 @@ describe('SettingRow', () => {
 		expect(screen.getByText('Enabled')).toBeInTheDocument();
 	});
 
-	it('renders a dash for an undefined/null/empty value', () => {
-		render(SettingRow, { props: { label: 'Lease time' } });
-
+	it('renders a dash for a null or empty value', () => {
+		const { unmount } = render(SettingRow, { props: { label: 'Lease time', value: null } });
 		expect(screen.getByText('—')).toBeInTheDocument();
+		unmount();
+
+		render(SettingRow, { props: { label: 'Lease time', value: '' } });
+		expect(screen.getByText('—')).toBeInTheDocument();
+	});
+
+	it('renders no value column when value is left out', () => {
+		const control = createRawSnippet(() => ({ render: () => `<button>Rename</button>` }));
+		const { container } = render(SettingRow, { props: { label: 'Name', control } });
+
+		expect(container.querySelector('.setting-value')).toBeNull();
+		expect(screen.queryByText('—')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
 	});
 
 	it('renders a value snippet', () => {

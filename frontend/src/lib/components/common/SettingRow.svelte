@@ -4,7 +4,8 @@
   One row per setting (app.css `.setting-row`): on the left the label, any safety tags and the
   help text; on the right the current value and the control. Every setting appears exactly once.
 
-  - `value`: plain string or snippet; empty renders one em dash.
+  - `value`: plain string or snippet. Left out (undefined), the row has no value column at all
+    (a control-only row); passed as null or '', it renders one em dash (a missing value).
   - `help` (or the older name `hint`): one line under the label.
   - `safety`: tags shown next to the label ("Restarts network", "Not verified").
   - `readonly`: never renders `control`; shows a "Read-only" tag.
@@ -31,7 +32,8 @@
 		help?: string;
 		/** @deprecated older name of `help`. */
 		hint?: string;
-		value?: string | Snippet;
+		/** Undefined: no value column. null / '': an em dash. */
+		value?: string | null | Snippet;
 		control?: Snippet<[SettingControlContext]>;
 		readonly?: boolean;
 		safety?: SafetyKind[];
@@ -79,13 +81,15 @@
 		{/if}
 	</div>
 	<div class="setting-control">
-		<span class="setting-value">
-			{#if isSnippet(value)}
-				{@render value()}
-			{:else}
-				{value === undefined || value === null || value === '' ? '—' : value}
-			{/if}
-		</span>
+		{#if value !== undefined}
+			<span class="setting-value">
+				{#if isSnippet(value)}
+					{@render value()}
+				{:else}
+					{value === null || value === '' ? '—' : value}
+				{/if}
+			</span>
+		{/if}
 		{#if readonly}
 			<span class="badge badge-neutral">Read-only</span>
 		{:else if control}

@@ -70,9 +70,6 @@
 	}
 </script>
 
-<!-- SettingRow prints "—" for a missing value; these rows are actions with no current value. -->
-{#snippet noValue()}{/snippet}
-
 <Card title="Danger zone" danger flush>
 	{#if isGateway}
 		<div class="callout callout-warning gateway-note" role="note">
@@ -88,7 +85,6 @@
 	<div class="setting-list">
 		<SettingRow
 			label="Reboot eero"
-			value={noValue}
 			help="Restarts {name} only. Devices connected to it are offline for a short time."
 		>
 			{#snippet control()}
@@ -99,7 +95,6 @@
 		</SettingRow>
 		<SettingRow
 			label="Node action"
-			value={noValue}
 			help="Power-cycles every Ethernet port, optionally followed by a reboot."
 			safety={['restarts', 'unverified']}
 			disabledReason={$experimentalWrites

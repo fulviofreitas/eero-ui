@@ -196,9 +196,6 @@
   data usage (eero Plus), Technical, and the Danger zone (Delete profile).
   Data fetching and composition only; skeleton-first with stale-while-revalidate.
 -->
-<!-- SettingRow prints "—" for a missing value; the delete row is an action with no value. -->
-{#snippet noValue()}{/snippet}
-
 <svelte:head><title>{profile?.name || 'Profile'} | Eero Dashboard</title></svelte:head>
 
 {#if loading && !profile}
@@ -322,7 +319,6 @@
 		<div class="setting-list">
 			<SettingRow
 				label="Delete profile"
-				value={noValue}
 				help={`Removes ${profile.name || 'this profile'} and its schedules. Devices stay on the network without a profile.`}
 			>
 				{#snippet control()}
