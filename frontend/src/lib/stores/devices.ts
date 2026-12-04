@@ -8,6 +8,20 @@ import { writable, derived, get } from 'svelte/store';
 import { api, ApiClientError } from '$api/client';
 import type { DeviceSummary, ProfileSummary } from '$api/types';
 
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+/**
+ * Numeric sort key for an IPv4 address; a missing or non-IPv4 address sorts first.
+ * Matches a fixed four-part pattern instead of splitting arbitrary input.
+ */
+export function ipv4SortKey(ip: string | null | undefined): number {
+	const m = ip ? IPV4.exec(ip) : null;
+	if (!m) return -1;
+	const parts = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+	if (parts.some((n) => n > 255)) return -1;
+	return ((parts[0] * 256 + parts[1]) * 256 + parts[2]) * 256 + parts[3];
+}
+
 // ============================================
 // Types
 // ============================================
@@ -611,18 +625,7 @@ export const filteredDevices = derived([devicesStore, deviceFilters], ([$devices
 				comparison = (a.display_name || '').localeCompare(b.display_name || '');
 				break;
 			case 'ip':
-				// Sort IP addresses numerically
-				const ipA =
-					a.ip
-						?.split('.')
-						.map((n) => parseInt(n, 10).toString().padStart(3, '0'))
-						.join('.') || '';
-				const ipB =
-					b.ip
-						?.split('.')
-						.map((n) => parseInt(n, 10).toString().padStart(3, '0'))
-						.join('.') || '';
-				comparison = ipA.localeCompare(ipB);
+				comparison = ipv4SortKey(a.ip) - ipv4SortKey(b.ip);
 				break;
 			case 'mac':
 				comparison = (a.mac || '').localeCompare(b.mac || '');

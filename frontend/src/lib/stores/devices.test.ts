@@ -430,3 +430,26 @@ describe('devicesStore', () => {
 		});
 	});
 });
+
+describe('ipv4SortKey', () => {
+	it('orders IPv4 addresses numerically', async () => {
+		const { ipv4SortKey } = await import('./devices');
+		const ips = ['192.168.4.100', '192.168.4.9', '10.0.0.1', '192.168.4.21'];
+		expect([...ips].sort((a, b) => ipv4SortKey(a) - ipv4SortKey(b))).toEqual([
+			'10.0.0.1',
+			'192.168.4.9',
+			'192.168.4.21',
+			'192.168.4.100'
+		]);
+	});
+
+	it('sorts missing or malformed addresses first', async () => {
+		const { ipv4SortKey } = await import('./devices');
+		expect(ipv4SortKey(undefined)).toBe(-1);
+		expect(ipv4SortKey(null)).toBe(-1);
+		expect(ipv4SortKey('')).toBe(-1);
+		expect(ipv4SortKey('fe80::1')).toBe(-1);
+		expect(ipv4SortKey('300.1.1.1')).toBe(-1);
+		expect(ipv4SortKey('0.0.0.0')).toBe(0);
+	});
+});
