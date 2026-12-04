@@ -24,8 +24,7 @@ const STYLES: Record<RoamingEventType, RoamingEventStyle> = {
 /** Label and badge tone for a roaming event type; unknown types are humanised and neutral. */
 export function roamingEventStyle(type: string | null | undefined): RoamingEventStyle {
 	const key = (type ?? '').trim().toLowerCase();
-	const known = STYLES[key as RoamingEventType];
-	if (known) return known;
+	if (Object.hasOwn(STYLES, key)) return STYLES[key as RoamingEventType];
 	const words = key.replace(/[_-]+/g, ' ').trim();
 	return {
 		label: words ? words.charAt(0).toUpperCase() + words.slice(1) : '—',

@@ -27,5 +27,6 @@ describe('roamingEventStyle', () => {
 		expect(roamingEventStyle('band_change')).toEqual({ label: 'Band change', tone: 'neutral' });
 		expect(roamingEventStyle('')).toEqual({ label: '—', tone: 'neutral' });
 		expect(roamingEventStyle(null)).toEqual({ label: '—', tone: 'neutral' });
+		expect(roamingEventStyle('constructor')).toEqual({ label: 'Constructor', tone: 'neutral' });
 	});
 });
