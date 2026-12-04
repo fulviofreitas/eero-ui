@@ -475,7 +475,6 @@
 	/* The narrow form column: write controls never stretch across a wide row. */
 	.form-col {
 		width: min(100%, 440px);
-		flex-wrap: nowrap;
 	}
 
 	.card-footer {

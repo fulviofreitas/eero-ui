@@ -38,7 +38,7 @@
 		<div class="row">
 			<Button variant="primary" icon="dashboard" href="/">Back to dashboard</Button>
 			{#if $isAuthenticated}
-				<Button icon="search" onclick={openSearch}>Search</Button>
+				<Button variant="secondary" icon="search" onclick={openSearch}>Search</Button>
 			{/if}
 		</div>
 	</div>

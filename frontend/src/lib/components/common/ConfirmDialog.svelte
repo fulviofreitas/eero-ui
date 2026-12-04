@@ -126,7 +126,7 @@
 			</div>
 
 			<div class="dialog-footer">
-				<Button onclick={handleCancel} disabled={loading}>
+				<Button variant="secondary" onclick={handleCancel} disabled={loading}>
 					{$confirmDialog.cancelText || 'Cancel'}
 				</Button>
 				<Button

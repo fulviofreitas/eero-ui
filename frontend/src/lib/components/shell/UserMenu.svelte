@@ -44,7 +44,10 @@
 	const roleLabel = $derived(humanizeRole(role));
 	const initials = $derived(userInitials(name, email));
 	const themeLabel = $derived(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
-	const triggerLabel = $derived(`Account menu: ${displayName}${roleLabel ? `, ${roleLabel}` : ''}`);
+	// Starts with the visible initials so the name contains the label (WCAG 2.5.3).
+	const triggerLabel = $derived(
+		`${initials}, account menu: ${displayName}${roleLabel ? `, ${roleLabel}` : ''}`
+	);
 
 	function items(): HTMLButtonElement[] {
 		if (!menuEl) return [];
