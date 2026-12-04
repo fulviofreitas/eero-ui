@@ -605,11 +605,19 @@ code {
 /* ============================================
    6. Layout grids
    ============================================ */
+/* Cards side by side share one height: a short card grows (its body fills the space) instead of
+   leaving a gap under it. A grid that must not stretch opts out with `.align-start`. */
 .grid {
 	display: grid;
 	gap: var(--space-4);
 	grid-template-columns: repeat(12, minmax(0, 1fr));
+	align-items: stretch;
+}
+.grid.align-start {
 	align-items: start;
+}
+.grid > .stack > .card:last-child {
+	flex: 1 1 auto;
 }
 .span-3 {
 	grid-column: span 3;
@@ -719,6 +727,7 @@ code {
 	justify-content: flex-end;
 }
 .card-body {
+	flex: 1 1 auto;
 	padding: var(--space-4);
 	display: flex;
 	flex-direction: column;
