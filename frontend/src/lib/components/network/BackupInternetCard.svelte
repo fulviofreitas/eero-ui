@@ -669,17 +669,6 @@
 		margin-bottom: 0;
 	}
 
-	.backup-section h3 {
-		margin: 0 0 var(--space-2);
-	}
-
-	.badge-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		margin-bottom: var(--space-2);
-	}
-
 	.premium-note {
 		display: flex;
 		align-items: flex-start;
