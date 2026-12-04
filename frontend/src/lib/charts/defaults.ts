@@ -30,6 +30,12 @@ import {
 import 'chartjs-adapter-date-fns';
 import { theme as themeStore } from '$stores';
 import { formatBytes } from '#lib/utils/format-bytes.js';
+import { prefersReducedMotion } from '#lib/motion.js';
+
+/** No draw-in or update animation when the user asks for reduced motion. */
+function motionOptions(): { animation?: false } {
+	return prefersReducedMotion() ? { animation: false } : {};
+}
 
 let registered = false;
 
@@ -280,6 +286,7 @@ export function lineChartOptions(
 	const yTickFormat = opts.yTickFormat ?? axisFormatterFor(yAxisLabel);
 
 	return {
+		...motionOptions(),
 		responsive: true,
 		maintainAspectRatio: false,
 		interaction: { mode: 'index', intersect: false },
@@ -301,6 +308,7 @@ export function doughnutChartOptions(
 	const colors = opts.colors ?? readThemeColors();
 
 	return {
+		...motionOptions(),
 		responsive: true,
 		maintainAspectRatio: false,
 		cutout,
