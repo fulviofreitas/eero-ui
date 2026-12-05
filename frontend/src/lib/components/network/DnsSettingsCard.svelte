@@ -422,10 +422,7 @@
 					</SettingRow>
 				</div>
 
-				<!-- Only with ISP DNS (default) on: while custom DNS is on, eero echoes the custom
-				     servers in dns.parent.ips. After a save the store holds no resolvers until a fresh
-				     read after the restart (dnsStore.updateDns). -->
-				{#if settings.ipv4.mode === 'automatic' && settings.parent_ips.length > 0}
+				{#if settings.parent_ips.length > 0}
 					<dl class="kv">
 						<div>
 							<dt>ISP upstream DNS</dt>

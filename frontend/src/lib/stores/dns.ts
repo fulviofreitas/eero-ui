@@ -80,12 +80,10 @@ function createDnsStore() {
 				const result = await withSettingsLock(networkId, () =>
 					api.networks.setDns(networkId, body)
 				);
-				// The write's response predates the network restart, so its ISP resolvers
-				// (dns.parent.ips) are not current yet: keep none until the next read.
 				update((s) => ({
 					...s,
 					applying: false,
-					settings: result.changed ? { ...result.dns, parent_ips: [] } : s.settings
+					settings: result.changed ? result.dns : s.settings
 				}));
 				return result;
 			} catch (error) {
