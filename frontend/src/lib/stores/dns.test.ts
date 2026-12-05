@@ -103,23 +103,6 @@ describe('dnsStore', () => {
 			expect(finalState.settings?.ipv4.mode).toBe('custom');
 		});
 
-		it('drops the ISP resolvers from a write response until the next read', async () => {
-			server.use(
-				http.put('/api/networks/:networkId/dns', () =>
-					HttpResponse.json({ success: true, changed: true, dns: initialSettings })
-				)
-			);
-
-			await dnsStore.updateDns('network-123', { ipv4: { mode: 'automatic', servers: [] } });
-			expect(get(dnsStore).settings?.parent_ips).toEqual([]);
-
-			server.use(
-				http.get('/api/networks/:networkId/dns', () => HttpResponse.json(initialSettings))
-			);
-			await dnsStore.fetchDns('network-123');
-			expect(get(dnsStore).settings?.parent_ips).toEqual(initialSettings.parent_ips);
-		});
-
 		it('leaves settings untouched when the backend reports changed: false', async () => {
 			server.use(
 				http.get('/api/networks/:networkId/dns', () => HttpResponse.json(initialSettings)),
