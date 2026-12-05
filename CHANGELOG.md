@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [7.1.1](https://github.com/fulviofreitas/eero-ui/compare/v7.1.0...v7.1.1) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* **dns:** show the ISP upstream DNS again in every DNS mode ([#538](https://github.com/fulviofreitas/eero-ui/issues/538)) ([f449c14](https://github.com/fulviofreitas/eero-ui/commit/f449c14e70555a8ae31082e380a316c730235cbc))
+
 ## [7.1.0](https://github.com/fulviofreitas/eero-ui/compare/v7.0.4...v7.1.0) (2026-12-04)
 
 ### ✨ Features
