@@ -1,0 +1,336 @@
+/*
+ * eero-ui docs — tables and API tags.
+ *
+ * Tag contract (written as raw HTML in the reference pages):
+ *   <span class="api-tag api-tag--VARIANT">label</span>
+ * The label text always carries the meaning; colour is reinforcement only.
+ * eero-ui labels: auth = "session required", write = "write",
+ * reboot = "restarts mesh", unverified = "experimental write",
+ * deprecated = "deprecated".
+ */
+
+/* ---------------------------------------------------------------- tables */
+.sl-markdown-content table:not(:where(.not-content *)) {
+	/* Starlight already makes tables display:block + overflow:auto, so wide
+	   tables scroll inside their own box instead of the page. */
+	width: max-content;
+	max-width: 100%;
+	border: 1px solid var(--ea-border);
+	border-radius: 0.65rem;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: 0.875rem;
+	line-height: 1.55;
+	-webkit-overflow-scrolling: touch;
+}
+
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+	padding: 0.6rem 0.9rem;
+	border-bottom: 1px solid var(--ea-border);
+	vertical-align: top;
+	text-align: start;
+}
+
+.sl-markdown-content :is(th:first-child, td:first-child):not(:where(.not-content *)) {
+	padding-inline-start: 0.9rem;
+}
+
+.sl-markdown-content :is(th:last-child, td:last-child):not(:where(.not-content *)) {
+	padding-inline-end: 0.9rem;
+}
+
+.sl-markdown-content tbody tr:last-child > td:not(:where(.not-content *)) {
+	border-bottom: 0;
+}
+
+.sl-markdown-content th:not(:where(.not-content *)) {
+	background-color: var(--ea-surface);
+	font-family: var(--__sl-font-mono);
+	font-size: 0.6875rem;
+	font-weight: 650;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--sl-color-gray-3);
+	white-space: nowrap;
+}
+
+.sl-markdown-content tbody tr:not(:where(.not-content *)):hover > td {
+	background-color: color-mix(in srgb, var(--sl-color-gray-5) 22%, transparent);
+}
+
+/* Identifiers: never split a method or parameter name mid-word. The first
+   column (method / parameter / field name) stays on one line. */
+.sl-markdown-content :is(td, th) code:not(:where(.not-content *)) {
+	font-size: 0.8125rem;
+	overflow-wrap: normal;
+	word-break: normal;
+}
+
+.sl-markdown-content td:first-child code:not(:where(.not-content *)) {
+	white-space: nowrap;
+}
+
+/* Short-value columns (types, defaults) keep code on one line; the last
+   column (description) gets the remaining width and wraps normally. */
+.sl-markdown-content td:not(:last-child) code:not(:where(.not-content *)) {
+	white-space: nowrap;
+}
+
+/* Endpoint pages (reference/api/*, not the overview): linked API paths in
+   endpoint tables may wrap, so a long path such as
+   /api/networks/{network_id}/content-filter/allow-for-profiles does not push
+   the summary and tags columns out of view. */
+[data-ea-methods] .sl-markdown-content td:not(:first-child) a > code:not(:where(.not-content *)) {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+/* ...but give the path column room for a typical path (about 34 mono
+   characters) so short paths never break mid-segment. */
+[data-ea-methods] .sl-markdown-content td:not(:first-child):has(> a > code):not(:where(.not-content *)) {
+	min-width: 18rem;
+}
+
+/* Prose cells need a readable minimum so auto layout never squeezes a
+   description into a one-word-per-line column. Cells holding only an
+   identifier are sized by their nowrap code instead. */
+.sl-markdown-content td:not(:where(.not-content *)) {
+	min-width: 7.5rem;
+}
+
+.sl-markdown-content td:last-child:not(:first-child):not(:where(.not-content *)) {
+	min-width: 12rem;
+}
+
+/* Code in a header cell reads as part of the label, not as a chip. */
+.sl-markdown-content th code:not(:where(.not-content *)) {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font-size: inherit;
+	text-transform: none;
+	letter-spacing: 0.02em;
+}
+
+/* Tags inside table cells wrap as a group, one gap between pills. */
+.sl-markdown-content td .api-tag + .api-tag {
+	margin-inline-start: 0.25rem;
+}
+
+/* ---------------------------------------------------------------- tags */
+.api-tag {
+	--tag-fg: var(--sl-color-gray-2);
+	--tag-bg: transparent;
+	--tag-bd: var(--ea-border-strong);
+
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35em;
+	vertical-align: 0.08em;
+	padding: 0.1em 0.55em;
+	margin-block: 0.1em;
+	border: 1px solid var(--tag-bd);
+	border-radius: 999px;
+	background-color: var(--tag-bg);
+	color: var(--tag-fg);
+	font-family: var(--__sl-font-mono);
+	font-size: 0.6875rem;
+	font-weight: 600;
+	line-height: 1.5;
+	letter-spacing: 0.01em;
+	white-space: nowrap;
+	text-decoration: none;
+}
+
+/* A line of tags right under a method heading. */
+.sl-markdown-content p:has(> .api-tag:first-child) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+	margin-top: 0.4rem;
+}
+
+.sl-markdown-content p:has(> .api-tag:first-child) > .api-tag {
+	margin: 0;
+}
+
+/* Restart family: a leading marker shape so the danger level is also legible
+   without colour (solid = every eero, ring = may, small = one eero). */
+.api-tag--reboot::before,
+.api-tag--may-reboot::before,
+.api-tag--reboot-node::before {
+	content: '';
+	flex: none;
+	width: 0.5em;
+	height: 0.5em;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.api-tag--may-reboot::before {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.api-tag--reboot-node::before {
+	width: 0.36em;
+	height: 0.36em;
+}
+
+.api-tag--unverified {
+	border-style: dashed;
+}
+
+/* Session required: a small rounded-square marker (a "key" shape), so it is
+   told apart from the round restart markers without relying on colour. */
+.api-tag--auth::before {
+	content: '';
+	flex: none;
+	width: 0.45em;
+	height: 0.45em;
+	border-radius: 0.12em;
+	box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.api-tag--deprecated {
+	text-decoration: line-through;
+	text-decoration-thickness: 1px;
+}
+
+/* Dark theme colours (default). */
+.api-tag--auth {
+	/* Indigo: 10.3:1 on #0a0d12, 9.5:1 on --ea-surface (composited). */
+	--tag-fg: #c4caff;
+	--tag-bg: rgba(129, 140, 248, 0.14);
+	--tag-bd: rgba(129, 140, 248, 0.5);
+}
+.api-tag--write {
+	--tag-fg: #7ddff5;
+	--tag-bg: rgba(34, 200, 238, 0.1);
+	--tag-bd: rgba(34, 200, 238, 0.38);
+}
+.api-tag--reboot {
+	--tag-fg: #ffc2cc;
+	--tag-bg: rgba(247, 100, 125, 0.2);
+	--tag-bd: rgba(247, 100, 125, 0.7);
+}
+.api-tag--may-reboot {
+	--tag-fg: #fbd38a;
+	--tag-bg: rgba(245, 184, 61, 0.12);
+	--tag-bd: rgba(245, 184, 61, 0.5);
+}
+.api-tag--reboot-node {
+	--tag-fg: #fdbb8c;
+	--tag-bg: rgba(251, 146, 60, 0.11);
+	--tag-bd: rgba(251, 146, 60, 0.42);
+}
+.api-tag--deprecated {
+	--tag-fg: #a7b0bd;
+	--tag-bg: rgba(142, 153, 170, 0.12);
+	--tag-bd: rgba(142, 153, 170, 0.35);
+}
+.api-tag--cached {
+	--tag-fg: #8ef2c4;
+	--tag-bg: rgba(46, 229, 157, 0.1);
+	--tag-bd: rgba(46, 229, 157, 0.36);
+}
+.api-tag--auto-network {
+	--tag-fg: #c9b8ff;
+	--tag-bg: rgba(167, 139, 250, 0.12);
+	--tag-bd: rgba(167, 139, 250, 0.4);
+}
+.api-tag--unverified {
+	--tag-fg: #f7b2d6;
+	--tag-bg: rgba(244, 114, 182, 0.1);
+	--tag-bd: rgba(244, 114, 182, 0.55);
+}
+.api-tag--sync {
+	--tag-fg: #c3cbd6;
+	--tag-bg: transparent;
+	--tag-bd: #4a5466;
+}
+.api-tag--property {
+	--tag-fg: #a9c8ff;
+	--tag-bg: rgba(96, 150, 250, 0.11);
+	--tag-bd: rgba(96, 150, 250, 0.4);
+}
+
+/* Light theme colours. */
+:root[data-theme='light'] .api-tag--auth {
+	/* 8.3:1 on the opaque tag background. */
+	--tag-fg: #3b33a8;
+	--tag-bg: #eef0ff;
+	--tag-bd: #b8bdf5;
+}
+:root[data-theme='light'] .api-tag--write {
+	--tag-fg: #0b5569;
+	--tag-bg: #e3f7fc;
+	--tag-bd: #9adcee;
+}
+:root[data-theme='light'] .api-tag--reboot {
+	--tag-fg: #8f1230;
+	--tag-bg: #ffe1e7;
+	--tag-bd: #f08aa0;
+}
+:root[data-theme='light'] .api-tag--may-reboot {
+	--tag-fg: #7a3d05;
+	--tag-bg: #fff2cf;
+	--tag-bd: #f0c25c;
+}
+:root[data-theme='light'] .api-tag--reboot-node {
+	--tag-fg: #8a3110;
+	--tag-bg: #ffeadb;
+	--tag-bd: #f5b48a;
+}
+:root[data-theme='light'] .api-tag--deprecated {
+	--tag-fg: #4b5563;
+	--tag-bg: #f1f3f6;
+	--tag-bd: #cfd5dd;
+}
+:root[data-theme='light'] .api-tag--cached {
+	--tag-fg: #065f46;
+	--tag-bg: #dcf8ec;
+	--tag-bd: #86dcb8;
+}
+:root[data-theme='light'] .api-tag--auto-network {
+	--tag-fg: #5b21b6;
+	--tag-bg: #f0ebff;
+	--tag-bd: #c4b2f7;
+}
+:root[data-theme='light'] .api-tag--unverified {
+	--tag-fg: #9d174d;
+	--tag-bg: #fde8f2;
+	--tag-bd: #ee9cc4;
+}
+:root[data-theme='light'] .api-tag--sync {
+	--tag-fg: #334155;
+	--tag-bg: transparent;
+	--tag-bd: #b8c1cd;
+}
+:root[data-theme='light'] .api-tag--property {
+	--tag-fg: #1e40af;
+	--tag-bg: #e6eeff;
+	--tag-bd: #a9c0f5;
+}
+
+@media (forced-colors: active) {
+	.api-tag {
+		border-color: CanvasText;
+	}
+}
+
+@media (max-width: 50rem) {
+	.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+		padding: 0.55rem 0.7rem;
+	}
+
+	.sl-markdown-content td:last-child:not(:first-child):not(:where(.not-content *)) {
+		min-width: 10.5rem;
+	}
+
+	/* On phones the path column wraps more so the summary stays in view. */
+	[data-ea-methods] .sl-markdown-content td:not(:first-child):has(> a > code):not(:where(.not-content *)) {
+		min-width: 11rem;
+	}
+}

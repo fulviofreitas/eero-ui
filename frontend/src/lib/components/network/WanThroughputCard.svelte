@@ -107,7 +107,7 @@
 		<p class="t-meta" role="status">
 			WAN throughput is not enabled on this server.
 			<a
-				href="https://github.com/fulviofreitas/eero-ui/wiki/Configuration"
+				href="https://eero-ui-docs.pages.dev/configuration/environment-variables/#eero_dashboard_wan_live_usage"
 				target="_blank"
 				rel="noopener noreferrer"
 			>

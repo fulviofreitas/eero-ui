@@ -1,9 +1,9 @@
 /**
  * Design rules
  *
- * Static checks of the design system rules (wiki/Development.md, "Frontend Conventions" and
- * "Changing the UI") over every Svelte component, so a pull request that breaks one fails CI with
- * the file and the rule. The rendered checks (accessibility, reflow, safety tags) live in
+ * Static checks of the design system rules (the documentation site's Development page,
+ * https://eero-ui-docs.pages.dev/project/development/) over every Svelte component, so a pull
+ * request that breaks one fails CI with the file and the rule. The rendered checks (accessibility, reflow, safety tags) live in
  * `scripts/check-pages.mjs`.
  *
  * An exemption names the file and says why. Add one only when the rule cannot apply, never to get

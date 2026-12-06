@@ -27,14 +27,58 @@ concurrency:
 permissions: {}
 
 jobs:
+  # ============================================================================
+  # 0️⃣ Detect Changes (docs-only changes since the last release skip the image)
+  # ============================================================================
+  # workflow_run has no paths filter, and Release succeeds even when it cuts no
+  # release, so without this gate every push to master (docs included) would
+  # rebuild and republish the image. Compares the commit being built (github.sha)
+  # with the latest v* release tag: a release commit is the tag itself (empty
+  # diff, so it builds); otherwise any non-docs change since the release builds.
+  changes:
+    name: 🔎 Detect Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 🔎 Check for non-docs changes since the last release
+        id: filter
+        env:
+          # Keep in sync with DOCS_ONLY in ci.yml
+          DOCS_ONLY: '^[^/]+\.md$|^\.github/.+\.md$|^\.github/ISSUE_TEMPLATE/|^docs/|^LICENSE$'
+        run: |
+          # Manual runs, a missing tag or an empty diff (a release commit) always build
+          code=true
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]] \
+            && last_tag=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null) \
+            && changed=$(git diff --name-only "$last_tag" HEAD) && [[ -n "$changed" ]] \
+            && ! grep -qvE "$DOCS_ONLY" <<< "$changed"; then
+            code=false
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Code changes since ${last_tag:-<no tag>}: $code"
+          printf '%s\n' "${changed:-}"
+
   docker:
     name: 🐳 Docker
+    needs: changes
     if: |
-      github.event_name == 'pull_request' ||
+      needs.changes.outputs.code == 'true' &&
+      (github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_repository.full_name == github.repository)
+      github.event.workflow_run.head_repository.full_name == github.repository))
     uses: fulviofreitas/workflow-arsenal/.github/workflows/docker-build.yml@6cd3fe0adc3d6fc196ebd3819005786f60f75e6a # v1.0.1
     permissions:
       contents: read
@@ -52,7 +96,7 @@ jobs:
         org.opencontainers.image.description=A modern web dashboard for managing eero mesh WiFi networks
         org.opencontainers.image.url=https://github.com/${{ github.repository }}
         org.opencontainers.image.source=https://github.com/${{ github.repository }}
-        org.opencontainers.image.documentation=https://github.com/${{ github.repository }}/wiki
+        org.opencontainers.image.documentation=https://eero-ui-docs.pages.dev/
         org.opencontainers.image.licenses=MIT
     secrets:
       registry-password: ${{ secrets.GITHUB_TOKEN }}

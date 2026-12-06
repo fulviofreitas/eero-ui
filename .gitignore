@@ -75,3 +75,6 @@ coverage.xml
 # Logs
 *.log
 logs/
+
+# Local knowledge-graph tool output (never commit)
+graphify-out/

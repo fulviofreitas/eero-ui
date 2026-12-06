@@ -49,7 +49,7 @@ LABEL org.opencontainers.image.title="eero-ui" \
       org.opencontainers.image.description="A modern web dashboard for managing eero mesh WiFi networks with embedded metrics" \
       org.opencontainers.image.url="https://github.com/fulviofreitas/eero-ui" \
       org.opencontainers.image.source="https://github.com/fulviofreitas/eero-ui" \
-      org.opencontainers.image.documentation="https://github.com/fulviofreitas/eero-ui/wiki" \
+      org.opencontainers.image.documentation="https://eero-ui-docs.pages.dev/" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.vendor="fulviofreitas"
 

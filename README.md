@@ -14,7 +14,7 @@
 _A modern, responsive web dashboard for Eero network management._  
 _Built for operators who want fast, efficient network control._
 
-[Get Started](#-quick-start) · [Documentation](#-documentation) · [Features](#-features) · [License](#-license)
+[Get Started](#-quick-start) · [Documentation](https://eero-ui-docs.pages.dev/) · [Features](#-features) · [License](#-license)
 
 </div>
 
@@ -52,7 +52,7 @@ Screenshots use **synthetic data only** — a small fictional mesh ("Maple Stree
 
 **One app shell, one design system** — every page shares a grouped sidebar (**Monitor**: Dashboard, Topology, Diagnostics, Roaming · **Inventory**: Devices, Eeros, Profiles with counts · **Configure**: Network settings, Account), which becomes a drawer below 1024 px, and a top bar with breadcrumbs, the network switcher and global search. Global search finds devices, eeros, profiles, networks, pages and individual settings (Wi-Fi password, DHCP, UPnP, …) and only ever navigates. Network settings open on an **Overview** at `/network/<id>`; each section (Wi-Fi & security, Internet & WAN, LAN & DHCP, DNS & filtering, Members & notifications, Updates & hardware, plus Diagnostics and Roaming) is its own page at `/network/<id>/<section>`, loaded on demand. Every data table offers Detailed, Compact and List views, remembered per table (List is the default on phones); the view switch appears once a table has four or more rows, and row actions sit in one row menu. Every rate reads the same way across pages and charts ("5482 Mbps"). Controls say what they do before you click: **Restarts network** sits on the one control whose change restarts every eero (never on a whole card), **Not verified** marks writes not proven end-to-end, and while a settings write is in flight the top bar shows **Applying…**. Pages are built from one set of shared components and design tokens, and reflow without horizontal scrolling down to a 320 px wide screen.
 
-Writes that have not been verified end-to-end against a live eero network are gated behind `EERO_DASHBOARD_EXPERIMENTAL_WRITES` — with the flag off their controls are shown disabled, marked "Disabled by operator", or replaced by a short operator note (since eero-api 8.5.3, SQM, profile create and delete, profile schedule create, update, delete, clear-all and bedtime, and power-saving schedule create, update and delete are verified and always available; profile rename, pause, device assignment, blocked applications, per-profile content categories and the power-saving on/off toggle stay gated); account e-mail and phone changes additionally need `EERO_DASHBOARD_ACCOUNT_IDENTITY_WRITES` — see the [Roadmap](../../wiki/Roadmap) for exactly which writes are gated and [Configuration → Write gates](../../wiki/Configuration#write-gates) for the flags.
+Writes that have not been verified end-to-end against a live eero network are gated behind `EERO_DASHBOARD_EXPERIMENTAL_WRITES` — with the flag off their controls are shown disabled, marked "Disabled by operator", or replaced by a short operator note (since eero-api 8.5.3, SQM, profile create and delete, profile schedule create, update, delete, clear-all and bedtime, and power-saving schedule create, update and delete are verified and always available; profile rename, pause, device assignment, blocked applications, per-profile content categories and the power-saving on/off toggle stay gated); account e-mail and phone changes additionally need `EERO_DASHBOARD_ACCOUNT_IDENTITY_WRITES` — see [Write gates](https://eero-ui-docs.pages.dev/configuration/write-gates/) for exactly which writes are gated and how to turn the flags on.
 
 **Keyboard shortcuts** — `⌘K` / `Ctrl+K` or `/` opens global search, `g` then a letter jumps to a page (`g d` Dashboard, `g v` Devices, `g e` Eeros, `g p` Profiles, `g n` Network settings, `g x` Diagnostics, `g r` Roaming), `?` shows the shortcuts help, `Esc` closes the open dialog, menu or drawer. Single-key shortcuts never fire while you are typing in a field; `⌘K` / `Ctrl+K` still opens global search from anywhere. Device filters (`q`, `status`, `conn`, `band`, `sort`, `dir`) are encoded in the URL, so a filtered view survives a refresh and can be shared.
 
@@ -80,36 +80,34 @@ The image runs two processes: the FastAPI backend (which also serves the built S
 
 ### Optional: the Prometheus exporter
 
-If you want the full 90+ metric set from [eero-prometheus-exporter](https://github.com/fulviofreitas/eero-prometheus-exporter) for your own Prometheus, run `ghcr.io/fulviofreitas/eero-prometheus-exporter:4.0.0` alongside — a commented-out service is in `docker-compose.yml`. It has its own login and its own credential file, and eero-ui does not depend on it in any way. See the [Metrics](../../wiki/Metrics) page.
+If you want the full 90+ metric set from [eero-prometheus-exporter](https://github.com/fulviofreitas/eero-prometheus-exporter) for your own Prometheus, run `ghcr.io/fulviofreitas/eero-prometheus-exporter:4.0.0` alongside — a commented-out service is in `docker-compose.yml`. It has its own login and its own credential file, and eero-ui does not depend on it in any way. See the [Metrics reference](https://eero-ui-docs.pages.dev/reference/metrics/).
 
 ### Upgrading from 5.x
 
-6.0 is a breaking major: the exporter is gone from the image, `/metrics` is removed, `/api/metrics/*` requires a session, and `EERO_EXPORTER_SESSION_PATH` / `EERO_DASHBOARD_METRICS_ENDPOINT_ENABLED` no longer exist. Existing metric history stays continuous. Back up the `eero-data` volume first, then follow [Configuration → Upgrading to 6.0](../../wiki/Configuration#upgrading-to-60).
+6.0 is a breaking major: the exporter is gone from the image, `/metrics` is removed, `/api/metrics/*` requires a session, and `EERO_EXPORTER_SESSION_PATH` / `EERO_DASHBOARD_METRICS_ENDPOINT_ENABLED` no longer exist. Existing metric history stays continuous. Back up the `eero-data` volume first, then follow [Upgrading to 6.0](https://eero-ui-docs.pages.dev/project/upgrading-to-6/).
 
 ---
 
 ## 📚 Documentation
 
-Full documentation lives in the **[Wiki](../../wiki)**:
+Full documentation lives on the **[eero-ui documentation site](https://eero-ui-docs.pages.dev/)**:
 
-| 📖 Guide | Description |
+| 📖 Page | Description |
 |----------|-------------|
-| [🚀 Installation](../../wiki/Installation) | Docker & manual setup |
-| [⚙️ Configuration](../../wiki/Configuration) | Environment variables, write gates, upgrading to 6.0 |
-| [🏗️ Architecture](../../wiki/Architecture) | Two-process container, metrics pipeline, auth, error mapping, frontend shell and design system |
-| [📈 Metrics](../../wiki/Metrics) | The metric contract, collection, the optional exporter |
-| [📡 API Reference](../../wiki/API-Reference) | Every REST endpoint with gates, limits and status codes |
-| [🔒 Security](../../wiki/Security) | Credential file, CSRF, gates, metrics surface |
-| [🛠️ Development](../../wiki/Development) | Local dev, frontend conventions, screenshots & testing |
-| [🔄 CI/CD](../../wiki/CI-CD) | GitHub Actions workflows |
-| [🔧 Troubleshooting](../../wiki/Troubleshooting) | Expired sessions, empty charts, error types, rollback |
-| [🗺️ Roadmap](../../wiki/Roadmap) | Write verification status and future plans |
+| [🚀 Installation](https://eero-ui-docs.pages.dev/installation/) | Docker, Docker Compose, `start.sh`, and manual setup; volumes, ports, and backups |
+| [⚙️ Configuration](https://eero-ui-docs.pages.dev/configuration/environment-variables/) | Every environment variable, authentication, write gates, and reverse proxies |
+| [🖥️ Using the dashboard](https://eero-ui-docs.pages.dev/guides/dashboard/) | Task guides for the dashboard, devices, eeros, profiles, network settings, and charts |
+| [📡 REST API](https://eero-ui-docs.pages.dev/reference/api/overview/) | Every `/api` endpoint with auth, write gates, rate limits, and status codes |
+| [🔒 Security](https://eero-ui-docs.pages.dev/reference/security/) | The single-account model, credential file, CSRF guard, gates, and metrics surface |
+| [🔧 Troubleshooting](https://eero-ui-docs.pages.dev/troubleshooting/) | Expired sessions, empty charts, error types, backup, and rollback |
+| [⬆️ Upgrading to 6.0](https://eero-ui-docs.pages.dev/project/upgrading-to-6/) | Breaking changes from 5.x and the upgrade steps |
+| [🤖 llms.txt](https://eero-ui-docs.pages.dev/llms.txt) | The whole site as plain text for AI agents; see [Use with AI agents](https://eero-ui-docs.pages.dev/project/ai-agents/) |
 
 ---
 
 ## 🔗 Related
 
-- **[eero-api](https://github.com/fulviofreitas/eero-api)** — Async Python SDK for the eero API (v8; eero-ui requires `>=8.5.3,<9.0.0`)
+- **[eero-api](https://github.com/fulviofreitas/eero-api)** — Async Python SDK for the eero API (v8; eero-ui requires `>=8.5.3,<9.0.0`) · [documentation](https://eero-api-docs.pages.dev/)
 - **[eero-prometheus-exporter](https://github.com/fulviofreitas/eero-prometheus-exporter)** — optional, standalone Prometheus exporter
 
 ---

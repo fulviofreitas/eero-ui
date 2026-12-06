@@ -1,0 +1,400 @@
+/*
+ * eero-ui docs — site-wide polish (header, sidebar, typography, asides,
+ * code, focus). Unlayered so it wins over Starlight's layered defaults.
+ */
+
+html {
+	overflow-x: clip;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+body {
+	font-feature-settings: 'cv11', 'ss01', 'ss03';
+}
+
+::selection {
+	background: color-mix(in srgb, var(--sl-color-accent) 32%, transparent);
+	color: var(--sl-color-white);
+}
+
+/* ---------------------------------------------------------- focus rings */
+:focus-visible {
+	outline: 2px solid var(--ea-focus);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+/* ---------------------------------------------------------------- header */
+.page > header.header {
+	backdrop-filter: saturate(160%) blur(10px);
+	-webkit-backdrop-filter: saturate(160%) blur(10px);
+	border-bottom: 1px solid var(--ea-border);
+}
+
+.site-title {
+	gap: 0.6rem;
+	font-family: var(--__sl-font-mono);
+	font-size: 1.0625rem;
+	font-weight: 650;
+	letter-spacing: -0.01em;
+	color: var(--sl-color-white);
+}
+
+.site-title img {
+	height: 1.85rem;
+	width: auto;
+}
+
+.site-title:hover {
+	color: var(--sl-color-white);
+}
+
+.site-title span::after {
+	content: '_';
+	margin-inline-start: 0.05em;
+	color: var(--sl-color-accent);
+}
+
+/* Search button: quiet pill, mono shortcut. */
+site-search > button[data-open-modal] {
+	border-radius: 0.6rem;
+	border-color: var(--ea-border-strong);
+	background-color: var(--ea-surface);
+}
+
+site-search > button[data-open-modal]:hover {
+	border-color: var(--sl-color-accent);
+}
+
+site-search kbd {
+	font-family: var(--__sl-font-mono);
+	background-color: var(--sl-color-black);
+	border: 1px solid var(--ea-border-strong);
+}
+
+/* ---------------------------------------------------------------- sidebar */
+.sidebar-pane {
+	border-inline-end: 1px solid var(--ea-border);
+}
+
+.sidebar-content {
+	padding-top: 1.25rem;
+}
+
+/* Top-level group labels: small monospace eyebrow, not a big bold heading. */
+.sidebar-content .top-level > li > details > summary .large,
+.sidebar-content .top-level > li > details > summary .group-label > .large {
+	font-family: var(--__sl-font-mono);
+	font-size: 0.6875rem;
+	font-weight: 600;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--sl-color-gray-3);
+}
+
+.sidebar-content .top-level > li + li {
+	margin-top: 1.1rem;
+}
+
+.sidebar-content summary {
+	padding-block: 0.25rem;
+}
+
+.sidebar-content .top-level > li > details > summary .caret {
+	opacity: 0.55;
+	width: 1rem;
+	height: 1rem;
+}
+
+/* Nested group labels (EeroClient methods, Domain APIs). */
+.sidebar-content ul ul summary .group-label .large {
+	font-size: var(--sl-text-sm);
+	font-weight: 500;
+	color: var(--sl-color-gray-2);
+}
+
+.sidebar-content ul ul li {
+	border-inline-start-color: var(--ea-border);
+	margin-inline-start: 0.5rem;
+}
+
+/* First-level items sit flush under their eyebrow label, without a rail. */
+.sidebar-content .top-level > li > details > ul > li {
+	border-inline-start: 0;
+	margin-inline-start: 0;
+	padding-inline-start: 0;
+}
+
+.sidebar-content a {
+	color: var(--sl-color-gray-3);
+	border-radius: 0.4rem;
+	transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.sidebar-content a:hover,
+.sidebar-content a:focus-visible {
+	color: var(--sl-color-white);
+	background-color: color-mix(in srgb, var(--sl-color-gray-5) 45%, transparent);
+}
+
+/* Active item: tinted chip with an accent edge, not a solid block. */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+	font-weight: 600;
+	color: var(--sl-color-white);
+	background-color: color-mix(in srgb, var(--sl-color-accent) 12%, transparent);
+	box-shadow: inset 2px 0 0 var(--sl-color-accent);
+}
+
+/* ----------------------------------------------------------- typography */
+.sl-markdown-content :is(h1, h2, h3, h4, h5, h6),
+h1#_top,
+.content-panel h1 {
+	font-family: var(--ea-font-display);
+	letter-spacing: -0.02em;
+	color: var(--sl-color-white);
+}
+
+h1#_top {
+	font-size: clamp(2rem, 1.4rem + 2.2vw, var(--sl-text-h1));
+	font-weight: 700;
+	letter-spacing: -0.03em;
+}
+
+.sl-markdown-content h2 {
+	font-weight: 650;
+	padding-top: 0.5rem;
+}
+
+.sl-markdown-content h3 {
+	font-weight: 600;
+}
+
+/* Method headings in the reference are identifiers: set them in mono. */
+.sl-markdown-content .sl-heading-wrapper.level-h3:has(+ p > .api-tag:first-child) h3,
+[data-ea-methods] .sl-markdown-content h3 {
+	font-family: var(--__sl-font-mono);
+	font-size: 1.125rem;
+	font-weight: 650;
+	letter-spacing: -0.01em;
+}
+
+.sl-markdown-content p,
+.sl-markdown-content li {
+	text-wrap: pretty;
+}
+
+/* Content links: accent with an understated underline. */
+.sl-markdown-content a:not(:where(.not-content *, .sl-link-card *, .sl-link-card)) {
+	color: var(--ea-link);
+	text-decoration-line: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+	text-decoration-color: color-mix(in srgb, var(--ea-link) 40%, transparent);
+	transition: text-decoration-color 0.12s ease, color 0.12s ease;
+}
+
+.sl-markdown-content a:not(:where(.not-content *, .sl-link-card *, .sl-link-card)):hover {
+	color: var(--ea-link-hover);
+	text-decoration-color: currentColor;
+}
+
+/* Linked inline code keeps the link colour. */
+.sl-markdown-content a > code:not(:where(.not-content *)) {
+	color: inherit;
+}
+
+/* Inline code. */
+.sl-markdown-content code:not(:where(.not-content *, pre code)) {
+	font-size: 0.86em;
+	padding: 0.12em 0.36em;
+	border-radius: 0.3rem;
+	border: 1px solid var(--ea-border);
+	color: var(--sl-color-gray-1);
+	background-color: var(--sl-color-bg-inline-code);
+}
+
+.sl-markdown-content hr {
+	border-color: var(--ea-border);
+}
+
+/* ---------------------------------------------------------------- asides */
+.starlight-aside {
+	border-inline-start-width: 3px;
+	border-radius: 0 0.6rem 0.6rem 0;
+	padding: 0.9rem 1.1rem;
+	background: color-mix(in srgb, var(--sl-color-asides-border) 9%, var(--sl-color-bg));
+}
+
+.starlight-aside__title {
+	font-family: var(--__sl-font-mono);
+	font-size: 0.8125rem;
+	font-weight: 650;
+	letter-spacing: 0.02em;
+}
+
+.starlight-aside__content {
+	font-size: 0.9375rem;
+}
+
+/* ------------------------------------------------------------ code blocks */
+.expressive-code {
+	margin-block: 1.25rem;
+}
+
+.expressive-code .frame {
+	box-shadow: none;
+}
+
+/* --------------------------------------------------------- TOC + footer */
+starlight-toc h2,
+mobile-starlight-toc .toggle {
+	font-family: var(--__sl-font-mono);
+}
+
+starlight-toc h2 {
+	font-size: 0.6875rem;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--sl-color-gray-3);
+}
+
+starlight-toc a {
+	color: var(--sl-color-gray-3);
+}
+
+starlight-toc a[aria-current='true'] {
+	color: var(--sl-color-accent);
+	font-weight: 600;
+}
+
+/* Pagination cards. */
+.pagination-links a {
+	border-radius: 0.75rem;
+	border-color: var(--ea-border-strong);
+	box-shadow: none;
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pagination-links a:hover {
+	border-color: var(--sl-color-accent);
+	background-color: color-mix(in srgb, var(--sl-color-accent) 5%, transparent);
+}
+
+.pagination-links .link-title {
+	font-family: var(--ea-font-display);
+	font-weight: 600;
+}
+
+/* Link cards and cards (used on the home page and elsewhere). */
+.sl-link-card {
+	border-radius: 0.75rem;
+	border-color: var(--ea-border-strong);
+	background-color: var(--ea-surface);
+	box-shadow: none;
+	transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.sl-link-card:hover {
+	border-color: var(--sl-color-accent);
+	background-color: var(--ea-surface);
+}
+
+.sl-link-card .title {
+	font-family: var(--ea-font-display);
+}
+
+.card {
+	border-radius: 0.75rem;
+	border-color: var(--ea-border-strong);
+	background-color: var(--ea-surface);
+}
+
+/* Buttons. */
+.sl-link-button {
+	border-radius: 0.6rem;
+	font-weight: 600;
+}
+
+.sl-link-button.primary {
+	background: var(--sl-color-accent);
+	border-color: var(--sl-color-accent);
+	color: var(--sl-color-black);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+		scroll-behavior: auto !important;
+	}
+}
+
+/* ------------------------------------------------------------- home page */
+:root[data-has-hero] .sl-markdown-content > h2,
+:root[data-has-hero] .sl-markdown-content .sl-heading-wrapper.level-h2 {
+	margin-top: 3.25rem;
+}
+
+:root[data-has-hero] .sl-markdown-content h2 {
+	font-size: 1.625rem;
+	padding-top: 0;
+}
+
+/* Small mono eyebrow before each home section heading. */
+:root[data-has-hero] .sl-markdown-content h2::before {
+	content: '//';
+	margin-inline-end: 0.55rem;
+	font-family: var(--__sl-font-mono);
+	font-weight: 600;
+	color: var(--sl-color-accent);
+}
+
+:root[data-has-hero] .sl-markdown-content .card-grid {
+	margin-top: 1.25rem;
+}
+
+.ea-disclaimer {
+	margin-top: 3.5rem;
+	padding: 1rem 1.15rem;
+	border: 1px dashed var(--ea-border-strong);
+	border-radius: 0.75rem;
+	font-size: 0.875rem;
+	line-height: 1.6;
+	color: var(--sl-color-gray-3);
+}
+
+.ea-disclaimer p {
+	margin: 0;
+}
+
+.ea-disclaimer strong {
+	color: var(--sl-color-gray-1);
+}
+
+/* Code: no programming ligatures (`->` must read as two characters), and a
+   panel background that separates code from the page in both themes. */
+code,
+kbd,
+pre,
+.expressive-code,
+.api-tag,
+.ea-feature__key {
+	font-variant-ligatures: none;
+	font-feature-settings: 'liga' 0, 'calt' 0;
+}
+
+.expressive-code .frame pre {
+	background-color: var(--ea-surface-2);
+}
+
+/* Editor-tab file names read as paths. */
+.expressive-code .frame .header .title {
+	font-family: var(--__sl-font-mono);
+	font-size: 0.75rem;
+}

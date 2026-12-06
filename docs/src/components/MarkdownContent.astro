@@ -1,0 +1,20 @@
+---
+/*
+ * Wraps Starlight's MarkdownContent and marks reference pages so the theme
+ * can give them a wider measure and identifier-style endpoint headings.
+ * Endpoint pages are every page under reference/api/ except the overview.
+ */
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+
+const id = Astro.locals.starlightRoute.id;
+const isReference = id.startsWith('reference/');
+const isMethodPage = id.startsWith('reference/api/') && id !== 'reference/api/overview';
+---
+
+<div
+	class="ea-content"
+	data-ea-wide={isReference ? '' : undefined}
+	data-ea-methods={isMethodPage ? '' : undefined}
+>
+	<Default><slot /></Default>
+</div>

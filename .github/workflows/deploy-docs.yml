@@ -1,0 +1,87 @@
+# ============================================================================
+# 🌐 Deploy Docs to Cloudflare Pages
+# ============================================================================
+# Builds the Starlight (Astro) site in docs/ and uploads docs/dist/ to the
+# Cloudflare Pages project "eero-ui-docs" as a production deployment
+# (https://eero-ui-docs.pages.dev).
+#
+# Auth: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID repository secrets.
+# GITHUB_TOKEN (deployments: write) records a GitHub Deployment for each run.
+# ============================================================================
+
+name: 🌐 Deploy Docs
+
+on:
+  # master is both the default branch and the Pages project's production
+  # branch, so every push to master that touches the site is a production
+  # deploy. Pushes that change nothing under docs/ leave the site as it is.
+  push:
+    branches: [master]
+    paths:
+      - "docs/**"
+      - ".github/workflows/deploy-docs.yml"
+  workflow_dispatch:
+
+# One production deploy at a time; never cancel one mid-upload. A newer
+# queued run supersedes an older queued (not yet started) one.
+concurrency:
+  group: ${{ github.workflow }}-production
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: 🚀 Build & Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # checkout
+      deployments: write # wrangler-action records a GitHub Deployment via gitHubToken
+
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Astro requires node >=22.23.4; any Node 24 release satisfies that.
+      # No dependency cache: this job publishes to production, so it always
+      # installs from the lockfile rather than restoring a shared cache.
+      - name: 🟢 Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: 📦 Install dependencies
+        working-directory: docs
+        run: npm ci
+
+      - name: 🏗️ Build site
+        working-directory: docs
+        run: npm run build
+
+      - name: 🚀 Deploy to Cloudflare Pages
+        id: deploy
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.171.0"
+          command: pages deploy docs/dist --project-name=eero-ui-docs --branch=master
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 📝 Write summary
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
+          ALIAS_URL: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
+        run: |
+          {
+            echo "## 🌐 Docs deployed to Cloudflare Pages"
+            echo ""
+            echo "| | URL |"
+            echo "|:--|:--|"
+            echo "| Deployment | ${DEPLOYMENT_URL:-n/a} |"
+            echo "| Alias | ${ALIAS_URL:-n/a} |"
+          } >> "$GITHUB_STEP_SUMMARY"
