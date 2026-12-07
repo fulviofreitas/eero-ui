@@ -116,14 +116,16 @@
 	/**
 	 * Move the device into `profileId`, or out of its profile when it is `null`. The device is
 	 * then read back from eero: success is only reported when the read-back shows the new
-	 * profile, since eero can accept a profile write without applying it. Resolves `false` when
-	 * the change failed, so the selector snaps back to the real profile.
+	 * profile, since eero can accept a profile write without applying it, and the shared devices
+	 * store is set to what the read-back shows. Resolves `false` when the change failed, so the
+	 * selector snaps back to the real profile.
 	 */
 	async function handleProfileChange(
 		profileId: string | null,
 		profileName: string
 	): Promise<boolean> {
 		if (!device?.id) return false;
+		const id = device.id;
 		const currentProfileId = device.profile_id;
 		if (profileId === currentProfileId) return true;
 		if (profileId === null && !currentProfileId) return true;
@@ -132,12 +134,27 @@
 
 		try {
 			if (profileId === null) {
-				await devicesStore.removeFromProfile([device.id], currentProfileId!);
+				await devicesStore.removeFromProfile([id], currentProfileId!);
 			} else {
-				await devicesStore.assignToProfile([device.id], profileId, profileName);
+				await devicesStore.assignToProfile([id], profileId, profileName);
 			}
-			await fetchDevice(true);
-			if ((device?.profile_id ?? null) !== profileId) {
+
+			// Read back without fetchDevice: a failed read here must not replace the page with
+			// an error state, since the write itself succeeded.
+			let readBack: DeviceDetail;
+			try {
+				readBack = await api.devices.get(id, true);
+			} catch {
+				uiStore.warning(
+					'The change was sent, but the device could not be read back to confirm it. Refresh to check.'
+				);
+				return true;
+			}
+			device = readBack;
+			updatedAt = new Date();
+			devicesStore.syncProfile(id, readBack.profile_id ?? null, readBack.profile_name ?? null);
+
+			if ((readBack.profile_id ?? null) !== profileId) {
 				uiStore.error(
 					profileId === null
 						? 'eero accepted the change but the device is still in a profile. Try again.'

@@ -502,7 +502,9 @@ A device belongs to at most one profile, and the eero cloud replaces a profile's
 2. It reads every profile on the network. Each other profile that lists a moved device is rewritten once without that device, keeping the rest of its devices.
 3. It reads the target profile and writes it once with its current devices plus the moved ones.
 
-Devices are compared by ID, so two spellings of one device URL never produce a duplicate entry. A profile whose list would not change isn't written. Before it rewrites a profile, the handler reads that profile's current list. If the list can't be read, the handler returns `502` instead of writing blind. `assigned_count` counts the requested devices that were found.
+Devices are compared by ID, so two spellings of one device URL never produce a duplicate entry. A profile whose list would not change isn't written. The handler reads every list it needs before it writes anything. If a list can't be read, it returns `502` and writes nothing.
+
+If the target write fails after other profiles were rewritten, the handler writes those profiles back before it returns the error, so the device isn't left without a profile. That restore is best effort, and a failed restore is logged. Every membership change on a network, here and in `remove-devices`, holds one per-network lock, so two overlapping changes can't undo each other. `assigned_count` counts the requested devices that were found.
 
 | Property | Value |
 |---|---|

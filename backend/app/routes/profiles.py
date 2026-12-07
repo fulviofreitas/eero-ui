@@ -1,5 +1,6 @@
 """Profile routes for the Eero Dashboard."""
 
+import asyncio
 import logging
 import re
 from typing import Any
@@ -447,19 +448,41 @@ async def _read_profile_device_urls(
     return urls
 
 
-async def _write_profile_without(
-    client: EeroClient,
-    network_id: str,
-    profile_id: str,
-    current_urls: list[str],
-    drop_keys: set[str],
-) -> int:
-    """Rewrite a profile without ``drop_keys``; returns how many it dropped."""
-    kept = [url for url in current_urls if _device_key(url) not in drop_keys]
-    dropped = len(current_urls) - len(kept)
-    if dropped:
-        await client.set_profile_devices(profile_id, kept, network_id=network_id)
-    return dropped
+#: One lock per network around every profile-membership change. Each change
+#: reads profile lists and writes lists computed from them, and eero replaces
+#: a profile's whole list on write, so two overlapping changes that touch one
+#: profile could otherwise undo each other. The backend runs as a single
+#: uvicorn process (``container-start.sh``), so an in-process lock covers it.
+_membership_locks: dict[str, asyncio.Lock] = {}
+
+
+def _membership_lock(network_id: str) -> asyncio.Lock:
+    lock = _membership_locks.get(network_id)
+    if lock is None:
+        lock = _membership_locks[network_id] = asyncio.Lock()
+    return lock
+
+
+def _without(urls: list[str], drop_keys: set[str]) -> list[str]:
+    return [url for url in urls if _device_key(url) not in drop_keys]
+
+
+async def _restore_profiles(
+    client: EeroClient, network_id: str, originals: dict[str, list[str]]
+) -> None:
+    """Best effort: write back profiles a failed move already rewrote.
+
+    Never raises, so the caller re-raises the original failure.
+    """
+    for other_id, urls in originals.items():
+        try:
+            await client.set_profile_devices(other_id, urls, network_id=network_id)
+        except Exception:  # restore is best effort; the caller re-raises
+            _LOGGER.exception(
+                "Could not restore profile %s after a failed move; its devices "
+                "may now have no profile",
+                other_id,
+            )
 
 
 @router.post(
@@ -492,6 +515,12 @@ async def assign_devices_to_profile(
     produce a duplicate entry. Requested ids that are not on the network
     are skipped; when none of them is, this is a 404 rather than a
     success that changed nothing.
+
+    Every list involved is read before anything is written, so a failed
+    read changes nothing. If the target write fails after other profiles
+    were rewritten, those profiles are written back (best effort) before
+    the error is returned. The whole change holds the network's membership
+    lock, so overlapping changes cannot undo each other.
     """
     _validate_id_list(body.device_ids, "device_ids")
     if not body.device_ids:
@@ -502,50 +531,59 @@ async def assign_devices_to_profile(
             message="No devices to assign.",
         )
 
-    resolved = await _resolve_device_urls(client, network_id, body.device_ids)
-    if not resolved:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="None of the devices were found on this network.",
-        )
-    moved_keys = {_device_key(url) for url in resolved.values()}
-
-    # --- Step 1: take the devices out of any other profile they are in ---
-    raw_profiles = extract_list(
-        await client.get_profiles(network_id, refresh_cache=True), "profiles"
-    )
-    for raw_profile in raw_profiles:
-        if not isinstance(raw_profile, dict):
-            continue
-        other_id = extract_id_from_url(raw_profile.get("url"))
-        if not other_id or other_id == profile_id:
-            continue
-        listed = _profile_device_urls(raw_profile)
-        if listed is not None and not any(
-            _device_key(url) in moved_keys for url in listed
-        ):
-            continue
-        # Listed here, or the list entry carries no device list: read it whole.
-        current = await _read_profile_device_urls(client, network_id, other_id)
-        dropped = await _write_profile_without(
-            client, network_id, other_id, current, moved_keys
-        )
-        if dropped:
-            _LOGGER.info(
-                "Removed %d device(s) from profile %s before moving them to %s",
-                dropped,
-                other_id,
-                profile_id,
+    async with _membership_lock(network_id):
+        resolved = await _resolve_device_urls(client, network_id, body.device_ids)
+        if not resolved:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="None of the devices were found on this network.",
             )
+        moved_keys = {_device_key(url) for url in resolved.values()}
 
-    # --- Step 2: add them to the target profile in one write ---
-    current_urls = await _read_profile_device_urls(client, network_id, profile_id)
-    present = {_device_key(url) for url in current_urls}
-    to_add = [url for url in resolved.values() if _device_key(url) not in present]
-    if to_add:
-        await client.set_profile_devices(
-            profile_id, current_urls + to_add, network_id=network_id
+        # --- Read: the target, and every other profile listing a moved device ---
+        target_urls = await _read_profile_device_urls(client, network_id, profile_id)
+        sources: dict[str, list[str]] = {}
+        raw_profiles = extract_list(
+            await client.get_profiles(network_id, refresh_cache=True), "profiles"
         )
+        for raw_profile in raw_profiles:
+            if not isinstance(raw_profile, dict):
+                continue
+            other_id = extract_id_from_url(raw_profile.get("url"))
+            if not other_id or other_id == profile_id:
+                continue
+            listed = _profile_device_urls(raw_profile)
+            if listed is not None and not any(
+                _device_key(url) in moved_keys for url in listed
+            ):
+                continue
+            # Listed here, or the entry carries no device list: read it whole.
+            current = await _read_profile_device_urls(client, network_id, other_id)
+            if len(_without(current, moved_keys)) != len(current):
+                sources[other_id] = current
+
+        # --- Write: take the devices out of their old profiles, then add them ---
+        rewritten: dict[str, list[str]] = {}
+        present = {_device_key(url) for url in target_urls}
+        to_add = [url for url in resolved.values() if _device_key(url) not in present]
+        try:
+            for other_id, current in sources.items():
+                await client.set_profile_devices(
+                    other_id, _without(current, moved_keys), network_id=network_id
+                )
+                rewritten[other_id] = current
+                _LOGGER.info(
+                    "Removed device(s) from profile %s before moving them to %s",
+                    other_id,
+                    profile_id,
+                )
+            if to_add:
+                await client.set_profile_devices(
+                    profile_id, target_urls + to_add, network_id=network_id
+                )
+        except Exception:
+            await _restore_profiles(client, network_id, rewritten)
+            raise
 
     assigned_count = len(resolved)
     _LOGGER.info(
@@ -580,7 +618,8 @@ async def remove_devices_from_profile(
     Rewrites the profile once with its current list minus the given
     devices; the other devices in it are kept. Devices the profile does not
     list are ignored, and when it lists none of them nothing is written.
-    Same gate and rate limit as ``assign-devices``.
+    Same gate, rate limit and per-network membership lock as
+    ``assign-devices``.
     """
     _validate_id_list(body.device_ids, "device_ids")
     drop_keys = {dev_id for dev_id in body.device_ids if dev_id}
@@ -592,10 +631,12 @@ async def remove_devices_from_profile(
             message="No devices to remove.",
         )
 
-    current = await _read_profile_device_urls(client, network_id, profile_id)
-    removed = await _write_profile_without(
-        client, network_id, profile_id, current, drop_keys
-    )
+    async with _membership_lock(network_id):
+        current = await _read_profile_device_urls(client, network_id, profile_id)
+        kept = _without(current, drop_keys)
+        removed = len(current) - len(kept)
+        if removed:
+            await client.set_profile_devices(profile_id, kept, network_id=network_id)
     _LOGGER.info("Removed %d device(s) from profile %s", removed, profile_id)
     return RemoveDevicesResponse(
         success=True,

@@ -38,26 +38,39 @@
 	const uid = $props.id();
 
 	let reservations = $state<ReservationSummary[]>([]);
+	/** True until the first reservations read for this network settles. */
+	let checking = $state(true);
 	let loadFailed = $state(false);
+	/** A create failed or timed out: it may still have been applied, so warn about duplicates. */
+	let createUnconfirmed = $state(false);
 	let creating = $state(false);
+	/** Only the latest read may set state; an older read finishing later is discarded. */
+	let loadSeq = 0;
 
 	let networkId = $derived(device.network_id ?? null);
 	let mac = $derived(device.mac ? device.mac.trim().toLowerCase() : null);
-	let ip = $derived((device.ip || device.ipv4 || '').trim() || null);
-	let existing = $derived(
-		mac ? (reservations.find((r) => r.mac?.trim().toLowerCase() === mac) ?? null) : null
+	/** The device's IPv4 address: `ipv4` first, then `ip`, so dual-stack devices still qualify. */
+	let ip = $derived(
+		[device.ipv4, device.ip].map((v) => (v ?? '').trim()).find((v) => IPV4.test(v)) ?? null
 	);
+	let hasAnyIp = $derived(!!(device.ip || device.ipv4));
+	let existing = $derived(findExisting(reservations));
 	let ipDiffers = $derived(!!existing?.ip && !!ip && existing.ip !== ip);
 
 	let disabledReason = $derived.by(() => {
 		if (!networkId) return 'This device has no network.';
 		if (!mac) return 'This device has no MAC address.';
 		if (!device.connected) return 'The device is offline, so its current IP is unknown.';
-		if (!ip) return 'This device has no IP address.';
-		if (!IPV4.test(ip)) return 'Only IPv4 addresses can be reserved.';
+		if (!hasAnyIp) return 'This device has no IP address.';
+		if (!ip) return 'Only IPv4 addresses can be reserved.';
 		if (!$experimentalWrites) return 'Disabled by operator';
+		if (checking) return 'Checking existing reservations…';
 		return null;
 	});
+
+	function findExisting(list: ReservationSummary[]): ReservationSummary | null {
+		return mac ? (list.find((r) => r.mac?.trim().toLowerCase() === mac) ?? null) : null;
+	}
 
 	function describe(): string | undefined {
 		const raw = (device.nickname || device.display_name || device.hostname || '')
@@ -77,15 +90,21 @@
 		return out.trim() || undefined;
 	}
 
-	async function load(id: string) {
+	/** Read the network's reservations; resolves `true` when this read set the state. */
+	async function load(id: string): Promise<boolean> {
+		const seq = ++loadSeq;
 		loadFailed = false;
 		try {
 			const res = await api.networks.getReservations(id);
-			if (id !== networkId) return;
+			if (seq !== loadSeq || id !== networkId) return false;
 			reservations = Array.isArray(res?.reservations) ? res.reservations : [];
+			return true;
 		} catch {
-			if (id !== networkId) return;
+			if (seq !== loadSeq || id !== networkId) return false;
 			loadFailed = true;
+			return false;
+		} finally {
+			if (seq === loadSeq) checking = false;
 		}
 	}
 
@@ -93,6 +112,8 @@
 		const id = networkId;
 		reservations = [];
 		loadFailed = false;
+		createUnconfirmed = false;
+		checking = !!id;
 		if (id) void load(id);
 	});
 
@@ -106,19 +127,32 @@
 			details: [
 				'This action is not verified end-to-end against the eero cloud.',
 				'The reservation is tied to the device’s MAC address, so it gets this address every time it renews its DHCP lease.',
-				...(loadFailed
-					? ['Existing reservations could not be checked, so this may duplicate one.']
+				...(loadFailed || createUnconfirmed
+					? ['Existing reservations could not be confirmed, so this may duplicate one.']
 					: [])
 			],
 			confirmText: 'Reserve IP',
 			onConfirm: async () => {
+				// The list may have changed while the dialog was open: never post a duplicate.
+				if (findExisting(reservations)) return;
 				creating = true;
 				try {
 					await api.networks.createReservation(id, body);
+					createUnconfirmed = false;
 					await load(id);
 					uiStore.success(`Reserved ${body.ip} for this device`);
 				} catch (error) {
-					uiStore.error(error instanceof Error ? error.message : 'Failed to reserve IP address');
+					// A failed or timed-out write may still have been applied: re-read before
+					// offering the button again, and keep the duplicate warning if it is not there.
+					const read = await load(id);
+					if (read && findExisting(reservations)) {
+						uiStore.warning(
+							`The request reported an error, but ${body.ip} is now reserved for this device.`
+						);
+					} else {
+						createUnconfirmed = true;
+						uiStore.error(error instanceof Error ? error.message : 'Failed to reserve IP address');
+					}
 				} finally {
 					creating = false;
 				}

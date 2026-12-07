@@ -206,6 +206,72 @@ describe('devicesStore', () => {
 				profile_name: 'Kids'
 			});
 		});
+
+		it('only clears devices that are in that profile', async () => {
+			server.use(
+				http.get('/api/devices', () =>
+					HttpResponse.json([
+						makeDevice('dev-1', { profile_id: 'profile-1', profile_name: 'Kids' }),
+						makeDevice('dev-2', { profile_id: 'profile-2', profile_name: 'Guests' })
+					])
+				)
+			);
+			await devicesStore.fetch();
+
+			await devicesStore.removeFromProfile(['dev-1', 'dev-2'], 'profile-1');
+
+			const devices = get(devicesStore).devices;
+			expect(devices.find((d) => d.id === 'dev-1')?.profile_id).toBeNull();
+			expect(devices.find((d) => d.id === 'dev-2')?.profile_id).toBe('profile-2');
+		});
+
+		it('rolls back only the profile fields, keeping a rename made meanwhile', async () => {
+			let fail: () => void = () => {};
+			const pending = new Promise<void>((resolve) => (fail = resolve));
+			server.use(
+				http.get('/api/devices', () =>
+					HttpResponse.json([
+						makeDevice('dev-1', { profile_id: 'profile-1', profile_name: 'Kids' })
+					])
+				),
+				http.post('/api/profiles/:profileId/remove-devices', async () => {
+					await pending;
+					return HttpResponse.json({ detail: 'boom' }, { status: 500 });
+				})
+			);
+			await devicesStore.fetch();
+
+			const removal = devicesStore.removeFromProfile(['dev-1'], 'profile-1');
+			await devicesStore.setNickname('dev-1', 'Renamed');
+			fail();
+			await expect(removal).rejects.toThrow();
+
+			expect(get(devicesStore).devices[0]).toMatchObject({
+				nickname: 'Renamed',
+				profile_id: 'profile-1',
+				profile_name: 'Kids'
+			});
+		});
+	});
+
+	describe('syncProfile', () => {
+		it('sets one device profile fields from a read-back', async () => {
+			server.use(
+				http.get('/api/devices', () =>
+					HttpResponse.json([
+						makeDevice('dev-1', { profile_id: 'profile-2', profile_name: 'Guests' }),
+						makeDevice('dev-2', { profile_id: 'profile-2', profile_name: 'Guests' })
+					])
+				)
+			);
+			await devicesStore.fetch();
+
+			devicesStore.syncProfile('dev-1', 'profile-1', 'Kids');
+
+			const devices = get(devicesStore).devices;
+			expect(devices[0]).toMatchObject({ profile_id: 'profile-1', profile_name: 'Kids' });
+			expect(devices[1]).toMatchObject({ profile_id: 'profile-2', profile_name: 'Guests' });
+		});
 	});
 
 	describe('blockDevice (Unverified, § 5 - pessimistic)', () => {

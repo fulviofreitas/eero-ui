@@ -10,7 +10,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../../../tests/mocks/server';
-import { entitlementsStore, uiStore } from '$stores';
+import { devicesStore, entitlementsStore, uiStore } from '$stores';
 
 vi.mock('$app/state', () => ({
 	page: {
@@ -177,5 +177,45 @@ describe('device detail profile field', () => {
 		await waitFor(() => expect(toasts().length).toBeGreaterThan(0));
 		await waitFor(() => expect(select).toHaveValue('p1'));
 		expect(toasts()).not.toContain('Device assigned to "Guests"');
+	});
+
+	it('keeps the page and warns when the write succeeds but the read-back fails', async () => {
+		assigned = { id: 'p1', name: 'Kids' };
+		let reads = 0;
+		server.use(
+			http.get('/api/devices/:deviceId', () => {
+				reads += 1;
+				return reads === 1
+					? HttpResponse.json(device())
+					: // Not a retried status, so the read-back fails at once.
+						HttpResponse.json({ detail: 'Device not found' }, { status: 404 });
+			})
+		);
+		render(Page);
+		const select = await profileSelect();
+
+		await fireEvent.change(select, { target: { value: 'p2' } });
+
+		await waitFor(() => expect(toasts().some((m) => /could not be read back/.test(m))).toBe(true));
+		expect(toasts().some((m) => /not in "Guests" yet/.test(m))).toBe(false);
+		expect(screen.queryByText('Could not load this device')).toBeNull();
+		expect(select).toHaveValue('p2');
+	});
+
+	it('sets the shared device store to the read-back when eero did not apply the change', async () => {
+		assigned = { id: 'p1', name: 'Kids' };
+		discardWrites = true;
+		server.use(http.get('/api/devices', () => HttpResponse.json([device()])));
+		await devicesStore.fetch();
+		render(Page);
+		const select = await profileSelect();
+
+		await fireEvent.change(select, { target: { value: 'p2' } });
+
+		await waitFor(() => expect(toasts().some((m) => /not in "Guests" yet/.test(m))).toBe(true));
+		expect(get(devicesStore).devices.find((d) => d.id === 'dev-1')).toMatchObject({
+			profile_id: 'p1',
+			profile_name: 'Kids'
+		});
 	});
 });

@@ -236,6 +236,86 @@ describe('DeviceReservationAction', () => {
 		expect(await screen.findByText(/Could not check existing reservations/)).toBeInTheDocument();
 		expect(reserveButton()).toBeEnabled();
 		await fireEvent.click(reserveButton());
-		expect(get(confirmDialog)!.details?.some((d) => /could not be checked/i.test(d))).toBe(true);
+		expect(get(confirmDialog)!.details?.some((d) => /could not be confirmed/i.test(d))).toBe(true);
+	});
+
+	it('uses the IPv4 address of a dual-stack device', async () => {
+		let posted: Record<string, unknown> | null = null;
+		server.use(
+			http.post('/api/networks/:networkId/reservations', async ({ request }) => {
+				posted = (await request.json()) as Record<string, unknown>;
+				return HttpResponse.json({ id: 'r1', ...posted }, { status: 201 });
+			})
+		);
+		render(DeviceReservationAction, {
+			props: { device: makeDevice({ ip: 'fd00::77', ipv4: '192.168.1.77' }) }
+		});
+
+		await waitFor(() => expect(reserveButton()).toBeEnabled());
+		await fireEvent.click(reserveButton());
+		expect(get(confirmDialog)!.message).toContain('192.168.1.77');
+		await get(confirmDialog)!.onConfirm();
+		await waitFor(() => expect(posted).toMatchObject({ ip: '192.168.1.77' }));
+	});
+
+	it('stays disabled until the first reservations read settles', async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		server.use(
+			http.get('/api/networks/:networkId/reservations', async () => {
+				await gate;
+				return HttpResponse.json({ reservations: [] });
+			})
+		);
+		render(DeviceReservationAction, { props: { device: makeDevice() } });
+
+		expect(reserveButton()).toBeDisabled();
+		expect(screen.getByText('Checking existing reservations…')).toBeInTheDocument();
+		release();
+		await waitFor(() => expect(reserveButton()).toBeEnabled());
+	});
+
+	it('shows the reservation when a failed create was applied anyway', async () => {
+		let created = false;
+		server.use(
+			http.get('/api/networks/:networkId/reservations', () =>
+				HttpResponse.json({
+					reservations: created
+						? [{ id: 'r1', ip: '192.168.1.77', mac: '11:22:33:44:55:66', description: null }]
+						: []
+				})
+			),
+			http.post('/api/networks/:networkId/reservations', () => {
+				created = true;
+				return HttpResponse.json({ detail: 'timed out' }, { status: 504 });
+			})
+		);
+		render(DeviceReservationAction, { props: { device: makeDevice() } });
+
+		await waitFor(() => expect(reserveButton()).toBeEnabled());
+		await fireEvent.click(reserveButton());
+		await get(confirmDialog)!.onConfirm();
+
+		expect(await screen.findByText('Reserved')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Reserve IP' })).toBeNull();
+		expect(get(uiStore).toasts.some((t) => /now reserved/.test(t.message))).toBe(true);
+	});
+
+	it('warns about a possible duplicate after a create that failed and is not listed', async () => {
+		server.use(
+			http.post('/api/networks/:networkId/reservations', () =>
+				HttpResponse.json({ detail: 'boom' }, { status: 500 })
+			)
+		);
+		render(DeviceReservationAction, { props: { device: makeDevice() } });
+
+		await waitFor(() => expect(reserveButton()).toBeEnabled());
+		await fireEvent.click(reserveButton());
+		await get(confirmDialog)!.onConfirm();
+		await waitFor(() => expect(reserveButton()).toBeEnabled());
+
+		uiStore.closeConfirm();
+		await fireEvent.click(reserveButton());
+		expect(get(confirmDialog)!.details?.some((d) => /may duplicate/i.test(d))).toBe(true);
 	});
 });

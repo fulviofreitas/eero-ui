@@ -295,8 +295,9 @@ function createDevicesStore() {
 	const { subscribe, set, update } = writable<DevicesState>(initialState);
 
 	/**
-	 * Optimistically set the profile of `deviceIds`, run `write`, and roll those devices back to
-	 * their previous state if it throws (the error is rethrown).
+	 * Optimistically set the profile of `deviceIds`, run `write`, and roll back only those
+	 * devices' `profile_id`/`profile_name` if it throws (the error is rethrown). Other fields are
+	 * left alone, so a rename that lands while the write is in flight survives a rollback.
 	 */
 	async function applyProfileChange(
 		deviceIds: string[],
@@ -322,7 +323,7 @@ function createDevicesStore() {
 				devices: s.devices.map((d) => {
 					if (!d.id || !deviceIds.includes(d.id)) return d;
 					const prev = previousState.devices.find((p) => p.id === d.id);
-					return prev ?? d;
+					return prev ? { ...d, profile_id: prev.profile_id, profile_name: prev.profile_name } : d;
 				})
 			}));
 			throw error;
@@ -478,12 +479,30 @@ function createDevicesStore() {
 		 * optimistic update and rollback).
 		 */
 		async removeFromProfile(deviceIds: string[], profileId: string): Promise<boolean> {
-			return applyProfileChange(deviceIds, null, null, async () => {
+			// Only devices the store has in `profileId` are cleared optimistically; the request
+			// still names every id, and the server ignores ones the profile does not list.
+			const inProfile = get({ subscribe }).devices.flatMap((d) =>
+				d.id && d.profile_id === profileId && deviceIds.includes(d.id) ? [d.id] : []
+			);
+			return applyProfileChange(inProfile, null, null, async () => {
 				const result = await api.profiles.removeDevices(profileId, deviceIds);
 				if (!result.success) {
 					throw new Error(result.message || 'Failed to remove devices from profile');
 				}
 			});
+		},
+
+		/**
+		 * Set one device's profile fields from a server read-back, so store-backed views agree
+		 * with what eero reports after a profile change (including one eero did not apply).
+		 */
+		syncProfile(deviceId: string, profileId: string | null, profileName: string | null): void {
+			update((s) => ({
+				...s,
+				devices: s.devices.map((d) =>
+					d.id === deviceId ? { ...d, profile_id: profileId, profile_name: profileName } : d
+				)
+			}));
 		},
 
 		/**

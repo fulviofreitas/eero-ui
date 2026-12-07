@@ -101,7 +101,7 @@ Click a device's name to open its page. The header shows the name, status, manuf
 
 ### Summary
 
-- **Profile**: choose a profile to move the device to it, or choose **No profile** to take it out of its profile. This uses a gated write; see [Gated device actions](#gated-device-actions). After the change, the page reads the device back from eero. If eero still reports the old profile, the page shows an error instead of a success message.
+- **Profile**: choose a profile to move the device to it, or choose **No profile** to take it out of its profile. This uses a gated write; see [Gated device actions](#gated-device-actions). After the change, the page reads the device back from eero. If eero still reports the old profile, the page shows an error instead of a success message. If the device can't be read back, the page shows a warning that the change couldn't be confirmed.
 - **Device type**: choose a type from the list, or choose **Custom…** and enter your own. A custom type must be 1 to 40 lowercase letters, digits, or underscores. The change shows at once and reverts if the request fails.
 - **Connected to**: the eero, band, and channel, with a link to the eero's page and **Show on map** to open the topology map.
 
