@@ -113,20 +113,43 @@
 		}
 	}
 
-	/** Resolves `false` when the change failed, so the selector snaps back to the real profile. */
+	/**
+	 * Move the device into `profileId`, or out of its profile when it is `null`. The device is
+	 * then read back from eero: success is only reported when the read-back shows the new
+	 * profile, since eero can accept a profile write without applying it. Resolves `false` when
+	 * the change failed, so the selector snaps back to the real profile.
+	 */
 	async function handleProfileChange(
 		profileId: string | null,
 		profileName: string
 	): Promise<boolean> {
 		if (!device?.id) return false;
-		if (profileId === null) return false; // removing profile not yet supported by this endpoint
+		const currentProfileId = device.profile_id;
+		if (profileId === currentProfileId) return true;
+		if (profileId === null && !currentProfileId) return true;
 
 		changingProfile = true;
 
 		try {
-			await devicesStore.assignToProfile([device.id], profileId, profileName);
-			uiStore.success(`Device assigned to "${profileName}"`);
+			if (profileId === null) {
+				await devicesStore.removeFromProfile([device.id], currentProfileId!);
+			} else {
+				await devicesStore.assignToProfile([device.id], profileId, profileName);
+			}
 			await fetchDevice(true);
+			if ((device?.profile_id ?? null) !== profileId) {
+				uiStore.error(
+					profileId === null
+						? 'eero accepted the change but the device is still in a profile. Try again.'
+						: `eero accepted the change but the device is not in "${profileName}" yet. Refresh to check again.`
+				);
+				return false;
+			}
+			uiStore.success(
+				profileId === null
+					? 'Device removed from its profile'
+					: `Device assigned to "${profileName}"`
+			);
 			return true;
 		} catch (err) {
 			uiStore.error(err instanceof Error ? err.message : 'Failed to change profile');

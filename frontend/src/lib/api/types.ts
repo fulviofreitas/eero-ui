@@ -643,6 +643,13 @@ export interface ProfileAssignDevicesResponse {
 	message: string | null;
 }
 
+export interface ProfileRemoveDevicesResponse {
+	success: boolean;
+	profile_id: string;
+	removed_count: number;
+	message: string | null;
+}
+
 export interface ProfileCreateRequest {
 	name: string;
 }

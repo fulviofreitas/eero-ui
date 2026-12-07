@@ -1,6 +1,6 @@
 ---
 title: Profiles API
-description: "List, read, create, rename, pause, and delete profiles, assign devices, read profile insights, manage scheduled pauses and bedtime, and read or set blocked applications and content filters: GET and POST /api/profiles, GET, PATCH, and DELETE /api/profiles/{profile_id}, POST /api/profiles/{profile_id}/pause, /unpause, /assign-devices, and /bedtime, GET /api/profiles/{profile_id}/insights, GET, POST, and DELETE /api/profiles/{profile_id}/schedules, PUT and DELETE /api/profiles/{profile_id}/schedules/{schedule_id}, GET and PUT /api/profiles/{profile_id}/blocked-applications, GET /api/profiles/{profile_id}/dns-policies, and PUT /api/profiles/{profile_id}/content-filters."
+description: "List, read, create, rename, pause, and delete profiles, assign devices, read profile insights, manage scheduled pauses and bedtime, and read or set blocked applications and content filters: GET and POST /api/profiles, GET, PATCH, and DELETE /api/profiles/{profile_id}, POST /api/profiles/{profile_id}/pause, /unpause, /assign-devices, /remove-devices, and /bedtime, GET /api/profiles/{profile_id}/insights, GET, POST, and DELETE /api/profiles/{profile_id}/schedules, PUT and DELETE /api/profiles/{profile_id}/schedules/{schedule_id}, GET and PUT /api/profiles/{profile_id}/blocked-applications, GET /api/profiles/{profile_id}/dns-policies, and PUT /api/profiles/{profile_id}/content-filters."
 sidebar:
   label: Profiles
   order: 12
@@ -25,7 +25,8 @@ Profile paths do not contain a network ID. Every endpoint on this page accepts a
 | `DELETE` | [`/api/profiles/{profile_id}`](#delete-apiprofilesprofile_id) | Delete a profile. | <span class="api-tag api-tag--auth">session required</span> <span class="api-tag api-tag--write">write</span> |
 | `POST` | [`/api/profiles/{profile_id}/pause`](#post-apiprofilesprofile_idpause) | Pause internet access for the profile. | <span class="api-tag api-tag--auth">session required</span> <span class="api-tag api-tag--write">write</span> <span class="api-tag api-tag--unverified">experimental write</span> |
 | `POST` | [`/api/profiles/{profile_id}/unpause`](#post-apiprofilesprofile_idunpause) | Resume internet access for the profile. | <span class="api-tag api-tag--auth">session required</span> <span class="api-tag api-tag--write">write</span> <span class="api-tag api-tag--unverified">experimental write</span> |
-| `POST` | [`/api/profiles/{profile_id}/assign-devices`](#post-apiprofilesprofile_idassign-devices) | Add devices to the profile. | <span class="api-tag api-tag--auth">session required</span> <span class="api-tag api-tag--write">write</span> <span class="api-tag api-tag--unverified">experimental write</span> |
+| `POST` | [`/api/profiles/{profile_id}/assign-devices`](#post-apiprofilesprofile_idassign-devices) | Move devices into the profile. | <span class="api-tag api-tag--auth">session required</span> <span class="api-tag api-tag--write">write</span> <span class="api-tag api-tag--unverified">experimental write</span> |
+| `POST` | [`/api/profiles/{profile_id}/remove-devices`](#post-apiprofilesprofile_idremove-devices) | Take devices out of the profile. | <span class="api-tag api-tag--auth">session required</span> <span class="api-tag api-tag--write">write</span> <span class="api-tag api-tag--unverified">experimental write</span> |
 | `GET` | [`/api/profiles/{profile_id}/insights`](#get-apiprofilesprofile_idinsights) | Read the profile's insights time series. | <span class="api-tag api-tag--auth">session required</span> |
 | `GET` | [`/api/profiles/{profile_id}/schedules`](#get-apiprofilesprofile_idschedules) | List the profile's scheduled pauses. | <span class="api-tag api-tag--auth">session required</span> |
 | `POST` | [`/api/profiles/{profile_id}/schedules`](#post-apiprofilesprofile_idschedules) | Create a scheduled pause. | <span class="api-tag api-tag--auth">session required</span> <span class="api-tag api-tag--write">write</span> |
@@ -493,9 +494,15 @@ curl -X POST 'http://localhost:8000/api/profiles/YOUR-PROFILE-ID/unpause?network
 
 <span class="api-tag api-tag--auth">session required</span> <span class="api-tag api-tag--write">write</span> <span class="api-tag api-tag--unverified">experimental write</span>
 
-Adds devices to the profile without removing the ones already in it.
+Moves devices into the profile. The devices already in the profile stay in it.
 
-The handler reads the network's devices to map each requested device ID to its URL, and silently skips IDs it cannot find. It then reads the profile's current devices and sends the union of both sets in one call. The response always reports `success: true` once that call returns; `assigned_count` counts only the requested devices that were found.
+A device belongs to at most one profile, and the eero cloud replaces a profile's whole device list on every write. So the handler does the following:
+
+1. It reads the network's devices to map each requested device ID to its URL, and skips IDs it cannot find. When it finds none of them, it returns `404` and writes nothing.
+2. It reads every profile on the network. Each other profile that lists a moved device is rewritten once without that device, keeping the rest of its devices.
+3. It reads the target profile and writes it once with its current devices plus the moved ones.
+
+Devices are compared by ID, so two spellings of one device URL never produce a duplicate entry. A profile whose list would not change isn't written. Before it rewrites a profile, the handler reads that profile's current list. If the list can't be read, the handler returns `502` instead of writing blind. `assigned_count` counts the requested devices that were found.
 
 | Property | Value |
 |---|---|
@@ -521,7 +528,7 @@ The handler reads the network's devices to map each requested device ID to its U
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `device_ids` | array of strings | Yes | Device IDs to add. Unknown fields are ignored. |
+| `device_ids` | array of strings | Yes | Device IDs to move into the profile, at most 100. An empty list is a no-op. Unknown fields are ignored. |
 
 **Response**
 
@@ -549,14 +556,90 @@ The handler reads the network's devices to map each requested device ID to its U
 | `400` | `Invalid profile_id.`; `Invalid network_id.`; `No network available. Please specify network_id.` |
 | `401` | `Not authenticated. Please log in first.`; or `Session expired. Please log in again.` |
 | `403` | `Missing or invalid X-Requested-With header.` (`type: csrf`); `This write is disabled. Set EERO_DASHBOARD_EXPERIMENTAL_WRITES=true to enable it.` (`type: experimental_disabled`). |
-| `422` | FastAPI validation error, for example a missing `device_ids`. |
+| `404` | `None of the devices were found on this network.` |
+| `422` | FastAPI validation error, for example a missing `device_ids`; `device_ids must have at most 100 entries.`; `device_ids entries must be valid identifiers.` |
 | `429` | `Rate limit exceeded: 10 per 1 minute` (eero-ui's limiter, `error` key). |
+| `502` | `The profile's current device list is unknown; not changing it.` |
 | `402` `403` `404` `409` `422` `429` `502` `503` | Errors from the eero cloud. See [eero cloud errors](/reference/api/overview/#eero-cloud-errors). |
 
 **Example**
 
 ```bash
 curl -X POST 'http://localhost:8000/api/profiles/YOUR-PROFILE-ID/assign-devices?network_id=YOUR-NETWORK-ID' \
+  -H 'X-Requested-With: eero-ui' \
+  -H 'Content-Type: application/json' \
+  -d '{"device_ids": ["YOUR-DEVICE-ID"]}'
+```
+
+### POST /api/profiles/{profile_id}/remove-devices
+
+<span class="api-tag api-tag--auth">session required</span> <span class="api-tag api-tag--write">write</span> <span class="api-tag api-tag--unverified">experimental write</span>
+
+Takes devices out of the profile, which leaves them with no profile. The profile's other devices stay in it.
+
+The handler reads the profile's current devices and writes the list once without the given devices. When the profile lists none of them, it writes nothing and returns `removed_count: 0`. When the profile's current list can't be read, it returns `502` instead of writing blind.
+
+| Property | Value |
+|---|---|
+| **Auth** | Session required |
+| **Write gate** | `EERO_DASHBOARD_EXPERIMENTAL_WRITES` |
+| **Rate limit** | `10/minute` per client IP, scope `experimental_writes` |
+| **CSRF header** | Required |
+| **Success status** | `200 OK` |
+
+**Path parameters**
+
+| Name | Type | Description |
+|---|---|---|
+| `profile_id` | string | Profile ID. |
+
+**Query parameters**
+
+| Name | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `network_id` | string | No | see [Choosing the network](#choosing-the-network) | Network the profile belongs to. |
+
+**Request body**
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `device_ids` | array of strings | Yes | Device IDs to take out of the profile, at most 100. An empty list is a no-op. Unknown fields are ignored. |
+
+**Response**
+
+| Field | Type | Description |
+|---|---|---|
+| `success` | boolean | Always `true` on a `200`. |
+| `profile_id` | string | The profile ID from the path. |
+| `removed_count` | integer | Devices that the profile listed and no longer does. |
+| `message` | string or null | `Removed <removed_count> device(s) from the profile.`, or `The profile did not list these devices.` |
+
+```json
+{
+  "success": true,
+  "profile_id": "YOUR-PROFILE-ID",
+  "removed_count": 1,
+  "message": "Removed 1 device(s) from the profile."
+}
+```
+
+**Status codes**
+
+| Status | Meaning |
+|---|---|
+| `200` | Success. |
+| `400` | `Invalid profile_id.`; `Invalid network_id.`; `No network available. Please specify network_id.` |
+| `401` | `Not authenticated. Please log in first.`; or `Session expired. Please log in again.` |
+| `403` | `Missing or invalid X-Requested-With header.` (`type: csrf`); `This write is disabled. Set EERO_DASHBOARD_EXPERIMENTAL_WRITES=true to enable it.` (`type: experimental_disabled`). |
+| `422` | FastAPI validation error, for example a missing `device_ids`; `device_ids must have at most 100 entries.`; `device_ids entries must be valid identifiers.` |
+| `429` | `Rate limit exceeded: 10 per 1 minute` (eero-ui's limiter, `error` key). |
+| `502` | `The profile's current device list is unknown; not changing it.` |
+| `402` `403` `404` `409` `422` `429` `502` `503` | Errors from the eero cloud. See [eero cloud errors](/reference/api/overview/#eero-cloud-errors). |
+
+**Example**
+
+```bash
+curl -X POST 'http://localhost:8000/api/profiles/YOUR-PROFILE-ID/remove-devices?network_id=YOUR-NETWORK-ID' \
   -H 'X-Requested-With: eero-ui' \
   -H 'Content-Type: application/json' \
   -d '{"device_ids": ["YOUR-DEVICE-ID"]}'

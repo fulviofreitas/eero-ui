@@ -1335,6 +1335,16 @@ export const handlers = [
 		});
 	}),
 
+	http.post('/api/profiles/:profileId/remove-devices', async ({ params, request }) => {
+		const body = (await request.json()) as { device_ids: string[] };
+		return HttpResponse.json({
+			success: true,
+			profile_id: params.profileId,
+			removed_count: body.device_ids.length,
+			message: null
+		});
+	}),
+
 	// Profile schedules (phase-6.0-revamp.md § 7 WP7, family 1). Verified
 	// read (list); every write below is unverified and gated (default here
 	// simulates the gate open - individual tests override with a 403

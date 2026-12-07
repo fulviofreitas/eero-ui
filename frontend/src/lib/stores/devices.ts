@@ -294,6 +294,41 @@ function matchesFieldFilters(device: DeviceSummary, filters: Map<string, string>
 function createDevicesStore() {
 	const { subscribe, set, update } = writable<DevicesState>(initialState);
 
+	/**
+	 * Optimistically set the profile of `deviceIds`, run `write`, and roll those devices back to
+	 * their previous state if it throws (the error is rethrown).
+	 */
+	async function applyProfileChange(
+		deviceIds: string[],
+		profileId: string | null,
+		profileName: string | null,
+		write: () => Promise<void>
+	): Promise<boolean> {
+		const previousState = get({ subscribe });
+		update((s) => ({
+			...s,
+			devices: s.devices.map((d) =>
+				d.id && deviceIds.includes(d.id)
+					? { ...d, profile_id: profileId, profile_name: profileName }
+					: d
+			)
+		}));
+		try {
+			await write();
+			return true;
+		} catch (error) {
+			update((s) => ({
+				...s,
+				devices: s.devices.map((d) => {
+					if (!d.id || !deviceIds.includes(d.id)) return d;
+					const prev = previousState.devices.find((p) => p.id === d.id);
+					return prev ?? d;
+				})
+			}));
+			throw error;
+		}
+	}
+
 	return {
 		subscribe,
 
@@ -422,43 +457,33 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Assign one or more devices to a profile (with optimistic update)
+		 * Move one or more devices into a profile (with optimistic update). The backend also
+		 * takes them out of whatever profile they were in, so this is a move, not an add.
 		 */
 		async assignToProfile(
 			deviceIds: string[],
 			profileId: string,
 			profileName: string
 		): Promise<boolean> {
-			const previousState = get({ subscribe });
-
-			// Optimistic update — apply new profile to all targeted devices
-			update((s) => ({
-				...s,
-				devices: s.devices.map((d) =>
-					d.id && deviceIds.includes(d.id)
-						? { ...d, profile_id: profileId, profile_name: profileName }
-						: d
-				)
-			}));
-
-			try {
+			return applyProfileChange(deviceIds, profileId, profileName, async () => {
 				const result = await api.profiles.assignDevices(profileId, deviceIds);
 				if (!result.success) {
 					throw new Error(result.message || 'Failed to assign devices to profile');
 				}
-				return true;
-			} catch (error) {
-				// Rollback all affected devices to their previous state
-				update((s) => ({
-					...s,
-					devices: s.devices.map((d) => {
-						if (!d.id || !deviceIds.includes(d.id)) return d;
-						const prev = previousState.devices.find((p) => p.id === d.id);
-						return prev ?? d;
-					})
-				}));
-				throw error;
-			}
+			});
+		},
+
+		/**
+		 * Take one or more devices out of `profileId`, leaving them with no profile (with
+		 * optimistic update and rollback).
+		 */
+		async removeFromProfile(deviceIds: string[], profileId: string): Promise<boolean> {
+			return applyProfileChange(deviceIds, null, null, async () => {
+				const result = await api.profiles.removeDevices(profileId, deviceIds);
+				if (!result.success) {
+					throw new Error(result.message || 'Failed to remove devices from profile');
+				}
+			});
 		},
 
 		/**

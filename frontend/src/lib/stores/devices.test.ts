@@ -151,6 +151,63 @@ describe('devicesStore', () => {
 		});
 	});
 
+	describe('removeFromProfile', () => {
+		it('posts to the old profile and clears profile_id/profile_name', async () => {
+			let body: unknown = null;
+			let target: string | undefined;
+			server.use(
+				http.get('/api/devices', () =>
+					HttpResponse.json([
+						makeDevice('dev-1', { profile_id: 'profile-1', profile_name: 'Kids' }),
+						makeDevice('dev-2', { profile_id: 'profile-1', profile_name: 'Kids' })
+					])
+				),
+				http.post('/api/profiles/:profileId/remove-devices', async ({ params, request }) => {
+					target = params.profileId as string;
+					body = await request.json();
+					return HttpResponse.json({
+						success: true,
+						profile_id: target,
+						removed_count: 1,
+						message: null
+					});
+				})
+			);
+			await devicesStore.fetch();
+
+			await expect(devicesStore.removeFromProfile(['dev-1'], 'profile-1')).resolves.toBe(true);
+
+			expect(target).toBe('profile-1');
+			expect(body).toEqual({ device_ids: ['dev-1'] });
+			const devices = get(devicesStore).devices;
+			expect(devices.find((d) => d.id === 'dev-1')).toMatchObject({
+				profile_id: null,
+				profile_name: null
+			});
+			expect(devices.find((d) => d.id === 'dev-2')?.profile_id).toBe('profile-1');
+		});
+
+		it('rolls back and rethrows when the API fails', async () => {
+			server.use(
+				http.get('/api/devices', () =>
+					HttpResponse.json([
+						makeDevice('dev-1', { profile_id: 'profile-1', profile_name: 'Kids' })
+					])
+				),
+				http.post('/api/profiles/:profileId/remove-devices', () =>
+					HttpResponse.json({ detail: 'boom' }, { status: 500 })
+				)
+			);
+			await devicesStore.fetch();
+
+			await expect(devicesStore.removeFromProfile(['dev-1'], 'profile-1')).rejects.toThrow();
+			expect(get(devicesStore).devices[0]).toMatchObject({
+				profile_id: 'profile-1',
+				profile_name: 'Kids'
+			});
+		});
+	});
+
 	describe('blockDevice (Unverified, § 5 - pessimistic)', () => {
 		it('does not flip `blocked` until the API confirms it', async () => {
 			server.use(

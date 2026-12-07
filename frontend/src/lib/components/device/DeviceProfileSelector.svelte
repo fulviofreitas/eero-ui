@@ -1,11 +1,11 @@
 <!--
   DeviceProfileSelector
 
-  Device detail "Profile" field: an inline select. Changing it assigns the device at once
-  (instant, no confirm; the store write is optimistic with rollback). When `onSelect` reports a
-  failure (resolves `false` or throws), the select snaps back to the real profile. Removing a
-  device from its profile is not supported by the endpoint, so "No profile" is only shown as
-  the current state, never offered as a change.
+  Device detail "Profile" field: an inline select. Changing it moves the device at once
+  (instant, no confirm; the store write is optimistic with rollback). "No profile" is always
+  offered: choosing it calls `onSelect(null, 'No profile')`, which takes the device out of its
+  profile. When `onSelect` reports a failure (resolves `false` or throws), the select snaps back
+  to the real profile.
 -->
 <script lang="ts">
 	import type { ProfileSummary } from '$api/types';
@@ -16,7 +16,10 @@
 		profiles: ProfileSummary[];
 		loadingProfiles: boolean;
 		changingProfile: boolean;
-		/** Resolve `false` (or throw) when the change failed, so the select can snap back. */
+		/**
+		 * `profileId` is `null` for "No profile". Resolve `false` (or throw) when the change
+		 * failed, so the select can snap back.
+		 */
 		onSelect: (
 			profileId: string | null,
 			profileName: string
@@ -36,11 +39,13 @@
 
 	async function handleChange(event: Event) {
 		const select = event.currentTarget as HTMLSelectElement;
-		const profile = options.find((p) => p.id === select.value);
-		if (!profile) return;
+		const chosen = select.value;
+		if (chosen === (profileId ?? '')) return;
+		const profile = options.find((p) => p.id === chosen);
+		if (chosen !== '' && !profile) return;
 		let ok = true;
 		try {
-			ok = (await onSelect(profile.id, profile.name)) !== false;
+			ok = (await onSelect(profile?.id ?? null, profile?.name ?? 'No profile')) !== false;
 		} catch {
 			ok = false;
 		}
@@ -59,9 +64,7 @@
 		aria-describedby="profile-help-{uid}"
 		onchange={handleChange}
 	>
-		{#if !profileId}
-			<option value="">No profile</option>
-		{/if}
+		<option value="">No profile</option>
 		{#if profileId && !options.some((p) => p.id === profileId)}
 			<option value={profileId}>{profileName ?? profileId}</option>
 		{/if}
