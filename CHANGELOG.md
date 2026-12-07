@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [7.2.0](https://github.com/fulviofreitas/eero-ui/compare/v7.1.1...v7.2.0) (2026-12-07)
+
+### ✨ Features
+
+* **devices:** move devices between profiles and reserve a device's IP ([#542](https://github.com/fulviofreitas/eero-ui/issues/542)) ([24cb1cf](https://github.com/fulviofreitas/eero-ui/commit/24cb1cf10c391f03f7672888189263de40086506))
+
+### 📚 Documentation
+
+* add documentation site and retire the wiki ([c814b93](https://github.com/fulviofreitas/eero-ui/commit/c814b93cb07c0f832a4b1a7940c009ecc40fea28))
+
 ## [7.1.1](https://github.com/fulviofreitas/eero-ui/compare/v7.1.0...v7.1.1) (2026-12-05)
 
 ### 🐛 Bug Fixes
