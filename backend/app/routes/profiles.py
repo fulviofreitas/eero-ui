@@ -8,6 +8,7 @@ from typing import Any
 from eero import EeroClient
 from eero.api.dns_policies import PROFILE_CONTENT_FILTER_FLAGS
 from eero.api.schedule import ALL_DAYS
+from eero.exceptions import EeroException
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool, field_validator
@@ -477,7 +478,7 @@ async def _restore_profiles(
     for other_id, urls in originals.items():
         try:
             await client.set_profile_devices(other_id, urls, network_id=network_id)
-        except Exception:  # restore is best effort; the caller re-raises
+        except EeroException:  # the SDK wraps transport errors in this too
             _LOGGER.exception(
                 "Could not restore profile %s after a failed move; its devices "
                 "may now have no profile",
