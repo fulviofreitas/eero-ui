@@ -294,6 +294,42 @@ function matchesFieldFilters(device: DeviceSummary, filters: Map<string, string>
 function createDevicesStore() {
 	const { subscribe, set, update } = writable<DevicesState>(initialState);
 
+	/**
+	 * Optimistically set the profile of `deviceIds`, run `write`, and roll back only those
+	 * devices' `profile_id`/`profile_name` if it throws (the error is rethrown). Other fields are
+	 * left alone, so a rename that lands while the write is in flight survives a rollback.
+	 */
+	async function applyProfileChange(
+		deviceIds: string[],
+		profileId: string | null,
+		profileName: string | null,
+		write: () => Promise<void>
+	): Promise<boolean> {
+		const previousState = get({ subscribe });
+		update((s) => ({
+			...s,
+			devices: s.devices.map((d) =>
+				d.id && deviceIds.includes(d.id)
+					? { ...d, profile_id: profileId, profile_name: profileName }
+					: d
+			)
+		}));
+		try {
+			await write();
+			return true;
+		} catch (error) {
+			update((s) => ({
+				...s,
+				devices: s.devices.map((d) => {
+					if (!d.id || !deviceIds.includes(d.id)) return d;
+					const prev = previousState.devices.find((p) => p.id === d.id);
+					return prev ? { ...d, profile_id: prev.profile_id, profile_name: prev.profile_name } : d;
+				})
+			}));
+			throw error;
+		}
+	}
+
 	return {
 		subscribe,
 
@@ -422,43 +458,51 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Assign one or more devices to a profile (with optimistic update)
+		 * Move one or more devices into a profile (with optimistic update). The backend also
+		 * takes them out of whatever profile they were in, so this is a move, not an add.
 		 */
 		async assignToProfile(
 			deviceIds: string[],
 			profileId: string,
 			profileName: string
 		): Promise<boolean> {
-			const previousState = get({ subscribe });
-
-			// Optimistic update — apply new profile to all targeted devices
-			update((s) => ({
-				...s,
-				devices: s.devices.map((d) =>
-					d.id && deviceIds.includes(d.id)
-						? { ...d, profile_id: profileId, profile_name: profileName }
-						: d
-				)
-			}));
-
-			try {
+			return applyProfileChange(deviceIds, profileId, profileName, async () => {
 				const result = await api.profiles.assignDevices(profileId, deviceIds);
 				if (!result.success) {
 					throw new Error(result.message || 'Failed to assign devices to profile');
 				}
-				return true;
-			} catch (error) {
-				// Rollback all affected devices to their previous state
-				update((s) => ({
-					...s,
-					devices: s.devices.map((d) => {
-						if (!d.id || !deviceIds.includes(d.id)) return d;
-						const prev = previousState.devices.find((p) => p.id === d.id);
-						return prev ?? d;
-					})
-				}));
-				throw error;
-			}
+			});
+		},
+
+		/**
+		 * Take one or more devices out of `profileId`, leaving them with no profile (with
+		 * optimistic update and rollback).
+		 */
+		async removeFromProfile(deviceIds: string[], profileId: string): Promise<boolean> {
+			// Only devices the store has in `profileId` are cleared optimistically; the request
+			// still names every id, and the server ignores ones the profile does not list.
+			const inProfile = get({ subscribe }).devices.flatMap((d) =>
+				d.id && d.profile_id === profileId && deviceIds.includes(d.id) ? [d.id] : []
+			);
+			return applyProfileChange(inProfile, null, null, async () => {
+				const result = await api.profiles.removeDevices(profileId, deviceIds);
+				if (!result.success) {
+					throw new Error(result.message || 'Failed to remove devices from profile');
+				}
+			});
+		},
+
+		/**
+		 * Set one device's profile fields from a server read-back, so store-backed views agree
+		 * with what eero reports after a profile change (including one eero did not apply).
+		 */
+		syncProfile(deviceId: string, profileId: string | null, profileName: string | null): void {
+			update((s) => ({
+				...s,
+				devices: s.devices.map((d) =>
+					d.id === deviceId ? { ...d, profile_id: profileId, profile_name: profileName } : d
+				)
+			}));
 		},
 
 		/**

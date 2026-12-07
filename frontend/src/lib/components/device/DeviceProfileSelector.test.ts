@@ -108,6 +108,39 @@ describe('DeviceProfileSelector', () => {
 		expect(select).toHaveValue('p2');
 	});
 
+	it('offers "No profile" on an assigned device and calls onSelect(null) for it', async () => {
+		const onSelect = vi.fn().mockResolvedValue(true);
+		render(DeviceProfileSelector, {
+			props: {
+				profileName: 'Kids',
+				profileId: 'p1',
+				profiles,
+				loadingProfiles: false,
+				changingProfile: false,
+				onSelect
+			}
+		});
+		expect(screen.getByRole('option', { name: 'No profile' })).toBeInTheDocument();
+		await fireEvent.change(screen.getByLabelText('Profile'), { target: { value: '' } });
+		expect(onSelect).toHaveBeenCalledWith(null, 'No profile');
+	});
+
+	it('does not call onSelect when the choice is the current profile', async () => {
+		const onSelect = vi.fn();
+		render(DeviceProfileSelector, {
+			props: {
+				profileName: null,
+				profileId: null,
+				profiles,
+				loadingProfiles: false,
+				changingProfile: false,
+				onSelect
+			}
+		});
+		await fireEvent.change(screen.getByLabelText('Profile'), { target: { value: '' } });
+		expect(onSelect).not.toHaveBeenCalled();
+	});
+
 	it('renders the profile link only when a profile is assigned', () => {
 		render(DeviceProfileSelector, {
 			props: {

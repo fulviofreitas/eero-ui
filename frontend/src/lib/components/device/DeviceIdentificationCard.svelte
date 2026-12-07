@@ -9,6 +9,7 @@
 <script lang="ts">
 	import type { DeviceDetail } from '$api/types';
 	import Card from '$components/common/Card.svelte';
+	import DeviceReservationAction from './DeviceReservationAction.svelte';
 	import { deviceTypeLabel } from './device-type';
 
 	interface Props {
@@ -78,4 +79,5 @@
 			<dd>{subnet}</dd>
 		</div>
 	</dl>
+	<DeviceReservationAction {device} />
 </Card>

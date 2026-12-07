@@ -397,6 +397,12 @@ describe('api client', () => {
 				verb: 'post',
 				path: '/api/profiles/:profileId/assign-devices',
 				call: () => api.profiles.assignDevices('profile-1', ['dev-1'])
+			},
+			{
+				name: 'profiles.removeDevices',
+				verb: 'post',
+				path: '/api/profiles/:profileId/remove-devices',
+				call: () => api.profiles.removeDevices('profile-1', ['dev-1'])
 			}
 		];
 

@@ -101,7 +101,7 @@ Click a device's name to open its page. The header shows the name, status, manuf
 
 ### Summary
 
-- **Profile**: choose a profile to move the device to it. This uses a gated write; see [Gated device actions](#gated-device-actions). Removing a device from its profile isn't supported here.
+- **Profile**: choose a profile to move the device to it, or choose **No profile** to take it out of its profile. This uses a gated write; see [Gated device actions](#gated-device-actions). After the change, the page reads the device back from eero. If eero still reports the old profile, the page shows an error instead of a success message. If the device can't be read back, the page shows a warning that the change couldn't be confirmed.
 - **Device type**: choose a type from the list, or choose **Custom…** and enter your own. A custom type must be 1 to 40 lowercase letters, digits, or underscores. The change shows at once and reverts if the request fails.
 - **Connected to**: the eero, band, and channel, with a link to the eero's page and **Show on map** to open the topology map.
 
@@ -118,6 +118,7 @@ Both charts read eero-ui's own history, so they start empty on a new installatio
 ### Details, usage, and danger zone
 
 - **Details** shows identification, network, status (**Connected** or **Offline**, **Blocked** or **Allowed**, **Paused** or **Not paused**), activity, and transfer rates.
+- **Reserve IP**, in the **Network** card, creates a DHCP reservation that pins the device's current IPv4 address to its MAC address. It asks for confirmation. The card then shows **Reserved** with the reserved address and a link to **LAN & DHCP**. When the device already has a reservation, the card shows that reservation instead of the button. It also notes when the reserved address differs from the current one. The button is disabled, with the reason shown, when the device is offline or has no IPv4 address or MAC address.
 - **Usage** shows data usage and device insights. These need an eero Plus subscription on the network.
 - **Technical** lists the device ID and network ID.
 - **Danger zone** holds **Secondary WAN access**: set to deny, it keeps the device on the primary internet connection, so backup internet won't carry its traffic. It is gated, marked **Restarts network**, and asks for confirmation, because the change restarts every eero on the network.
@@ -128,7 +129,8 @@ These device writes need `EERO_DASHBOARD_EXPERIMENTAL_WRITES=true`:
 
 | Action | Where | With the flag off |
 |---|---|---|
-| Assign to a profile | **Assign to profile** in the bulk bar; **Profile** on the device page | The control is available, but the server refuses the change with `403`; the dashboard shows the error and restores the previous profile. |
+| Assign to a profile, or remove from one | **Assign to profile** in the bulk bar; **Profile** on the device page | The control is available, but the server refuses the change with `403`; the dashboard shows the error and restores the previous profile. |
+| **Reserve IP** | Device page, **Network** card | The button is disabled with **Disabled by operator**. |
 | **Secondary WAN access** | Device page, **Danger zone** | The control is disabled with **Disabled by operator**. |
 
 Block, unblock, rename, and device type are always available. Block and unblock are limited to 10 requests per minute per client address, shared between them; device type has its own limit of 10 per minute. See [Write gates](/configuration/write-gates/).

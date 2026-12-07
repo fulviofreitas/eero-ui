@@ -356,20 +356,8 @@ class TestAssignDevicesToProfile:
     async def test_empty_device_ids_returns_200_with_count_zero(
         self, auth_client, authenticated_client
     ):
-        """Empty device_ids list is a no-op: count 0, existing devices preserved."""
-        network_id = "network-123"
+        """Empty device_ids list is a no-op: count 0 and nothing is written."""
         profile_id = "profile-1"
-
-        authenticated_client.get_devices = AsyncMock(
-            return_value=make_raw_response([_make_device("device-0", network_id)])
-        )
-
-        authenticated_client.get_profile_devices = AsyncMock(
-            return_value=make_raw_response(
-                _make_profile_with_devices(profile_id, network_id, ["device-0"])
-            )
-        )
-
         authenticated_client.set_profile_devices = AsyncMock(
             return_value=make_raw_response({})
         )
@@ -383,13 +371,7 @@ class TestAssignDevicesToProfile:
         data = response.json()
         assert data["success"] is True
         assert data["assigned_count"] == 0
-
-        # set_profile_devices still called once (preserving existing devices)
-        authenticated_client.set_profile_devices.assert_called_once()
-        passed_urls = authenticated_client.set_profile_devices.call_args.args[1]
-        # Existing device-0 must still be in the list
-        existing_url = f"/2.2/networks/{network_id}/devices/device-0"
-        assert existing_url in passed_urls
+        authenticated_client.set_profile_devices.assert_not_called()
 
     async def test_eero_exception_on_get_devices_returns_500(
         self, auth_client, authenticated_client
@@ -477,6 +459,379 @@ class TestAssignDevicesToProfile:
         )
         assert response.status_code == 422
 
+    async def test_moving_a_device_removes_it_from_its_old_profile_first(
+        self, auth_client, authenticated_client
+    ):
+        """Regression: changing a device's profile must take it out of the old
+        one. Writing only the target left eero reporting the old profile, so
+        the change appeared to do nothing."""
+        network_id = "network-123"
+        authenticated_client.get_devices = AsyncMock(
+            return_value=make_raw_response(
+                [_make_device(f"device-{i}", network_id) for i in range(3)]
+            )
+        )
+        old = _make_profile_with_devices(
+            "profile-old", network_id, ["device-0", "device-1"]
+        )
+        new = _make_profile_with_devices("profile-new", network_id, ["device-2"])
+        authenticated_client.get_profiles = AsyncMock(
+            return_value=make_raw_response([old, new])
+        )
+        by_id = {"profile-old": old, "profile-new": new}
+        authenticated_client.get_profile_devices = AsyncMock(
+            side_effect=lambda pid, _net: make_raw_response(by_id[pid])
+        )
+        authenticated_client.set_profile_devices = AsyncMock(
+            return_value=make_raw_response({})
+        )
+
+        response = await auth_client.post(
+            "/api/profiles/profile-new/assign-devices",
+            json={"device_ids": ["device-0"]},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["assigned_count"] == 1
+        calls = authenticated_client.set_profile_devices.call_args_list
+        assert [c.args[0] for c in calls] == ["profile-old", "profile-new"]
+        # The old profile keeps its other device, minus the moved one.
+        assert calls[0].args[1] == [f"/2.2/networks/{network_id}/devices/device-1"]
+        assert set(calls[1].args[1]) == {
+            f"/2.2/networks/{network_id}/devices/device-2",
+            f"/2.2/networks/{network_id}/devices/device-0",
+        }
+        authenticated_client.get_profiles.assert_awaited_once_with(
+            network_id, refresh_cache=True
+        )
+
+    async def test_profile_without_device_list_is_read_whole_before_writing(
+        self, auth_client, authenticated_client
+    ):
+        """A profile list entry with no ``devices`` is read on its own, never
+        written blind (set_profile_devices replaces the whole list)."""
+        network_id = "network-123"
+        authenticated_client.get_devices = AsyncMock(
+            return_value=make_raw_response([_make_device("device-0", network_id)])
+        )
+        old_full = _make_profile_with_devices(
+            "profile-old", network_id, ["device-0", "device-9"]
+        )
+        old_entry = {k: v for k, v in old_full.items() if k != "devices"}
+        new = _make_profile_with_devices("profile-new", network_id, [])
+        authenticated_client.get_profiles = AsyncMock(
+            return_value=make_raw_response([old_entry, new])
+        )
+        by_id = {"profile-old": old_full, "profile-new": new}
+        authenticated_client.get_profile_devices = AsyncMock(
+            side_effect=lambda pid, _net: make_raw_response(by_id[pid])
+        )
+        authenticated_client.set_profile_devices = AsyncMock(
+            return_value=make_raw_response({})
+        )
+
+        response = await auth_client.post(
+            "/api/profiles/profile-new/assign-devices",
+            json={"device_ids": ["device-0"]},
+        )
+
+        assert response.status_code == 200
+        first = authenticated_client.set_profile_devices.call_args_list[0]
+        assert first.args[0] == "profile-old"
+        assert first.args[1] == [f"/2.2/networks/{network_id}/devices/device-9"]
+
+    async def test_device_already_in_target_writes_nothing(
+        self, auth_client, authenticated_client
+    ):
+        """Re-assigning to the current profile is a no-op, even when the
+        profile spells the device URL differently (no duplicate entry)."""
+        network_id = "network-123"
+        authenticated_client.get_devices = AsyncMock(
+            return_value=make_raw_response([_make_device("device-0", network_id)])
+        )
+        target = {
+            "url": f"/2.2/networks/{network_id}/profiles/profile-1",
+            "name": "Kids",
+            "devices": [{"url": f"/2.3/networks/{network_id}/devices/device-0/"}],
+        }
+        authenticated_client.get_profiles = AsyncMock(
+            return_value=make_raw_response([target])
+        )
+        authenticated_client.get_profile_devices = AsyncMock(
+            return_value=make_raw_response(target)
+        )
+        authenticated_client.set_profile_devices = AsyncMock()
+
+        response = await auth_client.post(
+            "/api/profiles/profile-1/assign-devices",
+            json={"device_ids": ["device-0"]},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["assigned_count"] == 1
+        authenticated_client.set_profile_devices.assert_not_called()
+
+    async def test_no_resolvable_device_is_404_not_a_silent_success(
+        self, auth_client, authenticated_client
+    ):
+        """When none of the ids is on the network nothing can change, so the
+        route says so instead of answering success with assigned_count 0."""
+        authenticated_client.get_devices = AsyncMock(
+            return_value=make_raw_response([_make_device("device-1")])
+        )
+        authenticated_client.set_profile_devices = AsyncMock()
+
+        response = await auth_client.post(
+            "/api/profiles/profile-1/assign-devices",
+            json={"device_ids": ["ghost-device"]},
+        )
+
+        assert response.status_code == 404
+        authenticated_client.set_profile_devices.assert_not_called()
+
+    async def test_target_read_failure_writes_nothing(
+        self, auth_client, authenticated_client
+    ):
+        """Every list is read before any write, so a failed read of the target
+        leaves the old profile untouched."""
+        network_id = "network-123"
+        authenticated_client.get_devices = AsyncMock(
+            return_value=make_raw_response([_make_device("device-0", network_id)])
+        )
+        old = _make_profile_with_devices("profile-old", network_id, ["device-0"])
+        authenticated_client.get_profiles = AsyncMock(
+            return_value=make_raw_response([old])
+        )
+
+        def read(pid, _net):
+            if pid == "profile-new":
+                raise EeroException("target read failed")
+            return make_raw_response(old)
+
+        authenticated_client.get_profile_devices = AsyncMock(side_effect=read)
+        authenticated_client.set_profile_devices = AsyncMock()
+
+        response = await auth_client.post(
+            "/api/profiles/profile-new/assign-devices",
+            json={"device_ids": ["device-0"]},
+        )
+
+        assert response.status_code == 500
+        authenticated_client.set_profile_devices.assert_not_called()
+
+    async def test_target_write_failure_restores_the_old_profile(
+        self, auth_client, authenticated_client
+    ):
+        """If the target write fails after the device left its old profile,
+        the old profile is written back so the device is not left unassigned."""
+        network_id = "network-123"
+        authenticated_client.get_devices = AsyncMock(
+            return_value=make_raw_response([_make_device("device-0", network_id)])
+        )
+        old = _make_profile_with_devices(
+            "profile-old", network_id, ["device-0", "device-1"]
+        )
+        new = _make_profile_with_devices("profile-new", network_id, [])
+        authenticated_client.get_profiles = AsyncMock(
+            return_value=make_raw_response([old, new])
+        )
+        by_id = {"profile-old": old, "profile-new": new}
+        authenticated_client.get_profile_devices = AsyncMock(
+            side_effect=lambda pid, _net: make_raw_response(by_id[pid])
+        )
+
+        async def write(pid, urls, network_id=None):
+            if pid == "profile-new":
+                raise EeroException("target write rejected")
+            return make_raw_response({})
+
+        authenticated_client.set_profile_devices = AsyncMock(side_effect=write)
+
+        response = await auth_client.post(
+            "/api/profiles/profile-new/assign-devices",
+            json={"device_ids": ["device-0"]},
+        )
+
+        assert response.status_code == 500
+        calls = authenticated_client.set_profile_devices.call_args_list
+        assert [c.args[0] for c in calls] == [
+            "profile-old",
+            "profile-new",
+            "profile-old",
+        ]
+        # The last write restores the old profile's original list.
+        assert calls[-1].args[1] == [
+            f"/2.2/networks/{network_id}/devices/device-0",
+            f"/2.2/networks/{network_id}/devices/device-1",
+        ]
+
+    async def test_overlapping_moves_on_one_network_do_not_interleave(
+        self, auth_client, authenticated_client
+    ):
+        """Two moves out of the same profile run one after the other: the
+        second reads the list the first one wrote, so neither undoes the other."""
+        import asyncio
+
+        network_id = "network-123"
+        authenticated_client.get_devices = AsyncMock(
+            return_value=make_raw_response(
+                [_make_device(f"device-{i}", network_id) for i in range(2)]
+            )
+        )
+        store = {
+            "profile-a": [
+                f"/2.2/networks/{network_id}/devices/device-{i}" for i in range(2)
+            ],
+            "profile-b": [],
+            "profile-c": [],
+        }
+
+        def raw(pid):
+            return {
+                "url": f"/2.2/networks/{network_id}/profiles/{pid}",
+                "name": pid,
+                "devices": [{"url": u} for u in store[pid]],
+            }
+
+        async def get_profiles(_net, refresh_cache=False):
+            await asyncio.sleep(0)
+            return make_raw_response([raw(p) for p in store])
+
+        async def read(pid, _net):
+            await asyncio.sleep(0.01)
+            return make_raw_response(raw(pid))
+
+        async def write(pid, urls, network_id=None):
+            await asyncio.sleep(0.01)
+            store[pid] = list(urls)
+            return make_raw_response({})
+
+        authenticated_client.get_profiles = AsyncMock(side_effect=get_profiles)
+        authenticated_client.get_profile_devices = AsyncMock(side_effect=read)
+        authenticated_client.set_profile_devices = AsyncMock(side_effect=write)
+
+        first, second = await asyncio.gather(
+            auth_client.post(
+                "/api/profiles/profile-b/assign-devices",
+                json={"device_ids": ["device-0"]},
+            ),
+            auth_client.post(
+                "/api/profiles/profile-c/assign-devices",
+                json={"device_ids": ["device-1"]},
+            ),
+        )
+
+        assert first.status_code == second.status_code == 200
+        assert store["profile-a"] == []
+        assert store["profile-b"] == [f"/2.2/networks/{network_id}/devices/device-0"]
+        assert store["profile-c"] == [f"/2.2/networks/{network_id}/devices/device-1"]
+
+    async def test_invalid_device_id_is_422(self, auth_client, authenticated_client):
+        authenticated_client.set_profile_devices = AsyncMock()
+        response = await auth_client.post(
+            "/api/profiles/profile-1/assign-devices",
+            json={"device_ids": ["../../etc"]},
+        )
+        assert response.status_code == 422
+        authenticated_client.set_profile_devices.assert_not_called()
+
+
+class TestRemoveDevicesFromProfile:
+    """Tests for POST /api/profiles/{profile_id}/remove-devices."""
+
+    @pytest.fixture(autouse=True)
+    def _enable_experimental_writes(self, experimental_writes_enabled):
+        """Same gate as assign-devices."""
+
+    async def test_removes_only_the_given_devices(
+        self, auth_client, authenticated_client
+    ):
+        network_id = "network-123"
+        authenticated_client.get_profile_devices = AsyncMock(
+            return_value=make_raw_response(
+                _make_profile_with_devices(
+                    "profile-1", network_id, ["device-0", "device-1"]
+                )
+            )
+        )
+        authenticated_client.set_profile_devices = AsyncMock(
+            return_value=make_raw_response({})
+        )
+
+        response = await auth_client.post(
+            "/api/profiles/profile-1/remove-devices",
+            json={"device_ids": ["device-0"]},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["removed_count"] == 1
+        authenticated_client.set_profile_devices.assert_called_once()
+        call = authenticated_client.set_profile_devices.call_args
+        assert call.args == (
+            "profile-1",
+            [f"/2.2/networks/{network_id}/devices/device-1"],
+        )
+        assert call.kwargs["network_id"] == network_id
+
+    async def test_removing_the_last_device_writes_an_empty_list(
+        self, auth_client, authenticated_client
+    ):
+        authenticated_client.get_profile_devices = AsyncMock(
+            return_value=make_raw_response(
+                _make_profile_with_devices("profile-1", "network-123", ["device-0"])
+            )
+        )
+        authenticated_client.set_profile_devices = AsyncMock(
+            return_value=make_raw_response({})
+        )
+
+        response = await auth_client.post(
+            "/api/profiles/profile-1/remove-devices",
+            json={"device_ids": ["device-0"]},
+        )
+
+        assert response.status_code == 200
+        assert authenticated_client.set_profile_devices.call_args.args[1] == []
+
+    async def test_device_not_in_profile_writes_nothing(
+        self, auth_client, authenticated_client
+    ):
+        authenticated_client.get_profile_devices = AsyncMock(
+            return_value=make_raw_response(
+                _make_profile_with_devices("profile-1", "network-123", ["device-1"])
+            )
+        )
+        authenticated_client.set_profile_devices = AsyncMock()
+
+        response = await auth_client.post(
+            "/api/profiles/profile-1/remove-devices",
+            json={"device_ids": ["device-0"]},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["removed_count"] == 0
+        authenticated_client.set_profile_devices.assert_not_called()
+
+    async def test_unknown_device_list_is_refused(
+        self, auth_client, authenticated_client
+    ):
+        """Without the profile's current list a write would drop every other
+        device, so the route refuses instead."""
+        authenticated_client.get_profile_devices = AsyncMock(
+            return_value=make_raw_response(
+                {"url": "/2.2/networks/n/profiles/profile-1"}
+            )
+        )
+        authenticated_client.set_profile_devices = AsyncMock()
+
+        response = await auth_client.post(
+            "/api/profiles/profile-1/remove-devices",
+            json={"device_ids": ["device-0"]},
+        )
+
+        assert response.status_code == 502
+        authenticated_client.set_profile_devices.assert_not_called()
+
 
 class TestExperimentalWritesGate:
     """Every still-unverified profile write (rename, pause/unpause, assign
@@ -520,6 +875,18 @@ class TestExperimentalWritesGate:
         authenticated_client.set_profile_devices = AsyncMock()
         response = await auth_client.post(
             "/api/profiles/profile-1/assign-devices",
+            json={"device_ids": ["device-1"]},
+        )
+        assert response.status_code == 403
+        assert response.json()["type"] == "experimental_disabled"
+        authenticated_client.set_profile_devices.assert_not_called()
+
+    async def test_remove_devices_disabled_by_default(
+        self, auth_client, authenticated_client
+    ):
+        authenticated_client.set_profile_devices = AsyncMock()
+        response = await auth_client.post(
+            "/api/profiles/profile-1/remove-devices",
             json={"device_ids": ["device-1"]},
         )
         assert response.status_code == 403

@@ -1538,6 +1538,17 @@ export const api = {
 				}
 			),
 
+		/** Take devices out of a profile, leaving them with no profile. Gated, never retried. */
+		removeDevices: (profileId: string, deviceIds: string[]) =>
+			fetchWithHandling<import('./types').ProfileRemoveDevicesResponse>(
+				`/profiles/${profileId}/remove-devices`,
+				{
+					method: 'POST',
+					body: { device_ids: deviceIds },
+					retries: 0
+				}
+			),
+
 		/** A single profile's insights time series. Premium-gated. */
 		getInsights: (
 			profileId: string,

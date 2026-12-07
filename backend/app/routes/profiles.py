@@ -1,5 +1,6 @@
 """Profile routes for the Eero Dashboard."""
 
+import asyncio
 import logging
 import re
 from typing import Any
@@ -7,6 +8,7 @@ from typing import Any
 from eero import EeroClient
 from eero.api.dns_policies import PROFILE_CONTENT_FILTER_FLAGS
 from eero.api.schedule import ALL_DAYS
+from eero.exceptions import EeroException
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool, field_validator
@@ -365,6 +367,125 @@ class AssignDevicesResponse(BaseModel):
     message: str | None = None
 
 
+class RemoveDevicesResponse(BaseModel):
+    """Response for the remove-devices endpoint."""
+
+    success: bool
+    profile_id: str
+    removed_count: int
+    message: str | None = None
+
+
+def _device_key(url_or_id: str) -> str:
+    """Compare devices by their trailing id, not by URL spelling.
+
+    The network's device list and a profile's ``devices`` can spell the same
+    device's URL differently (API version prefix, trailing slash), so two
+    URLs for one device must collapse to one key.
+    """
+    return (extract_id_from_url(url_or_id) or url_or_id).strip("/")
+
+
+def _profile_device_urls(profile_data: dict[str, Any]) -> list[str] | None:
+    """The device URLs a raw profile lists, or ``None`` when it has no list.
+
+    ``set_profile_devices`` replaces the whole list, so a caller must not
+    write a profile whose current list is unknown: that would drop every
+    other device in it.
+    """
+    devices_raw = profile_data.get("devices")
+    if isinstance(devices_raw, dict):
+        devices_raw = devices_raw.get("data")
+    if not isinstance(devices_raw, list):
+        return None
+    urls: list[str] = []
+    for entry in devices_raw:
+        # Entry may be {"url": "..."} or a plain string
+        url = entry.get("url") if isinstance(entry, dict) else entry
+        if isinstance(url, str) and url:
+            urls.append(url)
+    return urls
+
+
+async def _resolve_device_urls(
+    client: EeroClient, network_id: str, device_ids: list[str]
+) -> dict[str, str]:
+    """Map each requested device id that exists on the network to its URL."""
+    from ..transformers import normalize_device
+
+    raw_devices = extract_list(await client.get_devices(network_id), "devices")
+    url_by_id: dict[str, str] = {}
+    for raw_dev in raw_devices:
+        if not isinstance(raw_dev, dict):
+            continue
+        normalized = normalize_device(raw_dev)
+        dev_id, dev_url = normalized.get("id"), normalized.get("url")
+        if dev_id and dev_url:
+            url_by_id[dev_id] = dev_url
+    resolved: dict[str, str] = {}
+    for dev_id in device_ids:
+        if dev_id in url_by_id:
+            resolved[dev_id] = url_by_id[dev_id]
+        else:
+            _LOGGER.warning(
+                "Device ID %s not found in network %s — skipping", dev_id, network_id
+            )
+    return resolved
+
+
+async def _read_profile_device_urls(
+    client: EeroClient, network_id: str, profile_id: str
+) -> list[str]:
+    """Read one profile's current device URLs, refusing when the list is unknown."""
+    profile_data = extract_data(
+        await client.get_profile_devices(profile_id, network_id)
+    )
+    urls = _profile_device_urls(profile_data if isinstance(profile_data, dict) else {})
+    if urls is None:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The profile's current device list is unknown; not changing it.",
+        )
+    return urls
+
+
+#: One lock per network around every profile-membership change. Each change
+#: reads profile lists and writes lists computed from them, and eero replaces
+#: a profile's whole list on write, so two overlapping changes that touch one
+#: profile could otherwise undo each other. The backend runs as a single
+#: uvicorn process (``container-start.sh``), so an in-process lock covers it.
+_membership_locks: dict[str, asyncio.Lock] = {}
+
+
+def _membership_lock(network_id: str) -> asyncio.Lock:
+    lock = _membership_locks.get(network_id)
+    if lock is None:
+        lock = _membership_locks[network_id] = asyncio.Lock()
+    return lock
+
+
+def _without(urls: list[str], drop_keys: set[str]) -> list[str]:
+    return [url for url in urls if _device_key(url) not in drop_keys]
+
+
+async def _restore_profiles(
+    client: EeroClient, network_id: str, originals: dict[str, list[str]]
+) -> None:
+    """Best effort: write back profiles a failed move already rewrote.
+
+    Never raises, so the caller re-raises the original failure.
+    """
+    for other_id, urls in originals.items():
+        try:
+            await client.set_profile_devices(other_id, urls, network_id=network_id)
+        except EeroException:  # the SDK wraps transport errors in this too
+            _LOGGER.exception(
+                "Could not restore profile %s after a failed move; its devices "
+                "may now have no profile",
+                other_id,
+            )
+
+
 @router.post(
     "/{profile_id}/assign-devices",
     response_model=AssignDevicesResponse,
@@ -378,74 +499,155 @@ async def assign_devices_to_profile(
     client: EeroClient = Depends(require_auth),
     network_id: str = Depends(get_network_id),
 ) -> AssignDevicesResponse:
-    """Assign devices to a profile by merging with the existing device list.
+    """Move devices into a profile.
 
-    This endpoint performs a single set_profile_devices call with the
-    union of currently-assigned devices and the requested device IDs,
-    preventing overwrites caused by multiple per-device calls.
+    A device belongs to at most one profile, and ``set_profile_devices``
+    replaces a profile's whole list. So a move is two kinds of write, the
+    same sequence homeassistant-eero uses on this SDK:
+
+    1. every *other* profile that lists a moved device is rewritten once,
+       without it (otherwise eero keeps reporting the old profile and the
+       change appears to do nothing);
+    2. the target profile is written once with the union of its current
+       devices and the moved ones.
+
+    Profiles whose list would not change are not written. Devices are
+    compared by id, so differently spelled URLs for one device never
+    produce a duplicate entry. Requested ids that are not on the network
+    are skipped; when none of them is, this is a 404 rather than a
+    success that changed nothing.
+
+    Every list involved is read before anything is written, so a failed
+    read changes nothing. If the target write fails after other profiles
+    were rewritten, those profiles are written back (best effort) before
+    the error is returned. The whole change holds the network's membership
+    lock, so overlapping changes cannot undo each other.
     """
-    from ..transformers import normalize_device
+    _validate_id_list(body.device_ids, "device_ids")
+    if not body.device_ids:
+        return AssignDevicesResponse(
+            success=True,
+            profile_id=profile_id,
+            assigned_count=0,
+            message="No devices to assign.",
+        )
 
-    # --- Step 1: Build a map of device_id -> device_url from the network ---
-    raw_devices_resp = await client.get_devices(network_id)
-    raw_devices = extract_list(raw_devices_resp, "devices")
-    device_url_map: dict[str, str] = {}
-    for raw_dev in raw_devices:
-        normalized = normalize_device(raw_dev)
-        dev_id = normalized.get("id")
-        dev_url = normalized.get("url")
-        if dev_id and dev_url:
-            device_url_map[dev_id] = dev_url
-
-    # Resolve requested device IDs to URLs; skip unresolvable ones
-    selected_urls: set[str] = set()
-    for dev_id in body.device_ids:
-        url = device_url_map.get(dev_id)
-        if url:
-            selected_urls.add(url)
-        else:
-            _LOGGER.warning(
-                "Device ID %s not found in network %s — skipping",
-                dev_id,
-                network_id,
+    async with _membership_lock(network_id):
+        resolved = await _resolve_device_urls(client, network_id, body.device_ids)
+        if not resolved:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="None of the devices were found on this network.",
             )
+        moved_keys = {_device_key(url) for url in resolved.values()}
 
-    # --- Step 2: Fetch the profile's current device URLs ---
-    raw_profile_resp = await client.get_profile_devices(profile_id, network_id)
-    profile_data = extract_data(raw_profile_resp)
-    current_devices_raw = profile_data.get("devices", [])
-    if isinstance(current_devices_raw, dict):
-        current_devices_raw = current_devices_raw.get("data", [])
+        # --- Read: the target, and every other profile listing a moved device ---
+        target_urls = await _read_profile_device_urls(client, network_id, profile_id)
+        sources: dict[str, list[str]] = {}
+        raw_profiles = extract_list(
+            await client.get_profiles(network_id, refresh_cache=True), "profiles"
+        )
+        for raw_profile in raw_profiles:
+            if not isinstance(raw_profile, dict):
+                continue
+            other_id = extract_id_from_url(raw_profile.get("url"))
+            if not other_id or other_id == profile_id:
+                continue
+            listed = _profile_device_urls(raw_profile)
+            if listed is not None and not any(
+                _device_key(url) in moved_keys for url in listed
+            ):
+                continue
+            # Listed here, or the entry carries no device list: read it whole.
+            current = await _read_profile_device_urls(client, network_id, other_id)
+            if len(_without(current, moved_keys)) != len(current):
+                sources[other_id] = current
 
-    current_urls: set[str] = set()
-    for entry in current_devices_raw if isinstance(current_devices_raw, list) else []:
-        # Entry may be {"url": "..."} or a plain string
-        if isinstance(entry, dict):
-            url = entry.get("url")
-        elif isinstance(entry, str):
-            url = entry
-        else:
-            url = None
-        if url:
-            current_urls.add(url)
+        # --- Write: take the devices out of their old profiles, then add them ---
+        rewritten: dict[str, list[str]] = {}
+        present = {_device_key(url) for url in target_urls}
+        to_add = [url for url in resolved.values() if _device_key(url) not in present]
+        try:
+            for other_id, current in sources.items():
+                await client.set_profile_devices(
+                    other_id, _without(current, moved_keys), network_id=network_id
+                )
+                rewritten[other_id] = current
+                _LOGGER.info(
+                    "Removed device(s) from profile %s before moving them to %s",
+                    other_id,
+                    profile_id,
+                )
+            if to_add:
+                await client.set_profile_devices(
+                    profile_id, target_urls + to_add, network_id=network_id
+                )
+        except Exception:
+            await _restore_profiles(client, network_id, rewritten)
+            raise
 
-    # --- Step 3: Merge and call set_profile_devices ONCE ---
-    final_urls = list(current_urls | selected_urls)
-    await client.set_profile_devices(profile_id, final_urls, network_id=network_id)
-
-    assigned_count = len(selected_urls)
+    assigned_count = len(resolved)
     _LOGGER.info(
-        "Assigned %d device(s) to profile %s (total after merge: %d)",
+        "Assigned %d device(s) to profile %s (%d newly added)",
         assigned_count,
         profile_id,
-        len(final_urls),
+        len(to_add),
     )
-
     return AssignDevicesResponse(
         success=True,
         profile_id=profile_id,
         assigned_count=assigned_count,
         message=f"Successfully assigned {assigned_count} device(s) to profile.",
+    )
+
+
+@router.post(
+    "/{profile_id}/remove-devices",
+    response_model=RemoveDevicesResponse,
+    dependencies=[Depends(require_experimental_writes)],
+)
+@limiter.shared_limit("10/minute", scope="experimental_writes")
+async def remove_devices_from_profile(
+    request: Request,
+    profile_id: str,
+    body: AssignDevicesRequest,
+    client: EeroClient = Depends(require_auth),
+    network_id: str = Depends(get_network_id),
+) -> RemoveDevicesResponse:
+    """Take devices out of a profile, leaving them with no profile.
+
+    Rewrites the profile once with its current list minus the given
+    devices; the other devices in it are kept. Devices the profile does not
+    list are ignored, and when it lists none of them nothing is written.
+    Same gate, rate limit and per-network membership lock as
+    ``assign-devices``.
+    """
+    _validate_id_list(body.device_ids, "device_ids")
+    drop_keys = {dev_id for dev_id in body.device_ids if dev_id}
+    if not drop_keys:
+        return RemoveDevicesResponse(
+            success=True,
+            profile_id=profile_id,
+            removed_count=0,
+            message="No devices to remove.",
+        )
+
+    async with _membership_lock(network_id):
+        current = await _read_profile_device_urls(client, network_id, profile_id)
+        kept = _without(current, drop_keys)
+        removed = len(current) - len(kept)
+        if removed:
+            await client.set_profile_devices(profile_id, kept, network_id=network_id)
+    _LOGGER.info("Removed %d device(s) from profile %s", removed, profile_id)
+    return RemoveDevicesResponse(
+        success=True,
+        profile_id=profile_id,
+        removed_count=removed,
+        message=(
+            f"Removed {removed} device(s) from the profile."
+            if removed
+            else "The profile did not list these devices."
+        ),
     )
 
 
