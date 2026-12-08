@@ -68,7 +68,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.171.0"
+          wranglerVersion: "4.171.1"
           command: pages deploy docs/dist --project-name=eero-ui-docs --branch=master
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
 
