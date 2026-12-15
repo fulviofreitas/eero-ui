@@ -4,7 +4,9 @@
   Profile detail "Devices" card: the profile's unique devices (the page dedupes them with
   `uniqueProfileDevices`) in the shared DataTable (id `profile-devices`), whose Detailed /
   Compact / List switch is the card's only view control. Each name links to the device page;
-  the manufacturer shows under it only when the name does not already say it. Pausing a device
+  the manufacturer shows under it only when the name does not already say it. The IP comes from
+  the profile payload, else from the network's device list (`devicesStore`, loaded by the root
+  layout), matched by id then MAC, since profile entries do not always carry an address. Pausing a device
   goes through `onPauseDevice`, which owns the confirm. Table sort is local presentational
   state.
 -->
@@ -20,6 +22,7 @@
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import Button from '$components/common/Button.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
+	import { devicesStore, ipv4SortKey } from '$stores';
 
 	interface Props {
 		devices: ProfileDevice[];
@@ -52,6 +55,27 @@
 		return deviceName(device).toLowerCase().includes(maker.toLowerCase()) ? null : maker;
 	}
 
+	// Network device addresses by id and by MAC, for profile entries that carry no IP.
+	let knownIps = $derived.by(() => {
+		// A plain record: keys are prefixed, so they never meet Object.prototype names.
+		const byKey: Record<string, string> = {};
+		for (const d of $devicesStore.devices) {
+			if (!d.ip) continue;
+			if (d.id) byKey[`id:${d.id}`] = d.ip;
+			if (d.mac) byKey[`mac:${d.mac.toLowerCase()}`] = d.ip;
+		}
+		return byKey;
+	});
+
+	function deviceIp(device: ProfileDevice): string | null {
+		return (
+			device.ip ||
+			(device.id ? knownIps[`id:${device.id}`] : undefined) ||
+			(device.mac ? knownIps[`mac:${device.mac.toLowerCase()}`] : undefined) ||
+			null
+		);
+	}
+
 	function deviceStatus(device: ProfileDevice): string {
 		return device.paused ? 'paused' : device.connected ? 'online' : 'offline';
 	}
@@ -79,7 +103,7 @@
 {/snippet}
 
 {#snippet deviceIpCell(device: ProfileDevice)}
-	<span class="mono">{device.ip || '—'}</span>
+	<span class="mono">{deviceIp(device) || '—'}</span>
 {/snippet}
 
 {#snippet deviceStatusCell(device: ProfileDevice)}
@@ -144,7 +168,7 @@
 						key: 'ip',
 						header: 'IP address',
 						sortable: true,
-						accessor: (d) => d.ip ?? '',
+						accessor: (d) => ipv4SortKey(deviceIp(d)),
 						render: deviceIpCell
 					},
 					{

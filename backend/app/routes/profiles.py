@@ -44,6 +44,7 @@ class ProfileDevice(BaseModel):
     id: str | None = None
     url: str | None = None
     mac: str | None = None
+    ip: str | None = None
     nickname: str | None = None
     hostname: str | None = None
     display_name: str | None = None
@@ -53,6 +54,23 @@ class ProfileDevice(BaseModel):
     paused: bool = False
 
     model_config = ConfigDict(extra="ignore")
+
+
+def _profile_device(dev: dict[str, Any]) -> ProfileDevice:
+    """A device entry from ``normalize_profile`` as the response model."""
+    return ProfileDevice(
+        id=dev.get("id"),
+        url=dev.get("url"),
+        mac=dev.get("mac"),
+        ip=dev.get("ip"),
+        nickname=dev.get("nickname"),
+        hostname=dev.get("hostname"),
+        display_name=dev.get("display_name"),
+        manufacturer=dev.get("manufacturer"),
+        connected=bool(dev.get("connected")),
+        wireless=bool(dev.get("wireless")),
+        paused=bool(dev.get("paused")),
+    )
 
 
 class ProfileSummary(BaseModel):
@@ -108,22 +126,7 @@ async def list_profiles(
     for raw_profile in raw_profiles:
         profile = normalize_profile(raw_profile)
 
-        # Convert devices to ProfileDevice
-        profile_devices = [
-            ProfileDevice(
-                id=dev.get("id"),
-                url=dev.get("url"),
-                mac=dev.get("mac"),
-                nickname=dev.get("nickname"),
-                hostname=dev.get("hostname"),
-                display_name=dev.get("display_name"),
-                manufacturer=dev.get("manufacturer"),
-                connected=dev.get("connected", False),
-                wireless=dev.get("wireless", False),
-                paused=dev.get("paused", False),
-            )
-            for dev in profile.get("devices", [])
-        ]
+        profile_devices = [_profile_device(dev) for dev in profile.get("devices", [])]
 
         _LOGGER.debug(
             "Profile %s: %d devices", profile.get("name"), len(profile_devices)
@@ -157,22 +160,7 @@ async def get_profile(
     )
     profile = normalize_profile(extract_data(raw_response))
 
-    # Convert devices to ProfileDevice
-    profile_devices = [
-        ProfileDevice(
-            id=dev.get("id"),
-            url=dev.get("url"),
-            mac=dev.get("mac"),
-            nickname=dev.get("nickname"),
-            hostname=dev.get("hostname"),
-            display_name=dev.get("display_name"),
-            manufacturer=dev.get("manufacturer"),
-            connected=dev.get("connected", False),
-            wireless=dev.get("wireless", False),
-            paused=dev.get("paused", False),
-        )
-        for dev in profile.get("devices", [])
-    ]
+    profile_devices = [_profile_device(dev) for dev in profile.get("devices", [])]
 
     _LOGGER.debug("Profile %s: %d devices", profile.get("name"), len(profile_devices))
 
@@ -272,21 +260,7 @@ async def create_profile(
     raw_response = await client.create_profile(body.name.strip(), network_id=network_id)
     profile = normalize_profile(extract_data(raw_response))
 
-    profile_devices = [
-        ProfileDevice(
-            id=dev.get("id"),
-            url=dev.get("url"),
-            mac=dev.get("mac"),
-            nickname=dev.get("nickname"),
-            hostname=dev.get("hostname"),
-            display_name=dev.get("display_name"),
-            manufacturer=dev.get("manufacturer"),
-            connected=dev.get("connected", False),
-            wireless=dev.get("wireless", False),
-            paused=dev.get("paused", False),
-        )
-        for dev in profile.get("devices", [])
-    ]
+    profile_devices = [_profile_device(dev) for dev in profile.get("devices", [])]
 
     return ProfileSummary(
         id=profile.get("id"),
@@ -323,21 +297,7 @@ async def rename_profile(
     )
     profile = normalize_profile(extract_data(raw_response))
 
-    profile_devices = [
-        ProfileDevice(
-            id=dev.get("id"),
-            url=dev.get("url"),
-            mac=dev.get("mac"),
-            nickname=dev.get("nickname"),
-            hostname=dev.get("hostname"),
-            display_name=dev.get("display_name"),
-            manufacturer=dev.get("manufacturer"),
-            connected=dev.get("connected", False),
-            wireless=dev.get("wireless", False),
-            paused=dev.get("paused", False),
-        )
-        for dev in profile.get("devices", [])
-    ]
+    profile_devices = [_profile_device(dev) for dev in profile.get("devices", [])]
 
     return ProfileSummary(
         id=profile.get("id"),

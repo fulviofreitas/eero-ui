@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../../../tests/mocks/server';
-import { entitlementsStore } from '$stores';
+import { devicesStore, entitlementsStore } from '$stores';
 
 vi.mock('$app/state', () => ({
 	page: {
@@ -129,6 +129,49 @@ describe('profile detail page - devices list view', () => {
 		// Page header and Devices card both count unique devices.
 		expect(screen.getAllByText('2 devices · 1 online')).toHaveLength(2);
 		expect(screen.queryByText(/3 devices/)).toBeNull();
+	}, 15000);
+
+	function ipCellOf(name: string) {
+		const row = Array.from(screen.getByRole('table').querySelectorAll('tbody tr')).find(
+			(r) => r.querySelector('.cell-primary a')?.textContent?.trim() === name
+		)!;
+		return row.querySelector('td .mono')?.textContent?.trim();
+	}
+
+	it('shows each device IP address', async () => {
+		devicesStore.clear();
+		await renderListView();
+		expect(ipCellOf('Zulu Laptop')).toBe('10.0.5.10');
+		expect(ipCellOf('Alpha Phone')).toBe('10.0.5.20');
+	}, 15000);
+
+	it('falls back to the network device list when a profile entry has no IP', async () => {
+		server.use(
+			http.get('/api/devices', () =>
+				HttpResponse.json([
+					{ ...baseDevices[0], ip: '10.0.5.99' },
+					{ ...baseDevices[1], id: 'other-id', ip: '10.0.5.42' }
+				])
+			),
+			http.get('/api/profiles/:profileId', ({ params }) =>
+				HttpResponse.json({
+					id: params.profileId,
+					url: `/profiles/${params.profileId}`,
+					name: 'Kids',
+					paused: false,
+					device_count: 2,
+					device_ids: ['dev-1', 'dev-2'],
+					// dev-1 keeps its own IP; dev-2 has none and matches by MAC.
+					devices: [baseDevices[0], { ...baseDevices[1], ip: null }]
+				})
+			)
+		);
+		devicesStore.clear();
+		await devicesStore.fetch();
+		await renderListView();
+		expect(ipCellOf('Zulu Laptop')).toBe('10.0.5.10');
+		expect(ipCellOf('Alpha Phone')).toBe('10.0.5.42');
+		devicesStore.clear();
 	}, 15000);
 
 	it('shows the Danger zone delete as an outlined danger button', async () => {

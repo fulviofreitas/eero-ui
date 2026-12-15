@@ -706,6 +706,28 @@ class TestNormalizeProfile:
         assert len(result["devices"]) == 2
         assert result["device_ids"] == ["dev1", "dev2"]
 
+    def test_device_ip_precedence(self):
+        """Device IP is ip, else ipv4, else the first non-empty entry of ips."""
+        raw = {
+            "url": "/profiles/1",
+            "name": "Test",
+            "devices": [
+                {"url": "/devices/a", "ip": "10.0.0.5", "ipv4": "10.0.0.9"},
+                {"url": "/devices/b", "ip": None, "ipv4": "10.0.0.6"},
+                {"url": "/devices/c", "ip": "", "ips": ["", "10.0.0.7", "fe80::1"]},
+                {"url": "/devices/d", "ips": "not-a-list"},
+                {"url": "/devices/e"},
+            ],
+        }
+        result = normalize_profile(raw)
+        assert [d["ip"] for d in result["devices"]] == [
+            "10.0.0.5",
+            "10.0.0.6",
+            "10.0.0.7",
+            None,
+            None,
+        ]
+
     def test_handles_nested_devices(self):
         """Should handle nested devices structure."""
         raw = {

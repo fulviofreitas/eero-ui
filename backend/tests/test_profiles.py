@@ -36,6 +36,24 @@ class TestListProfiles:
         assert len(data) == 1
         assert data[0]["name"] == "Kids"
 
+    async def test_list_profiles_returns_device_ips(
+        self, auth_client, authenticated_client
+    ):
+        """The list endpoint carries device IPs too."""
+        profile = {
+            **sample_profile,
+            "devices": [
+                {"url": "/2.2/networks/abc/devices/dev-1", "ipv4": "192.168.4.30"}
+            ],
+        }
+        authenticated_client.get_profiles = AsyncMock(
+            return_value=make_raw_response([profile])
+        )
+
+        response = await auth_client.get("/api/profiles")
+
+        assert response.json()[0]["devices"][0]["ip"] == "192.168.4.30"
+
     async def test_list_profiles_eero_exception(
         self, auth_client, authenticated_client
     ):
@@ -63,6 +81,38 @@ class TestGetProfile:
         assert response.status_code == 200
         data = response.json()
         assert data["name"] == "Kids"
+
+    async def test_get_profile_returns_device_ips(
+        self, auth_client, authenticated_client
+    ):
+        """Each device carries its IP address (it was dropped before)."""
+        profile = {
+            **sample_profile,
+            "devices": [
+                {
+                    "url": "/2.2/networks/abc/devices/dev-1",
+                    "mac": "AA:BB:CC:00:00:01",
+                    "ip": "192.168.4.20",
+                    "connected": True,
+                },
+                {
+                    "url": "/2.2/networks/abc/devices/dev-2",
+                    "mac": "AA:BB:CC:00:00:02",
+                    "ips": ["192.168.4.21"],
+                    "connected": None,
+                },
+            ],
+        }
+        authenticated_client.get_profile = AsyncMock(
+            return_value=make_raw_response(profile)
+        )
+
+        response = await auth_client.get("/api/profiles/profile-1")
+
+        assert response.status_code == 200
+        devices = response.json()["devices"]
+        assert [d["ip"] for d in devices] == ["192.168.4.20", "192.168.4.21"]
+        assert devices[1]["connected"] is False
 
     async def test_get_profile_eero_exception(self, auth_client, authenticated_client):
         """EeroNotFoundException returns 404 (phase-6.0-revamp.md § 3.4)."""
@@ -148,6 +198,27 @@ class TestRenameProfile:
         authenticated_client.rename_profile.assert_called_once_with(
             "profile-1", "Teens", network_id="network-123"
         )
+
+    async def test_rename_profile_keeps_device_ips(
+        self, auth_client, authenticated_client
+    ):
+        """The page replaces its profile with this response, so IPs must survive."""
+        renamed_profile = {
+            **sample_profile,
+            "name": "Teens",
+            "devices": [
+                {"url": "/2.2/networks/abc/devices/dev-1", "ip": "192.168.4.40"}
+            ],
+        }
+        authenticated_client.rename_profile = AsyncMock(
+            return_value=make_raw_response(renamed_profile)
+        )
+
+        response = await auth_client.patch(
+            "/api/profiles/profile-1", json={"name": "Teens"}
+        )
+
+        assert response.json()["devices"][0]["ip"] == "192.168.4.40"
 
     async def test_rename_profile_empty_name(self, auth_client, authenticated_client):
         """Empty name returns 400 without calling SDK."""
