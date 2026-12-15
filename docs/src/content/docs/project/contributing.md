@@ -10,7 +10,7 @@ eero-ui is developed in the open on [GitHub](https://github.com/fulviofreitas/ee
 Open an issue with the **🖥️ Issue Report** form:
 
 1. Go to the repository's [issues](https://github.com/fulviofreitas/eero-ui/issues) and click **New issue**.
-2. Select **🖥️ Issue Report**. The issue gets the `triage` label.
+2. Select **🖥️ Issue Report**. The issue gets the `status:needs-triage` label.
 3. Replace the title placeholder, `[<TYPE>]: <short description>`, with the type and a short description of the problem.
 4. Fill in the form. Required fields are marked; leave the others blank if they don't apply.
 5. Remove secrets before you submit: session tokens, cookies, personal IP addresses, MAC addresses, and network IDs.
