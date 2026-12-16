@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [7.2.1](https://github.com/fulviofreitas/eero-ui/compare/v7.2.0...v7.2.1) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* **profiles:** show device IP addresses on the profile page ([#553](https://github.com/fulviofreitas/eero-ui/issues/553)) ([e22b3c9](https://github.com/fulviofreitas/eero-ui/commit/e22b3c948f0120ead96fecefff9d603ee8536958))
+
 ## [7.2.0](https://github.com/fulviofreitas/eero-ui/compare/v7.1.1...v7.2.0) (2026-12-07)
 
 ### ✨ Features
