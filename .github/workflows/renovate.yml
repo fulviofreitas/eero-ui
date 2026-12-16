@@ -107,7 +107,7 @@ jobs:
       # This step polls PyPI until the new version is available.
       - name: ⏳ Wait for PyPI indexing
         if: github.event_name == 'repository_dispatch'
-        uses: fulviofreitas/workflow-arsenal/.github/actions/wait-for-pypi@6cd3fe0adc3d6fc196ebd3819005786f60f75e6a # v1.0.1
+        uses: fulviofreitas/workflow-arsenal/.github/actions/wait-for-pypi@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
         with:
           package: ${{ github.event.client_payload.package }}
           version: ${{ github.event.client_payload.version }}
@@ -116,7 +116,7 @@ jobs:
       # 🔄 Run Renovate
       # ========================================================================
       - name: 🔄 Run Renovate
-        uses: fulviofreitas/workflow-arsenal/.github/actions/renovate@6cd3fe0adc3d6fc196ebd3819005786f60f75e6a # v1.0.1
+        uses: fulviofreitas/workflow-arsenal/.github/actions/renovate@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
         with:
           app-id: ${{ secrets.RENOVATE_APP_ID }}
           app-private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
