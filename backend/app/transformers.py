@@ -932,6 +932,23 @@ def normalize_eero(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _profile_device_ip(dev: dict[str, Any]) -> str | None:
+    """The address to show for a device in a profile's device list.
+
+    Same precedence as the device page: ``ip``, then ``ipv4``, then the first
+    entry of ``ips``. Profile payloads do not always fill ``ip``.
+    """
+    for value in (dev.get("ip"), dev.get("ipv4")):
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    ips = dev.get("ips")
+    if isinstance(ips, list):
+        for value in ips:
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    return None
+
+
 def normalize_profile(raw: dict[str, Any]) -> dict[str, Any]:
     """Normalize a raw profile response to a consistent format.
 
@@ -968,6 +985,7 @@ def normalize_profile(raw: dict[str, Any]) -> dict[str, Any]:
                     "id": device_id,
                     "url": device_url,
                     "mac": dev.get("mac"),
+                    "ip": _profile_device_ip(dev),
                     "nickname": dev.get("nickname"),
                     "hostname": dev.get("hostname"),
                     "display_name": (
