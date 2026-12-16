@@ -122,6 +122,6 @@ Full documentation lives on the **[eero-ui documentation site](https://eero-ui-d
 
 ## 📊 Repository Metrics
 
-![Repository Metrics](./metrics.repository.svg)
+![Repository Metrics](https://raw.githubusercontent.com/fulviofreitas/eero-ui/metrics/metrics.repository.svg)
 
 </div>
