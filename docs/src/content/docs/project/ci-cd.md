@@ -108,7 +108,7 @@ The site is served at `https://eero-ui-docs.pages.dev`. Pull requests don't depl
 
 ## Repository Metrics
 
-`metrics.yml` runs daily at 00:00 UTC, when its own file changes on `master`, and on demand. It calls a shared workflow that regenerates `metrics.repository.svg` and commits it with a GitHub App token; those commits are `chore: update repository metrics [skip ci]`.
+`metrics.yml` runs daily at 00:00 UTC, when its own file changes on `master`, and on demand. It calls a shared workflow that regenerates `metrics.repository.svg` and commits it with a GitHub App token to the `metrics` branch, which keeps the daily commits off `master` (the README links the image from there); those commits are `chore: update repository metrics [skip ci]`.
 
 ## zizmor
 
