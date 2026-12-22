@@ -303,13 +303,11 @@ export function transformToTopology(
 	const leftOf = (c: Cluster) => c.x - (c.width - ROUTER_WIDTH) / 2;
 	// Horizontal layout: the gateway's groups start further right (see groupX below).
 	const groupStart = (c: Cluster) => (c === gatewayCluster ? 560 : 260);
-	const rightOf = (c: Cluster, horizontal: boolean) =>
-		horizontal
-			? c.x +
-				(c.groups.length
-					? groupStart(c) + c.groups.length * (GROUP_WIDTH + GROUP_GAP) - GROUP_GAP
-					: ROUTER_WIDTH)
-			: leftOf(c) + c.width;
+	const rightOf = (c: Cluster, horizontal: boolean) => {
+		if (!horizontal) return leftOf(c) + c.width;
+		if (!c.groups.length) return c.x + ROUTER_WIDTH;
+		return c.x + groupStart(c) + c.groups.length * (GROUP_WIDTH + GROUP_GAP) - GROUP_GAP;
+	};
 	const bottomOf = (c: Cluster, horizontal: boolean) =>
 		horizontal
 			? c.y + Math.max(160, groupsHeight(c))

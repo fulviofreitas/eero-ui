@@ -442,6 +442,18 @@ class TestGatewayAndOddShapes:
         assert links["w"].upstream_location == "Kitchen"
         assert links["w"].upstream_id is None
 
+    def test_child_without_id_is_not_listed_downstream(self):
+        nameless = wireless_to("x", "Attic", "Kitchen")
+        nameless["url"] = None
+        links = resolve_mesh(
+            [
+                normalize_eero(eero("k", "Kitchen", gateway=True)),
+                normalize_eero(nameless),
+                normalize_eero(wireless_to("w", "Den", "Kitchen")),
+            ]
+        )
+        assert links["k"].downstream == [{"id": "w", "location": "Den"}]
+
     def test_empty_network(self):
         assert resolve_mesh([]) == {}
 

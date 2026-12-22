@@ -100,6 +100,8 @@ def resolve_mesh(eeros: list[dict[str, Any]]) -> dict[str, MeshLink]:
                     "location": eeros[c].get("location"),
                 }
                 for c in sorted(children.get(i, []), key=sort_key)
+                # A child without an ID cannot be linked to: leave it out.
+                if eeros[c].get("id")
             ],
         )
     return links
