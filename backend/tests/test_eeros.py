@@ -294,7 +294,9 @@ class TestMeshTopologyFields:
         authenticated_client.get_eero = AsyncMock(
             return_value=make_raw_response(_mesh_wireless)
         )
-        authenticated_client.get_eeros = AsyncMock(side_effect=RuntimeError("boom"))
+        authenticated_client.get_eeros = AsyncMock(
+            side_effect=EeroNotFoundException("network", "missing")
+        )
 
         response = await auth_client.get("/api/eeros/eero-3")
 

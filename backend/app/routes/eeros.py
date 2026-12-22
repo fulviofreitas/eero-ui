@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from eero import EeroClient
+from eero.exceptions import EeroException
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -257,7 +258,9 @@ async def _mesh_link_for(
     try:
         raw_response = await client.get_eeros(network_id)
         eeros = [normalize_eero(raw) for raw in extract_list(raw_response, "eeros")]
-    except Exception as e:  # neighbors are optional on this page
+    except (EeroException, AttributeError, KeyError, TypeError, ValueError) as e:
+        # Neighbors are optional on this page: an SDK error or an odd list shape
+        # leaves them unknown.
         _LOGGER.debug("Could not read the eero list to resolve mesh links: %s", e)
         return None
     return resolve_mesh(eeros).get(eero_id)
