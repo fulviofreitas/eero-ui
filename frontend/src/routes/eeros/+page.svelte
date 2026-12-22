@@ -3,7 +3,8 @@
 
   Every eero in the mesh in the shared DataTable (id `eeros`), whose Detailed / Compact / List
   views are the page's only view control, the same as Profiles: role, model, IP address,
-  clients, uplink, mesh quality, firmware, status light and status. Sorted by location.
+  clients, uplink, upstream eero, mesh quality, firmware, status light and status. Sorted by
+  location.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -15,7 +16,12 @@
 	import Icon from '$components/common/Icon.svelte';
 	import PageHeader from '$components/common/PageHeader.svelte';
 	import MeshQuality from '$components/eero/MeshQuality.svelte';
-	import { eeroRole, eeroStatusKey } from '$components/eero/mesh-quality';
+	import {
+		eeroRole,
+		eeroStatusKey,
+		upstreamLabel,
+		uplinkLabel
+	} from '$components/eero/mesh-quality';
 	import DataTable, {
 		type DataTableColumn,
 		type SortDirection
@@ -72,9 +78,9 @@
 		}
 	}
 
-	function uplink(eero: EeroSummary): string {
-		if (eero.is_gateway) return 'Wired · internet';
-		return eero.wired ? 'Wired backhaul' : 'Wireless backhaul';
+	function uplinkIcon(eero: EeroSummary): 'ethernet' | 'wifi' | null {
+		if (eero.is_gateway || eero.backhaul_type === 'wired') return 'ethernet';
+		return eero.backhaul_type === 'wireless' ? 'wifi' : null;
 	}
 
 	let onlineCount = $derived(eeros.filter((e) => eeroStatusKey(e.status) === 'online').length);
@@ -128,9 +134,17 @@
 
 {#snippet connectionCell(eero: EeroSummary)}
 	<span class="row nowrap">
-		<Icon name={eero.wired || eero.is_gateway ? 'ethernet' : 'wifi'} size={14} />
-		{uplink(eero)}
+		{#if uplinkIcon(eero)}<Icon name={uplinkIcon(eero)!} size={14} />{/if}
+		{uplinkLabel(eero)}
 	</span>
+{/snippet}
+
+{#snippet upstreamCell(eero: EeroSummary)}
+	{#if eero.upstream_eero_id}
+		<a href="/eeros/{eero.upstream_eero_id}">{upstreamLabel(eero)}</a>
+	{:else}
+		{upstreamLabel(eero)}
+	{/if}
 {/snippet}
 
 {#snippet meshQualityCell(eero: EeroSummary)}
@@ -204,6 +218,13 @@
 					render: clientsCell
 				},
 				{ key: 'connection', header: 'Uplink', render: connectionCell },
+				{
+					key: 'upstream',
+					header: 'Upstream',
+					sortable: true,
+					accessor: (e) => upstreamLabel(e).toLowerCase(),
+					render: upstreamCell
+				},
 				{
 					key: 'meshQuality',
 					header: 'Mesh quality',

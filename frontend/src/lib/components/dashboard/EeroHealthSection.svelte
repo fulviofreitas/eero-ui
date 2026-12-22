@@ -1,7 +1,7 @@
 <!--
   EeroHealthSection
 
-  Dashboard "Eero health": one row per eero (status, model, clients, mesh quality, uplink) in
+  Dashboard "Eero health": one row per eero (status, model, clients, mesh quality, uplink, upstream) in
   the shared DataTable, so it gets Detailed / Compact / List like every other table (List is
   the default on narrow screens). The table code is fetched after the dashboard's first
   render, so the dashboard's first load does not carry it.
@@ -19,7 +19,12 @@
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import Icon from '$components/common/Icon.svelte';
 	import MeshQuality from '$components/eero/MeshQuality.svelte';
-	import { eeroRole, eeroStatusKey } from '$components/eero/mesh-quality';
+	import {
+		backhaulShort,
+		eeroRole,
+		eeroStatusKey,
+		upstreamLabel
+	} from '$components/eero/mesh-quality';
 
 	interface Props {
 		eeros: EeroSummary[];
@@ -50,7 +55,8 @@
 			accessor: (e) => e.connected_clients_count
 		},
 		{ key: 'mesh', header: 'Mesh quality', render: meshCell },
-		{ key: 'uplink', header: 'Uplink', accessor: (e) => (e.wired ? 'Wired' : 'Wireless') }
+		{ key: 'uplink', header: 'Uplink', accessor: backhaulShort },
+		{ key: 'upstream', header: 'Upstream', accessor: upstreamLabel }
 	];
 </script>
 

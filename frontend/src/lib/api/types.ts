@@ -430,7 +430,29 @@ export interface DeviceAction {
 // Eeros
 // ============================================
 
-export interface EeroSummary {
+/** How an eero reaches the mesh; `unknown` when eero reports neither `wired` nor a type. */
+export type BackhaulType = 'wired' | 'wireless' | 'unknown';
+
+/** Another eero this one links to in the mesh. */
+export interface MeshNeighbor {
+	id: string;
+	location: string | null;
+}
+
+/**
+ * Backhaul and resolved mesh neighbours. `upstream_eero_id` is null on the gateway and whenever
+ * the parent cannot be identified with certainty (never a guess).
+ */
+export interface EeroMeshFields {
+	backhaul_type: BackhaulType;
+	/** Band of a wireless backhaul as eero reports it, such as `6GHz`. */
+	backhaul_band: string | null;
+	upstream_eero_id: string | null;
+	upstream_location: string | null;
+	downstream_eeros: MeshNeighbor[];
+}
+
+export interface EeroSummary extends EeroMeshFields {
 	id: string;
 	url: string;
 	serial: string;
@@ -459,7 +481,7 @@ export interface EthernetPort {
 	neighbor_port: string | null;
 }
 
-export interface EeroDetail {
+export interface EeroDetail extends EeroMeshFields {
 	// Basic info
 	id: string;
 	url: string;

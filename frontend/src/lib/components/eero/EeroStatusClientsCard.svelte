@@ -8,7 +8,7 @@
 	import Card from '$components/common/Card.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import MeshQuality from './MeshQuality.svelte';
-	import { eeroStatusKey } from './mesh-quality';
+	import { eeroStatusKey, upstreamLabel, uplinkLabel } from './mesh-quality';
 	import { getUniqueBands } from '#lib/utils/eero-format.js';
 	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
 
@@ -18,9 +18,8 @@
 
 	let { eero }: Props = $props();
 
-	let uplink = $derived(
-		eero.is_gateway ? 'Wired · internet' : eero.wired ? 'Wired backhaul' : 'Wireless backhaul'
-	);
+	let uplink = $derived(uplinkLabel(eero));
+	let downstream = $derived(eero.downstream_eeros ?? []);
 </script>
 
 <Card title="Status" class="span-4">
@@ -32,6 +31,26 @@
 		<div>
 			<dt>Uplink</dt>
 			<dd>{uplink}</dd>
+		</div>
+		{#if !eero.is_gateway}
+			<div>
+				<dt>Upstream</dt>
+				<dd>
+					{#if eero.upstream_eero_id}
+						<a href="/eeros/{eero.upstream_eero_id}">{upstreamLabel(eero)}</a>
+					{:else}
+						<span title="The parent eero could not be identified with certainty">Unknown</span>
+					{/if}
+				</dd>
+			</div>
+		{/if}
+		<div>
+			<dt>Downstream</dt>
+			<dd>
+				{#each downstream as child, i (child.id)}<a href="/eeros/{child.id}">
+						{child.location || child.id}
+					</a>{#if i < downstream.length - 1},&nbsp;{/if}{:else}None{/each}
+			</dd>
 		</div>
 		<div>
 			<dt>Mesh quality</dt>
