@@ -340,3 +340,20 @@ class TestMeshTopologyFields:
         assert by_id["eero-1"]["downstream_eeros"] == [
             {"id": "eero-2", "location": None}
         ]
+
+    async def test_detail_survives_a_non_finite_number_in_another_eero(
+        self, auth_client, authenticated_client
+    ):
+        authenticated_client.get_eero = AsyncMock(
+            return_value=make_raw_response(_mesh_wireless)
+        )
+        authenticated_client.get_eeros = AsyncMock(
+            return_value=make_raw_response(
+                [{**_mesh_gateway, "mesh_quality_bars": "1e309"}, _mesh_wireless]
+            )
+        )
+
+        response = await auth_client.get("/api/eeros/eero-3")
+
+        assert response.status_code == 200
+        assert response.json()["upstream_eero_id"] is None

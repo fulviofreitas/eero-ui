@@ -261,9 +261,16 @@ async def _mesh_link_for(
     try:
         raw_response = await client.get_eeros(network_id)
         eeros = [normalize_eero(raw) for raw in extract_list(raw_response, "eeros")]
-    except (EeroException, AttributeError, KeyError, TypeError, ValueError) as e:
+    except (
+        EeroException,
+        AttributeError,
+        KeyError,
+        OverflowError,
+        TypeError,
+        ValueError,
+    ) as e:
         # Neighbors are optional on this page: an SDK error or an odd list shape
-        # leaves them unknown.
+        # (OverflowError: a non-finite number in another eero) leaves them unknown.
         _LOGGER.debug("Could not read the eero list to resolve mesh links: %s", e)
         return None
     current = {**eero, "id": eero_id}

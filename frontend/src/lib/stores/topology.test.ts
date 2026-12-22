@@ -413,6 +413,27 @@ describe('transformToTopology - mesh links', () => {
 		}
 	});
 
+	it('keeps spacing across the seam of an outer ring', () => {
+		// g → A..E; A, D, E → three children each: the sweep used to push E3 onto A1.
+		const eeros = [linked('g', 'Gateway', null, 'wired', true)];
+		for (const p of ['A', 'B', 'C', 'D', 'E']) eeros.push(linked(p, p, 'g'));
+		for (const p of ['A', 'D', 'E'])
+			for (const n of [1, 2, 3]) eeros.push(linked(`${p}${n}`, `${p}${n}`, p));
+		for (const layout of ['radial', 'force'] as const) {
+			const cards = absolute(transformToTopology(eeros, [], layout).nodes).filter((n) =>
+				n.id.startsWith('eero-')
+			);
+			for (let i = 0; i < cards.length; i++) {
+				for (let j = i + 1; j < cards.length; j++) {
+					const a = cards[i];
+					const b = cards[j];
+					const overlap = Math.abs(a.x - b.x) < NODE_W && Math.abs(a.y - b.y) < NODE_H;
+					expect(overlap, `${layout}: ${a.id} overlaps ${b.id}`).toBe(false);
+				}
+			}
+		}
+	});
+
 	it('records where the parent was when the gutter was computed', () => {
 		for (const layout of ['hierarchy', 'horizontal'] as const) {
 			const { nodes, edges } = transformToTopology(mesh(), [], layout);

@@ -396,12 +396,17 @@ export function transformToTopology(
 			cluster.angle = angle;
 		});
 		// Deeper eeros go on outer rings, fanned out around their parent's angle.
+		let previousRing = radius;
 		for (let depth = 2; depth <= maxDepth; depth++) {
-			const ring = radius + (depth - 1) * diameter;
-			const step = diameter / ring;
 			const byParent = new Map<Cluster, Cluster[]>();
 			for (const cluster of deeper(depth))
 				byParent.set(cluster.parent!, [...(byParent.get(cluster.parent!) ?? []), cluster]);
+			const count = [...byParent.values()].reduce((n, children) => n + children.length, 0);
+			if (!count) break;
+			// Outside the previous ring, and big enough to hold every card at least one step apart.
+			const ring = Math.max(previousRing + diameter, (count * diameter) / (2 * Math.PI));
+			previousRing = ring;
+			const step = diameter / ring;
 			for (const [parent, children] of byParent) {
 				children
 					.sort((a, b) => label(a).localeCompare(label(b)))
@@ -411,15 +416,24 @@ export function transformToTopology(
 			}
 			// Fans of different parents can overlap: keep the ring's order and push each cluster
 			// at least one step past the one before it.
-			const placedOnRing = [...byParent.values()]
+			const onRing = [...byParent.values()]
 				.flat()
 				.sort((a, b) => a.angle! - b.angle! || label(a).localeCompare(label(b)));
-			placedOnRing.forEach((cluster, index) => {
-				if (index > 0)
-					cluster.angle = Math.max(cluster.angle!, placedOnRing[index - 1].angle! + step);
+			onRing.forEach((cluster, index) => {
+				if (index > 0) cluster.angle = Math.max(cluster.angle!, onRing[index - 1].angle! + step);
+			});
+			// Across the seam the last card must also stay a step short of the first: if the sweep
+			// ran too far round, spread the ring evenly from the first card instead.
+			const first = onRing[0].angle!;
+			if (onRing[onRing.length - 1].angle! - first > 2 * Math.PI - step) {
+				onRing.forEach((cluster, index) => {
+					cluster.angle = first + (index * 2 * Math.PI) / onRing.length;
+				});
+			}
+			for (const cluster of onRing) {
 				cluster.x = Math.cos(cluster.angle!) * ring;
 				cluster.y = Math.sin(cluster.angle!) * ring;
-			});
+			}
 		}
 	}
 
