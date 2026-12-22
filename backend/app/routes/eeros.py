@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from eero import EeroClient
+from eero.exceptions import EeroException
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -16,6 +17,7 @@ from ..deps import (
     require_experimental_writes,
     validate_request_path_ids,
 )
+from ..mesh_topology import MeshLink, resolve_mesh
 from ..transformers import (
     check_success,
     extract_data,
@@ -93,8 +95,25 @@ def calculate_uptime_seconds(last_reboot: str | None) -> int | None:
         return None
 
 
+BackhaulType = Literal["wired", "wireless", "unknown"]
+
+
+class MeshNeighbor(BaseModel):
+    """Another eero this one links to in the mesh."""
+
+    id: str
+    location: str | None = None
+
+
 class EeroSummary(BaseModel):
-    """Summary of an Eero node."""
+    """Summary of an Eero node.
+
+    ``wired`` and ``mesh_quality_bars`` are passed through as eero reports
+    them; eero reports 5 bars on a wired backhaul too. ``backhaul_type`` is
+    ``unknown`` when eero reports neither ``wired`` nor a connection type.
+    ``upstream_eero_id`` is None on the gateway and whenever the parent cannot
+    be identified with certainty (see ``app.mesh_topology``).
+    """
 
     id: str
     url: str
@@ -111,6 +130,11 @@ class EeroSummary(BaseModel):
     mesh_quality_bars: int | None = None
     led_on: bool | None = None
     wired: bool = False
+    backhaul_type: BackhaulType = "unknown"
+    backhaul_band: str | None = None
+    upstream_eero_id: str | None = None
+    upstream_location: str | None = None
+    downstream_eeros: list[MeshNeighbor] = []
 
     model_config = ConfigDict(extra="ignore")
 
@@ -139,6 +163,13 @@ class EeroDetail(BaseModel):
     mesh_quality_bars: int | None = None
     ip_address: str | None = None
     using_wan: bool | None = None
+
+    # Mesh topology (see EeroSummary)
+    backhaul_type: BackhaulType = "unknown"
+    backhaul_band: str | None = None
+    upstream_eero_id: str | None = None
+    upstream_location: str | None = None
+    downstream_eeros: list[MeshNeighbor] = []
 
     # Clients
     connected_clients_count: int = 0
@@ -205,6 +236,50 @@ class EeroAction(BaseModel):
     message: str | None = None
 
 
+def _mesh_fields(eero: dict[str, Any], link: MeshLink | None) -> dict[str, Any]:
+    """Backhaul and resolved-neighbor fields shared by EeroSummary and EeroDetail."""
+    link = link or MeshLink()
+    return {
+        "backhaul_type": eero.get("backhaul_type") or "unknown",
+        "backhaul_band": eero.get("backhaul_band"),
+        "upstream_eero_id": link.upstream_id,
+        "upstream_location": link.upstream_location,
+        "downstream_eeros": link.downstream,
+    }
+
+
+async def _mesh_link_for(
+    client: EeroClient, network_id: str, eero: dict[str, Any], eero_id: str
+) -> MeshLink | None:
+    """Resolve one eero's neighbors from the network's (cached) eero list.
+
+    ``eero`` is the normalized detail record just read; it replaces its entry
+    in the list, so a stale list cannot contradict it (an eero that became the
+    gateway gets no upstream). A failure only leaves the neighbors unknown;
+    the detail page still loads.
+    """
+    try:
+        raw_response = await client.get_eeros(network_id)
+        eeros = [normalize_eero(raw) for raw in extract_list(raw_response, "eeros")]
+    except (
+        EeroException,
+        AttributeError,
+        KeyError,
+        OverflowError,
+        TypeError,
+        ValueError,
+    ) as e:
+        # Neighbors are optional on this page: an SDK error or an odd list shape
+        # (OverflowError: a non-finite number in another eero) leaves them unknown.
+        _LOGGER.debug("Could not read the eero list to resolve mesh links: %s", e)
+        return None
+    current = {**eero, "id": eero_id}
+    eeros = [current if str(e.get("id") or "") == eero_id else e for e in eeros]
+    if current not in eeros:
+        eeros.append(current)
+    return resolve_mesh(eeros).get(eero_id)
+
+
 @router.get("", response_model=list[EeroSummary])
 async def list_eeros(
     client: EeroClient = Depends(require_auth),
@@ -214,10 +289,11 @@ async def list_eeros(
     """Get list of all Eero nodes on the network."""
     raw_response = await client.get_eeros(network_id, refresh_cache=refresh)
     raw_eeros = extract_list(raw_response, "eeros")
+    eeros = [normalize_eero(raw_eero) for raw_eero in raw_eeros]
+    links = resolve_mesh(eeros)
 
     result = []
-    for raw_eero in raw_eeros:
-        eero = normalize_eero(raw_eero)
+    for eero in eeros:
         try:
             result.append(
                 EeroSummary(
@@ -236,6 +312,7 @@ async def list_eeros(
                     mesh_quality_bars=eero.get("mesh_quality_bars"),
                     led_on=eero.get("led_on"),
                     wired=eero.get("wired", False),
+                    **_mesh_fields(eero, links.get(str(eero.get("id") or ""))),
                 )
             )
         except ValidationError as e:
@@ -342,6 +419,7 @@ async def get_eero(
     )
 
     eero_id_value = _safe_str(eero.get("id") or eero.get("serial") or eero_id)
+    mesh_link = await _mesh_link_for(client, network_id, eero, eero_id_value)
 
     # This inner try/except is a real fallback (phase-6.0-revamp.md § 3.4):
     # an unexpected response shape must degrade to a minimal record, not 500.
@@ -363,6 +441,7 @@ async def get_eero(
             mesh_quality_bars=eero.get("mesh_quality_bars"),
             ip_address=eero.get("ip_address"),
             using_wan=eero.get("using_wan"),
+            **_mesh_fields(eero, mesh_link),
             connected_clients_count=eero.get("connected_clients_count", 0),
             connected_wired_clients_count=eero.get("connected_wired_clients_count"),
             connected_wireless_clients_count=eero.get(

@@ -257,3 +257,220 @@ describe('client groups', () => {
 		expect(loadDevices).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('transformToTopology - mesh links', () => {
+	const LAYOUTS: LayoutType[] = ['hierarchy', 'horizontal', 'radial', 'force'];
+
+	function linked(
+		id: string,
+		location: string,
+		upstream: string | null,
+		backhaul: 'wired' | 'wireless' | 'unknown' = 'wired',
+		isGateway = false
+	): EeroSummary {
+		return {
+			...eero(id, location, isGateway),
+			backhaul_type: backhaul,
+			backhaul_band: backhaul === 'wireless' ? '6GHz' : null,
+			upstream_eero_id: upstream,
+			upstream_location: null,
+			downstream_eeros: []
+		} as EeroSummary;
+	}
+
+	// Gateway → Office (wired) → Attic (wireless, 6 GHz); Garage under the gateway; Shed unknown.
+	const mesh = () => [
+		linked('g', 'Living Room', null, 'wired', true),
+		linked('o', 'Office', 'g'),
+		linked('a', 'Attic', 'o', 'wireless'),
+		linked('r', 'Garage', 'g'),
+		linked('s', 'Shed', null, 'unknown')
+	];
+
+	function absolute(nodes: ReturnType<typeof transformToTopology>['nodes']) {
+		const byId = new Map(nodes.map((n) => [n.id, n]));
+		return nodes
+			.filter((n) => n.type !== 'clientGroup')
+			.map((n) => {
+				const parent = n.parentId ? byId.get(n.parentId) : undefined;
+				return {
+					id: n.id,
+					x: n.position.x + (parent?.position.x ?? 0),
+					y: n.position.y + (parent?.position.y ?? 0)
+				};
+			});
+	}
+
+	it('links each eero to its real parent, not to the gateway', () => {
+		const { edges } = transformToTopology(mesh(), [], 'hierarchy');
+		const mesh_ = edges.filter((e) => e.data?.type === 'mesh').map((e) => e.id);
+		expect(mesh_.sort()).toEqual(['mesh-g-o', 'mesh-g-r', 'mesh-o-a'].sort());
+		expect(edges.find((e) => e.id === 'mesh-g-a')).toBeUndefined();
+	});
+
+	it('draws no link for an eero whose upstream is unknown, and marks it', () => {
+		const { nodes, edges } = transformToTopology(mesh(), [], 'hierarchy');
+		expect(edges.some((e) => e.target === 'eero-s')).toBe(false);
+		const shed = nodes.find((n) => n.id === 'eero-s')!;
+		expect(shed.data.upstreamUnknown).toBe(true);
+		expect(nodes.find((n) => n.id === 'eero-a')!.data.upstreamLabel).toBe('Office');
+		expect(nodes.find((n) => n.id === 'eero-g')!.data.upstreamUnknown).toBe(false);
+	});
+
+	it('dashes a wireless backhaul and keeps the bars colour on a wired one', () => {
+		const { edges } = transformToTopology(mesh(), [], 'hierarchy');
+		const wired = edges.find((e) => e.id === 'mesh-g-o')!;
+		const wireless = edges.find((e) => e.id === 'mesh-o-a')!;
+		expect(wired.style).not.toContain('dasharray');
+		expect(wired.data?.quality).toBe('excellent');
+		expect(wireless.style).toContain('stroke-dasharray');
+		expect(wireless.data?.connectionType).toBe('wireless');
+	});
+
+	it('routes a second-hop link along a gutter in the row layouts', () => {
+		for (const layout of ['hierarchy', 'horizontal'] as const) {
+			const { edges } = transformToTopology(mesh(), [], layout);
+			const deep = edges.find((e) => e.id === 'mesh-o-a')!;
+			expect(deep.type).toBe('mesh');
+			expect(typeof deep.data?.gutter).toBe('number');
+			expect(edges.find((e) => e.id === 'mesh-g-o')!.type).toBe('smoothstep');
+		}
+	});
+
+	it("puts a second-hop eero below (or right of) its parent's clients", () => {
+		nextMac = 0;
+		const devices = Array.from({ length: 5 }, (_, i) => device(i, 'Office'));
+		for (const layout of ['hierarchy', 'horizontal'] as const) {
+			const { nodes } = transformToTopology(mesh(), devices, layout);
+			const pos = new Map(absolute(nodes).map((n) => [n.id, n]));
+			const officeClients = absolute(nodes).filter(
+				(n) => n.id.startsWith('device-') && nodes.find((m) => m.id === n.id)!.parentId === 'eero-o'
+			);
+			const attic = pos.get('eero-a')!;
+			if (layout === 'hierarchy') {
+				for (const c of officeClients) expect(attic.y).toBeGreaterThan(c.y + NODE_H);
+			} else {
+				for (const c of officeClients) expect(attic.x).toBeGreaterThan(c.x + NODE_W);
+			}
+		}
+	});
+
+	it('puts a second-hop eero on an outer ring in the radial layouts', () => {
+		for (const layout of ['radial', 'force'] as const) {
+			const { nodes } = transformToTopology(mesh(), [], layout);
+			const pos = new Map(absolute(nodes).map((n) => [n.id, n]));
+			const r = (id: string) => Math.hypot(pos.get(id)!.x, pos.get(id)!.y);
+			expect(r('eero-a')).toBeGreaterThan(r('eero-o'));
+		}
+	});
+
+	it('never overlaps eero cards, in every layout', () => {
+		const eeros = [
+			...mesh(),
+			linked('b', 'Basement', 'o', 'wireless'),
+			linked('t', 'Tower', 'a', 'wireless')
+		];
+		for (const layout of LAYOUTS) {
+			const cards = absolute(transformToTopology(eeros, [], layout).nodes).filter((n) =>
+				n.id.startsWith('eero-')
+			);
+			for (let i = 0; i < cards.length; i++) {
+				for (let j = i + 1; j < cards.length; j++) {
+					const a = cards[i];
+					const b = cards[j];
+					const overlap = Math.abs(a.x - b.x) < NODE_W && Math.abs(a.y - b.y) < NODE_H;
+					expect(overlap, `${layout}: ${a.id} overlaps ${b.id}`).toBe(false);
+				}
+			}
+		}
+	});
+
+	it("keeps different parents' children apart on an outer ring", () => {
+		// g → P → A, B; A → A1, A2; B → B1, B2, B3: A2 and B1 used to land on the same spot.
+		const eeros = [
+			linked('g', 'Gateway', null, 'wired', true),
+			linked('p', 'P', 'g'),
+			linked('a', 'A', 'p'),
+			linked('b', 'B', 'p'),
+			linked('a1', 'A1', 'a'),
+			linked('a2', 'A2', 'a'),
+			linked('b1', 'B1', 'b'),
+			linked('b2', 'B2', 'b'),
+			linked('b3', 'B3', 'b')
+		];
+		for (const layout of ['radial', 'force'] as const) {
+			const cards = absolute(transformToTopology(eeros, [], layout).nodes).filter((n) =>
+				n.id.startsWith('eero-')
+			);
+			for (let i = 0; i < cards.length; i++) {
+				for (let j = i + 1; j < cards.length; j++) {
+					const a = cards[i];
+					const b = cards[j];
+					const overlap = Math.abs(a.x - b.x) < NODE_W && Math.abs(a.y - b.y) < NODE_H;
+					expect(overlap, `${layout}: ${a.id} overlaps ${b.id}`).toBe(false);
+				}
+			}
+		}
+	});
+
+	it('keeps spacing across the seam of an outer ring', () => {
+		// g → A..E; A, D, E → three children each: the sweep used to push E3 onto A1.
+		const eeros = [linked('g', 'Gateway', null, 'wired', true)];
+		for (const p of ['A', 'B', 'C', 'D', 'E']) eeros.push(linked(p, p, 'g'));
+		for (const p of ['A', 'D', 'E'])
+			for (const n of [1, 2, 3]) eeros.push(linked(`${p}${n}`, `${p}${n}`, p));
+		for (const layout of ['radial', 'force'] as const) {
+			const cards = absolute(transformToTopology(eeros, [], layout).nodes).filter((n) =>
+				n.id.startsWith('eero-')
+			);
+			for (let i = 0; i < cards.length; i++) {
+				for (let j = i + 1; j < cards.length; j++) {
+					const a = cards[i];
+					const b = cards[j];
+					const overlap = Math.abs(a.x - b.x) < NODE_W && Math.abs(a.y - b.y) < NODE_H;
+					expect(overlap, `${layout}: ${a.id} overlaps ${b.id}`).toBe(false);
+				}
+			}
+		}
+	});
+
+	it('records where the parent was when the gutter was computed', () => {
+		for (const layout of ['hierarchy', 'horizontal'] as const) {
+			const { nodes, edges } = transformToTopology(mesh(), [], layout);
+			const office = nodes.find((n) => n.id === 'eero-o')!;
+			const deep = edges.find((e) => e.id === 'mesh-o-a')!;
+			expect(deep.data?.gutterFrom).toBe(
+				layout === 'horizontal' ? office.position.y : office.position.x
+			);
+		}
+	});
+
+	it('lays out a flat mesh exactly as before', () => {
+		const flat = [
+			linked('g', 'Living Room', null, 'wired', true),
+			linked('o', 'Office', 'g'),
+			linked('r', 'Garage', 'g', 'wireless')
+		];
+		for (const layout of LAYOUTS) {
+			const withLinks = transformToTopology(flat, [], layout).nodes.map((n) => n.position);
+			const legacy = transformToTopology(
+				flat.map((e) => ({ ...e, upstream_eero_id: null })),
+				[],
+				layout
+			).nodes.map((n) => n.position);
+			expect(withLinks).toEqual(legacy);
+		}
+	});
+
+	it('survives a loop in the upstream data', () => {
+		const loop = [
+			linked('g', 'Living Room', null, 'wired', true),
+			linked('x', 'X', 'y', 'wireless'),
+			linked('y', 'Y', 'x', 'wireless')
+		];
+		for (const layout of LAYOUTS) {
+			const { nodes } = transformToTopology(loop, [], layout);
+			expect(nodes.filter((n) => n.id.startsWith('eero-'))).toHaveLength(3);
+		}
+	});
+});

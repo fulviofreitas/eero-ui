@@ -44,7 +44,7 @@ The chart starts empty on a new installation and fills in as the collector recor
 
 ## Eero health
 
-The **Eero health** table lists every eero, the gateway first and then by location, with its **Status**, **Model**, **Clients**, **Mesh quality**, and **Uplink** (**Wired** or **Wireless**). Click an eero's name to open its page, or click **All eeros** to open the **Eeros** page. See [Eeros](/guides/eeros/).
+The **Eero health** table lists every eero, the gateway first and then by location, with its **Status**, **Model**, **Clients**, **Mesh quality**, **Uplink** (**Wired**, **Wireless** or **Unknown**), and **Upstream** (the eero it connects through). Click an eero's name to open its page, or click **All eeros** to open the **Eeros** page. See [Eeros](/guides/eeros/).
 
 ## Device insights
 
@@ -95,9 +95,11 @@ To open it, click **Search devices, settings, actions…** in the top bar, or pr
 
 ## Topology map
 
-**Topology**, in the **Monitor** group, draws the mesh as an interactive map: the gateway, each eero, the links between eeros, and each eero's wired and wireless client groups.
+**Topology**, in the **Monitor** group, draws the mesh as an interactive map: the gateway, each eero, the backhaul link from each eero to the eero it connects through, and each eero's wired and wireless client groups.
 
-![The topology page: the gateway eero at the top, the other eeros below it, and wired and wireless client groups under each eero, with the Layout and Detail controls above the map](../../../../screenshots/readme/topology--dark--1440.png)
+Each link runs from an eero's upstream eero, so an eero that connects through another node is drawn below that node (or to its right, or further out on the ring), not under the gateway. A wired backhaul is a solid line and a wireless one is dashed; the colour follows the mesh quality bars eero reports. An eero whose upstream eero-ui can't identify with certainty has no link and shows **Upstream unknown**.
+
+![The topology page: the gateway eero at the top, the eeros that connect to it below it, an eero that connects through Office in a row of its own further down, and wired and wireless client groups under each eero, with the Layout and Detail controls above the map](../../../../screenshots/readme/topology--dark--1440.png)
 
 Use the controls above the map to change what it shows:
 
@@ -113,7 +115,7 @@ To explore the map:
 
 - Scroll to zoom, and drag the canvas to pan. Use the map's controls to zoom or fit everything into view.
 - Drag an eero to move it together with its client groups.
-- Click an eero or a device to open the **Selected node** panel, with its type, status, model, IP and MAC addresses, connection, the eero it's connected to, mesh quality, signal strength, and profile, whichever apply. Click **Open eero page** or **Open device page** to go to its page.
+- Click an eero or a device to open the **Selected node** panel, with its type, status, model, IP and MAC addresses, connection, backhaul and band, upstream eero, the eero it's connected to, mesh quality, signal strength, and profile, whichever apply. Click **Open eero page** or **Open device page** to go to its page.
 
 On a large network, the map opens on the eeros; zoom out or fit the view to see every client. Click **Refresh** in the page header to reload the map.
 

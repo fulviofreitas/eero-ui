@@ -1112,7 +1112,12 @@ export const handlers = [
 				ip_address: '192.168.1.1',
 				mesh_quality_bars: 4,
 				led_on: true,
-				wired: true
+				wired: true,
+				backhaul_type: 'wired',
+				backhaul_band: null,
+				upstream_eero_id: null,
+				upstream_location: null,
+				downstream_eeros: [{ id: 'eero-2', location: 'Bedroom' }]
 			},
 			{
 				id: 'eero-2',
@@ -1129,7 +1134,12 @@ export const handlers = [
 				ip_address: '192.168.1.2',
 				mesh_quality_bars: 3,
 				led_on: true,
-				wired: false
+				wired: false,
+				backhaul_type: 'wireless',
+				backhaul_band: '6GHz',
+				upstream_eero_id: 'eero-1',
+				upstream_location: 'Living Room',
+				downstream_eeros: []
 			}
 		]);
 	}),
@@ -1152,6 +1162,11 @@ export const handlers = [
 			mesh_quality_bars: 4,
 			ip_address: '192.168.1.1',
 			using_wan: true,
+			backhaul_type: 'wired',
+			backhaul_band: null,
+			upstream_eero_id: null,
+			upstream_location: null,
+			downstream_eeros: [{ id: 'eero-2', location: 'Bedroom' }],
 			connected_clients_count: 8,
 			connected_wired_clients_count: 2,
 			connected_wireless_clients_count: 6,

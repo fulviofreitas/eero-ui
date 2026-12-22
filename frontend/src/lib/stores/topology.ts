@@ -2,7 +2,7 @@
 import { writable, derived } from 'svelte/store';
 import type { Node, Edge } from '@xyflow/svelte';
 import { api } from '$api/client';
-import type { EeroSummary, DeviceSummary } from '$api/types';
+import type { BackhaulType, EeroSummary, DeviceSummary } from '$api/types';
 
 export type NodeType = 'gateway' | 'eero' | 'device' | 'clientGroup';
 export type EdgeQuality = 'excellent' | 'good' | 'fair' | 'poor';
@@ -19,6 +19,14 @@ export interface TopologyNodeData extends Record<string, unknown> {
 	model?: string;
 	isGateway?: boolean;
 	wired?: boolean;
+	/** How the eero reaches the mesh (gateway: its link to the modem). */
+	backhaulType?: BackhaulType;
+	/** Band of a wireless backhaul, as eero reports it (`6GHz`). */
+	backhaulBand?: string;
+	/** Name of the upstream eero, when it is known. */
+	upstreamLabel?: string;
+	/** A non-gateway eero whose upstream could not be identified: drawn without a link. */
+	upstreamUnknown?: boolean;
 	ipAddress?: string;
 	firmwareVersion?: string;
 	signal?: number;
@@ -42,6 +50,13 @@ export interface TopologyEdgeData extends Record<string, unknown> {
 	branchOffset?: number;
 	previousRowOffset?: number;
 	horizontal?: boolean;
+	/** Mesh links past the first hop: the free gutter beside the parent's cluster (flow units). */
+	gutter?: number;
+	/**
+	 * The parent eero's position (x, or y when horizontal) the gutter was computed for, so the edge
+	 * can move the gutter with the parent when it is dragged.
+	 */
+	gutterFrom?: number;
 }
 
 export interface TopologyState {
@@ -142,6 +157,10 @@ const GROUP_GAP = 24;
 const GROUP_HEADER = 64;
 const ROW_GAP = 18;
 const CLUSTER_GAP = 80;
+/** Room between a row of clusters and the next, for links turning into the deeper eeros. */
+const TRUNK_GAP = 48;
+/** Height of a cluster's eero card row when it has no client groups. */
+const EERO_ROW = 120;
 export const CLIENT_HEIGHT: Record<NodeDetailLevel, number> = {
 	minimal: 74,
 	standard: 104,
@@ -154,6 +173,10 @@ interface ClientGroup {
 }
 interface Cluster {
 	eero?: EeroSummary;
+	/** Hops from the gateway: 0 for the gateway, 1 for its children and unresolved eeros. */
+	depth: number;
+	parent?: Cluster;
+	angle?: number;
 	groups: ClientGroup[];
 	width: number;
 	height: number;
@@ -214,6 +237,27 @@ export function transformToTopology(
 			(a.location || a.model).localeCompare(b.location || b.model) ||
 			a.id.localeCompare(b.id)
 	);
+	// The backend resolves each eero's upstream; an unknown or missing parent draws no link.
+	const eeroById = new Map(eeros.map((e) => [e.id, e]));
+	const parentOf = (eero: EeroSummary): EeroSummary | undefined => {
+		if (eero.is_gateway || !eero.upstream_eero_id) return undefined;
+		const parent = eeroById.get(eero.upstream_eero_id);
+		return parent && parent !== eero ? parent : undefined;
+	};
+	const depths = new Map<string, number>();
+	const depthOf = (eero: EeroSummary, seen = new Set<string>()): number => {
+		if (eero.is_gateway) return 0;
+		const cached = depths.get(eero.id);
+		if (cached !== undefined) return cached;
+		const parent = parentOf(eero);
+		let depth = 1;
+		if (parent && !parent.is_gateway && !seen.has(eero.id)) {
+			seen.add(eero.id);
+			depth = depthOf(parent, seen) + 1;
+		}
+		depths.set(eero.id, depth);
+		return depth;
+	};
 	const byEero = new Map<string | undefined, DeviceSummary[]>();
 	for (const device of devices) {
 		const id = connectedEero(device, orderedEeros)?.id;
@@ -237,6 +281,7 @@ export function transformToTopology(
 			});
 			return {
 				eero,
+				depth: eero ? depthOf(eero) : 1,
 				groups,
 				width: Math.max(ROUTER_WIDTH, groups.length * (GROUP_WIDTH + GROUP_GAP) - GROUP_GAP),
 				height: 200 + Math.max(0, ...groups.map((g) => groupHeight(g.devices.length))),
@@ -247,7 +292,31 @@ export function transformToTopology(
 		}
 	);
 	const gatewayCluster = clusters.find((c) => c.eero === gateway && gateway !== undefined);
-	const leaves = clusters.filter((c) => c !== gatewayCluster);
+	const clusterById = new Map(clusters.filter((c) => c.eero).map((c) => [c.eero!.id, c]));
+	for (const cluster of clusters) {
+		const parent = cluster.eero ? parentOf(cluster.eero) : undefined;
+		cluster.parent = parent ? clusterById.get(parent.id) : undefined;
+	}
+	// The first row (or ring) is laid out as before; deeper eeros get rows of their own.
+	const leaves = clusters.filter((c) => c !== gatewayCluster && c.depth <= 1);
+	const maxDepth = Math.max(1, ...clusters.map((c) => c.depth));
+	const deeper = (depth: number) =>
+		clusters.filter((c) => c.depth === depth && c.parent !== undefined);
+	const label = (c: Cluster) => c.eero?.location || c.eero?.model || '';
+	const groupsHeight = (c: Cluster) =>
+		Math.max(0, ...c.groups.map((g) => groupHeight(g.devices.length)));
+	const leftOf = (c: Cluster) => c.x - (c.width - ROUTER_WIDTH) / 2;
+	// Horizontal layout: the gateway's groups start further right (see groupX below).
+	const groupStart = (c: Cluster) => (c === gatewayCluster ? 560 : 260);
+	const rightOf = (c: Cluster, horizontal: boolean) => {
+		if (!horizontal) return leftOf(c) + c.width;
+		if (!c.groups.length) return c.x + ROUTER_WIDTH;
+		return c.x + groupStart(c) + c.groups.length * (GROUP_WIDTH + GROUP_GAP) - GROUP_GAP;
+	};
+	const bottomOf = (c: Cluster, horizontal: boolean) =>
+		horizontal
+			? c.y + Math.max(160, groupsHeight(c))
+			: c.y + (c.groups.length ? c.groupY + groupsHeight(c) : EERO_ROW);
 
 	if (layoutType === 'hierarchy' || layoutType === 'horizontal') {
 		const eeroY = detailLevel === 'minimal' ? 160 : 220;
@@ -276,6 +345,40 @@ export function transformToTopology(
 			gatewayCluster.y =
 				layoutType === 'horizontal' ? Math.max(0, (cursor - CLUSTER_GAP) / 2 - 40) : 0;
 		}
+		const horizontal = layoutType === 'horizontal';
+		let placed = clusters.filter((c) => c.depth <= 1);
+		for (let depth = 2; depth <= maxDepth; depth++) {
+			const row = deeper(depth).sort(
+				horizontal
+					? (a, b) => a.parent!.y - b.parent!.y || label(a).localeCompare(label(b))
+					: (a, b) => a.parent!.x - b.parent!.x || label(a).localeCompare(label(b))
+			);
+			if (!row.length) break;
+			if (horizontal) {
+				// Each deeper column sits right of the previous one, children level with their parent.
+				const x = Math.max(...placed.map((c) => rightOf(c, true))) + CLUSTER_GAP + TRUNK_GAP;
+				let nextY = -Infinity;
+				for (const cluster of row) {
+					cluster.x = x;
+					cluster.y = Math.max(nextY, cluster.parent!.y);
+					cluster.groupY = 0;
+					nextY = cluster.y + Math.max(160, cluster.height - 200) + CLUSTER_GAP;
+				}
+			} else {
+				// Each deeper row sits below the previous one, children centred under their parent.
+				const y = Math.max(...placed.map((c) => bottomOf(c, false))) + CLUSTER_GAP + TRUNK_GAP;
+				let nextLeft = -Infinity;
+				for (const cluster of row) {
+					const centre = cluster.parent!.x + ROUTER_WIDTH / 2;
+					const left = Math.max(nextLeft, centre - cluster.width / 2);
+					cluster.x = left + (cluster.width - ROUTER_WIDTH) / 2;
+					cluster.y = y;
+					cluster.groupY = clientsY - eeroY;
+					nextLeft = left + cluster.width + CLUSTER_GAP;
+				}
+			}
+			placed = [...placed, ...row];
+		}
 	} else {
 		// Size the ring from whole client clusters, rather than just router cards.
 		const diameter =
@@ -290,7 +393,48 @@ export function transformToTopology(
 			const distance = radius + (layoutType === 'force' ? (index % 2) * 60 : 0);
 			cluster.x = Math.cos(angle) * distance;
 			cluster.y = Math.sin(angle) * distance;
+			cluster.angle = angle;
 		});
+		// Deeper eeros go on outer rings, fanned out around their parent's angle.
+		let previousRing = radius;
+		for (let depth = 2; depth <= maxDepth; depth++) {
+			const byParent = new Map<Cluster, Cluster[]>();
+			for (const cluster of deeper(depth))
+				byParent.set(cluster.parent!, [...(byParent.get(cluster.parent!) ?? []), cluster]);
+			const count = [...byParent.values()].reduce((n, children) => n + children.length, 0);
+			if (!count) break;
+			// Outside the previous ring, and big enough to hold every card at least one step apart.
+			const ring = Math.max(previousRing + diameter, (count * diameter) / (2 * Math.PI));
+			previousRing = ring;
+			const step = diameter / ring;
+			for (const [parent, children] of byParent) {
+				children
+					.sort((a, b) => label(a).localeCompare(label(b)))
+					.forEach((cluster, index) => {
+						cluster.angle = (parent.angle ?? 0) + (index - (children.length - 1) / 2) * step;
+					});
+			}
+			// Fans of different parents can overlap: keep the ring's order and push each cluster
+			// at least one step past the one before it.
+			const onRing = [...byParent.values()]
+				.flat()
+				.sort((a, b) => a.angle! - b.angle! || label(a).localeCompare(label(b)));
+			onRing.forEach((cluster, index) => {
+				if (index > 0) cluster.angle = Math.max(cluster.angle!, onRing[index - 1].angle! + step);
+			});
+			// Across the seam the last card must also stay a step short of the first: if the sweep
+			// ran too far round, spread the ring evenly from the first card instead.
+			const first = onRing[0].angle!;
+			if (onRing[onRing.length - 1].angle! - first > 2 * Math.PI - step) {
+				onRing.forEach((cluster, index) => {
+					cluster.angle = first + (index * 2 * Math.PI) / onRing.length;
+				});
+			}
+			for (const cluster of onRing) {
+				cluster.x = Math.cos(cluster.angle!) * ring;
+				cluster.y = Math.sin(cluster.angle!) * ring;
+			}
+		}
 	}
 
 	for (const cluster of clusters) {
@@ -313,22 +457,46 @@ export function transformToTopology(
 					model: eero.model,
 					isGateway: eero.is_gateway,
 					wired: eero.wired,
+					backhaulType: eero.backhaul_type,
+					backhaulBand: eero.backhaul_band || undefined,
+					upstreamLabel: cluster.parent
+						? cluster.parent.eero!.location || cluster.parent.eero!.model
+						: undefined,
+					upstreamUnknown: !eero.is_gateway && !cluster.parent,
 					ipAddress: eero.ip_address || undefined,
 					firmwareVersion: eero.firmware_version || undefined,
 					detailLevel,
 					layoutType
 				}
 			});
-			if (gateway && eero !== gateway) {
+			const parent = cluster.parent?.eero;
+			if (parent) {
+				// Colour by the bars eero reports (5 on a cabled backhaul too); dashed when wireless.
 				const quality = getMeshQuality(eero.mesh_quality_bars);
+				const wireless = eero.backhaul_type === 'wireless';
+				const horizontal = layoutType === 'horizontal';
+				const routed = cluster.depth >= 2 && (layoutType === 'hierarchy' || horizontal);
 				edges.push({
-					id: `mesh-${gateway.id}-${eero.id}`,
-					source: `eero-${gateway.id}`,
+					id: `mesh-${parent.id}-${eero.id}`,
+					source: `eero-${parent.id}`,
 					target: eeroId,
-					type: 'smoothstep',
+					type: routed ? 'mesh' : 'smoothstep',
 					zIndex: 0,
-					style: `stroke: ${getQualityColor(quality)}; stroke-width: 2px;`,
-					data: { quality, type: 'mesh' }
+					style: `stroke: ${getQualityColor(quality)}; stroke-width: 2px;${wireless ? ' stroke-dasharray: 6 4;' : ''}`,
+					data: {
+						quality,
+						type: 'mesh',
+						connectionType: eero.backhaul_type === 'unknown' ? undefined : eero.backhaul_type,
+						...(routed
+							? {
+									horizontal,
+									gutter: horizontal
+										? bottomOf(cluster.parent!, true) + CLUSTER_GAP / 2
+										: rightOf(cluster.parent!, false) + CLUSTER_GAP / 2,
+									gutterFrom: horizontal ? cluster.parent!.y : cluster.parent!.x
+								}
+							: {})
+					}
 				});
 			}
 		}
