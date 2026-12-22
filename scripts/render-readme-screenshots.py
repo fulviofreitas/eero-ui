@@ -79,6 +79,8 @@ EEROS = [
         "location": "Living Room",
         "is_gateway": True,
         "wired": True,
+        "upstream": None,
+        "band": None,
         "mesh_quality_bars": 5,
         "firmware": "8.5.1-28",
         "ip": "192.168.4.1",
@@ -91,6 +93,8 @@ EEROS = [
         "location": "Office",
         "is_gateway": False,
         "wired": False,
+        "upstream": "e1",
+        "band": "6GHz",
         "mesh_quality_bars": 4,
         "firmware": "8.5.1-28",
         "ip": "192.168.4.2",
@@ -103,6 +107,9 @@ EEROS = [
         "location": "Upstairs Hall",
         "is_gateway": False,
         "wired": False,
+        # Two hops out: connects through Office, which shows the deeper map row.
+        "upstream": "e2",
+        "band": "5GHz",
         "mesh_quality_bars": 3,
         "firmware": "8.5.1-28",
         "ip": "192.168.4.3",
@@ -115,6 +122,8 @@ EEROS = [
         "location": "Garage",
         "is_gateway": False,
         "wired": True,
+        "upstream": "e1",
+        "band": None,
         "mesh_quality_bars": 4,
         "firmware": "8.5.1-28",
         "ip": "192.168.4.4",
@@ -549,6 +558,24 @@ def _eero_summary(e: dict[str, Any]) -> dict[str, Any]:
         "mesh_quality_bars": e["mesh_quality_bars"],
         "led_on": True,
         "wired": e["wired"],
+        **_eero_mesh_fields(e),
+    }
+
+
+def _eero_mesh_fields(e: dict[str, Any]) -> dict[str, Any]:
+    """Backhaul and resolved neighbours, as ``app.mesh_topology`` would return them."""
+    by_id = {other["id"]: other for other in EEROS}
+    upstream = by_id.get(e["upstream"]) if e["upstream"] else None
+    return {
+        "backhaul_type": "wired" if e["wired"] else "wireless",
+        "backhaul_band": e["band"],
+        "upstream_eero_id": upstream["id"] if upstream else None,
+        "upstream_location": upstream["location"] if upstream else None,
+        "downstream_eeros": [
+            {"id": other["id"], "location": other["location"]}
+            for other in sorted(EEROS, key=lambda o: o["location"])
+            if other["upstream"] == e["id"]
+        ],
     }
 
 

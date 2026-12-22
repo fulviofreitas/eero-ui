@@ -99,7 +99,7 @@ To open it, click **Search devices, settings, actions…** in the top bar, or pr
 
 Each link runs from an eero's upstream eero, so an eero that connects through another node is drawn below that node (or to its right, or further out on the ring), not under the gateway. A wired backhaul is a solid line and a wireless one is dashed; the colour follows the mesh quality bars eero reports. An eero whose upstream eero-ui can't identify with certainty has no link and shows **Upstream unknown**.
 
-![The topology page: the gateway eero at the top, the other eeros below it, and wired and wireless client groups under each eero, with the Layout and Detail controls above the map](../../../../screenshots/readme/topology--dark--1440.png)
+![The topology page: the gateway eero at the top, the eeros that connect to it below it, an eero that connects through Office in a row of its own further down, and wired and wireless client groups under each eero, with the Layout and Detail controls above the map](../../../../screenshots/readme/topology--dark--1440.png)
 
 Use the controls above the map to change what it shows:
 

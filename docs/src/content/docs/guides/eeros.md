@@ -5,7 +5,7 @@ description: Check every eero in the mesh from the eero-ui Eeros page, then open
 
 The **Eeros** page lists every eero in the mesh. Each eero's page shows its status, hardware, radios, ports, and connections, and holds the actions for that one eero.
 
-![The Eeros page: a table with each eero's location and role, model, IP address, clients, uplink, mesh quality, firmware, status light and status](../../../../screenshots/readme/eeros--dark--1440.png)
+![The Eeros page: a table with each eero's location and role, model, IP address, clients, uplink, upstream eero, mesh quality, firmware, status light and status](../../../../screenshots/readme/eeros--dark--1440.png)
 
 ## Eero table
 

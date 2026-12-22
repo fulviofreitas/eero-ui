@@ -28,7 +28,7 @@ _Built for operators who want fast, efficient network control._
 
 | Devices | Device detail | Eero nodes |
 |:-------:|:-------------:|:----------:|
-| ![Device table with search, status, connection and band filters, bulk select and table views](./docs/screenshots/readme/devices--dark--1440.png) | ![Device detail with connection, signal strength history and roaming events](./docs/screenshots/readme/device-detail--dark--1440.png) | ![Eero table with model, clients, uplink, mesh quality, firmware and LED](./docs/screenshots/readme/eeros--dark--1440.png) |
+| ![Device table with search, status, connection and band filters, bulk select and table views](./docs/screenshots/readme/devices--dark--1440.png) | ![Device detail with connection, signal strength history and roaming events](./docs/screenshots/readme/device-detail--dark--1440.png) | ![Eero table with model, clients, uplink and band, upstream eero, mesh quality, firmware and LED](./docs/screenshots/readme/eeros--dark--1440.png) |
 
 | Network overview | Internet & WAN | Topology |
 |:-----------------:|:--------------:|:--------:|
@@ -45,7 +45,7 @@ Screenshots use **synthetic data only** — a small fictional mesh ("Maple Stree
 | Network health, speed tests and history; switch between owned and Multi-Admin networks | Reboot nodes, LED on/off and brightness | Dark and light themes, no flash on load |
 | Device table: sort, search, filter, export | Block/unblock, rename and retype devices | Skeleton loading, keyboard-accessible tables with Detailed, Compact and List views |
 | Eero node status and mesh quality | Guest network, password, DNS | Optimistic updates where safe, confirmations where not |
-| Built-in metrics: clients, signal, speed over time | Profiles, schedules and bedtime, content filter, per-profile content categories, forwards, reservations | Interactive network topology map |
+| Built-in metrics: clients, signal, speed over time | Profiles, schedules and bedtime, content filter, per-profile content categories, forwards, reservations | Interactive topology map that draws each eero under the eero it connects through |
 | Insights, data usage, events, channel utilisation (premium) | Network settings by section: Wi-Fi, internet and WAN (SQM, IPv6, UPnP), LAN and DHCP, DNS and filtering, members, updates and power saving | Expired-session detection and clear error states |
 | Members and invites, backup internet, security and WAN, notifications | Bulk block/unblock from the device table | Global search (`⌘K` or `/`), `g` go-to shortcuts, `?` shortcuts help, shareable URL filters |
 | Account page: name, consents, e-mail and phone (double-gated) | Eero location, node and port actions, Thread, DDNS, forwards, reservations | Virtualized device table, self-hosted fonts, view transitions; accessibility targets WCAG 2.2 AA (contrast, focus, reflow, live regions, reduced motion) |
