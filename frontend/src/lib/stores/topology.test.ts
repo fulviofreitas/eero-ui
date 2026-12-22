@@ -385,6 +385,45 @@ describe('transformToTopology - mesh links', () => {
 		}
 	});
 
+	it("keeps different parents' children apart on an outer ring", () => {
+		// g → P → A, B; A → A1, A2; B → B1, B2, B3: A2 and B1 used to land on the same spot.
+		const eeros = [
+			linked('g', 'Gateway', null, 'wired', true),
+			linked('p', 'P', 'g'),
+			linked('a', 'A', 'p'),
+			linked('b', 'B', 'p'),
+			linked('a1', 'A1', 'a'),
+			linked('a2', 'A2', 'a'),
+			linked('b1', 'B1', 'b'),
+			linked('b2', 'B2', 'b'),
+			linked('b3', 'B3', 'b')
+		];
+		for (const layout of ['radial', 'force'] as const) {
+			const cards = absolute(transformToTopology(eeros, [], layout).nodes).filter((n) =>
+				n.id.startsWith('eero-')
+			);
+			for (let i = 0; i < cards.length; i++) {
+				for (let j = i + 1; j < cards.length; j++) {
+					const a = cards[i];
+					const b = cards[j];
+					const overlap = Math.abs(a.x - b.x) < NODE_W && Math.abs(a.y - b.y) < NODE_H;
+					expect(overlap, `${layout}: ${a.id} overlaps ${b.id}`).toBe(false);
+				}
+			}
+		}
+	});
+
+	it('records where the parent was when the gutter was computed', () => {
+		for (const layout of ['hierarchy', 'horizontal'] as const) {
+			const { nodes, edges } = transformToTopology(mesh(), [], layout);
+			const office = nodes.find((n) => n.id === 'eero-o')!;
+			const deep = edges.find((e) => e.id === 'mesh-o-a')!;
+			expect(deep.data?.gutterFrom).toBe(
+				layout === 'horizontal' ? office.position.y : office.position.x
+			);
+		}
+	});
+
 	it('lays out a flat mesh exactly as before', () => {
 		const flat = [
 			linked('g', 'Living Room', null, 'wired', true),

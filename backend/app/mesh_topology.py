@@ -27,6 +27,12 @@ class MeshLink:
     downstream: list[dict[str, str | None]] = field(default_factory=list)
 
 
+def _location(eero: dict[str, Any]) -> str | None:
+    """The eero's location if it is a string; anything else would fail validation."""
+    location = eero.get("location")
+    return location if isinstance(location, str) else None
+
+
 def _single(matches: list[int]) -> int | None:
     return matches[0] if len(matches) == 1 else None
 
@@ -91,13 +97,11 @@ def resolve_mesh(eeros: list[dict[str, Any]]) -> dict[str, MeshLink]:
         parent_id = eeros[parent].get("id") if parent is not None else None
         links[str(eero_id)] = MeshLink(
             upstream_id=str(parent_id) if parent_id else None,
-            upstream_location=(
-                eeros[parent].get("location") if parent is not None else None
-            ),
+            upstream_location=_location(eeros[parent]) if parent is not None else None,
             downstream=[
                 {
                     "id": str(eeros[c].get("id") or ""),
-                    "location": eeros[c].get("location"),
+                    "location": _location(eeros[c]),
                 }
                 for c in sorted(children.get(i, []), key=sort_key)
                 # A child without an ID cannot be linked to: leave it out.

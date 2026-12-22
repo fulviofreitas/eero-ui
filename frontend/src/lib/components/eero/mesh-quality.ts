@@ -66,13 +66,15 @@ export function backhaulShort(eero: UplinkSource): string {
 	return 'Unknown';
 }
 
-/** The upstream eero's name; "—" on the gateway, "Unknown" when it cannot be identified. */
+/**
+ * The upstream eero's name; "—" on the gateway, "Unknown" when it cannot be identified. A parent
+ * the backend resolved but that has no ID of its own still shows its location.
+ */
 export function upstreamLabel(eero: {
 	is_gateway: boolean;
 	upstream_eero_id?: string | null;
 	upstream_location?: string | null;
 }): string {
 	if (eero.is_gateway) return '—';
-	if (!eero.upstream_eero_id) return 'Unknown';
-	return eero.upstream_location || eero.upstream_eero_id;
+	return eero.upstream_location || eero.upstream_eero_id || 'Unknown';
 }

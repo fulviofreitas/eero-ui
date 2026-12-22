@@ -38,6 +38,8 @@
 				<dd>
 					{#if eero.upstream_eero_id}
 						<a href="/eeros/{eero.upstream_eero_id}">{upstreamLabel(eero)}</a>
+					{:else if eero.upstream_location}
+						{eero.upstream_location}
 					{:else}
 						<span title="The parent eero could not be identified with certainty">Unknown</span>
 					{/if}

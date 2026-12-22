@@ -104,9 +104,9 @@ Lists the eeros on the network. If one eero's record does not match the expected
     "downstream_eeros": [{ "id": "YOUR-NODE-ID", "location": "Hallway" }]
   }
 ]
-
-eero-ui finds each eero's upstream eero from the eero list it already reads, with no extra requests to the eero cloud. A wired eero names the eero on its uplink port, matched by URL and then by location. A wireless eero names its upstream eero, matched by location. A match that is ambiguous or missing gives `null`, never a guess; eeros whose reports form a loop are all left `null`. `downstream_eeros` is the reverse of those links.
 ```
+
+This route finds each eero's upstream eero in the eero list it returns, so it makes no extra requests to the eero cloud. A wired eero names the eero on its uplink port, matched by URL and then by location. A wireless eero names its upstream eero, matched by location. A match that is ambiguous or missing gives `null`, never a guess; eeros whose reports form a loop are all left `null`. `downstream_eeros` is the reverse of those links.
 
 **Status codes**
 

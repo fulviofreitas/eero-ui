@@ -249,11 +249,14 @@ def _mesh_fields(eero: dict[str, Any], link: MeshLink | None) -> dict[str, Any]:
 
 
 async def _mesh_link_for(
-    client: EeroClient, network_id: str, eero_id: str
+    client: EeroClient, network_id: str, eero: dict[str, Any], eero_id: str
 ) -> MeshLink | None:
     """Resolve one eero's neighbors from the network's (cached) eero list.
 
-    A failure only leaves the neighbors unknown; the detail page still loads.
+    ``eero`` is the normalized detail record just read; it replaces its entry
+    in the list, so a stale list cannot contradict it (an eero that became the
+    gateway gets no upstream). A failure only leaves the neighbors unknown;
+    the detail page still loads.
     """
     try:
         raw_response = await client.get_eeros(network_id)
@@ -263,6 +266,10 @@ async def _mesh_link_for(
         # leaves them unknown.
         _LOGGER.debug("Could not read the eero list to resolve mesh links: %s", e)
         return None
+    current = {**eero, "id": eero_id}
+    eeros = [current if str(e.get("id") or "") == eero_id else e for e in eeros]
+    if current not in eeros:
+        eeros.append(current)
     return resolve_mesh(eeros).get(eero_id)
 
 
@@ -405,7 +412,7 @@ async def get_eero(
     )
 
     eero_id_value = _safe_str(eero.get("id") or eero.get("serial") or eero_id)
-    mesh_link = await _mesh_link_for(client, network_id, eero_id_value)
+    mesh_link = await _mesh_link_for(client, network_id, eero, eero_id_value)
 
     # This inner try/except is a real fallback (phase-6.0-revamp.md § 3.4):
     # an unexpected response shape must degrade to a minimal record, not 500.

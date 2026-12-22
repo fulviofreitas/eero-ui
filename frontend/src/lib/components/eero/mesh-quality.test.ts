@@ -71,5 +71,9 @@ describe('upstreamLabel', () => {
 			upstreamLabel({ is_gateway: false, upstream_eero_id: '1', upstream_location: null })
 		).toBe('1');
 		expect(upstreamLabel({ is_gateway: false, upstream_eero_id: null })).toBe('Unknown');
+		// A resolved parent without an ID still shows its location.
+		expect(
+			upstreamLabel({ is_gateway: false, upstream_eero_id: null, upstream_location: 'Kitchen' })
+		).toBe('Kitchen');
 	});
 });

@@ -52,6 +52,11 @@ export interface TopologyEdgeData extends Record<string, unknown> {
 	horizontal?: boolean;
 	/** Mesh links past the first hop: the free gutter beside the parent's cluster (flow units). */
 	gutter?: number;
+	/**
+	 * The parent eero's position (x, or y when horizontal) the gutter was computed for, so the edge
+	 * can move the gutter with the parent when it is dragged.
+	 */
+	gutterFrom?: number;
 }
 
 export interface TopologyState {
@@ -401,12 +406,20 @@ export function transformToTopology(
 				children
 					.sort((a, b) => label(a).localeCompare(label(b)))
 					.forEach((cluster, index) => {
-						const angle = (parent.angle ?? 0) + (index - (children.length - 1) / 2) * step;
-						cluster.x = Math.cos(angle) * ring;
-						cluster.y = Math.sin(angle) * ring;
-						cluster.angle = angle;
+						cluster.angle = (parent.angle ?? 0) + (index - (children.length - 1) / 2) * step;
 					});
 			}
+			// Fans of different parents can overlap: keep the ring's order and push each cluster
+			// at least one step past the one before it.
+			const placedOnRing = [...byParent.values()]
+				.flat()
+				.sort((a, b) => a.angle! - b.angle! || label(a).localeCompare(label(b)));
+			placedOnRing.forEach((cluster, index) => {
+				if (index > 0)
+					cluster.angle = Math.max(cluster.angle!, placedOnRing[index - 1].angle! + step);
+				cluster.x = Math.cos(cluster.angle!) * ring;
+				cluster.y = Math.sin(cluster.angle!) * ring;
+			});
 		}
 	}
 
@@ -465,7 +478,8 @@ export function transformToTopology(
 									horizontal,
 									gutter: horizontal
 										? bottomOf(cluster.parent!, true) + CLUSTER_GAP / 2
-										: rightOf(cluster.parent!, false) + CLUSTER_GAP / 2
+										: rightOf(cluster.parent!, false) + CLUSTER_GAP / 2,
+									gutterFrom: horizontal ? cluster.parent!.y : cluster.parent!.x
 								}
 							: {})
 					}

@@ -304,3 +304,39 @@ class TestMeshTopologyFields:
         data = response.json()
         assert data["backhaul_type"] == "wireless"
         assert data["upstream_eero_id"] is None
+
+    async def test_detail_record_wins_over_a_stale_list(
+        self, auth_client, authenticated_client
+    ):
+        # The cached list still has eero-3 under eero-2; the fresh detail says it
+        # is now the gateway, so it must not report an upstream.
+        authenticated_client.get_eero = AsyncMock(
+            return_value=make_raw_response({**_mesh_wireless, "gateway": True})
+        )
+        authenticated_client.get_eeros = AsyncMock(
+            return_value=make_raw_response([_mesh_gateway, _mesh_wired, _mesh_wireless])
+        )
+
+        data = (await auth_client.get("/api/eeros/eero-3")).json()
+
+        assert data["is_gateway"] is True
+        assert data["upstream_eero_id"] is None
+        assert data["upstream_location"] is None
+
+    async def test_non_string_location_does_not_degrade_the_parent(
+        self, auth_client, authenticated_client
+    ):
+        authenticated_client.get_eeros = AsyncMock(
+            return_value=make_raw_response(
+                [_mesh_gateway, {**_mesh_wired, "location": 42}, _mesh_wireless]
+            )
+        )
+
+        response = await auth_client.get("/api/eeros")
+
+        assert response.status_code == 200
+        by_id = {e["id"]: e for e in response.json()}
+        assert by_id["eero-1"]["status"] != "unknown"
+        assert by_id["eero-1"]["downstream_eeros"] == [
+            {"id": "eero-2", "location": None}
+        ]
