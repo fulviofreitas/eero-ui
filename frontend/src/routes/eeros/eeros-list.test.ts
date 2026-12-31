@@ -24,7 +24,7 @@ function bodyRowFirstCellText() {
 
 async function renderListView() {
 	render(Page);
-	await waitFor(() => expect(screen.getByText('Living Room')).toBeInTheDocument());
+	await waitFor(() => expect(screen.getAllByText('Living Room').length).toBeGreaterThan(0));
 	await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
 }
 
@@ -53,6 +53,24 @@ describe('eeros page - list view', () => {
 		expect(cells.length).toBe(2);
 		for (const cell of cells) expect(['On', 'Off', '—']).toContain(cell);
 		expect(screen.queryByText(/^LED on$/)).toBeNull();
+	});
+
+	it("shows each node's upstream eero as a link, with the band on a wireless uplink", async () => {
+		await renderListView();
+
+		expect(screen.getByRole('columnheader', { name: /^Upstream/ })).toBeInTheDocument();
+		const table = screen.getByRole('table');
+		const upstream = Array.from(table.querySelectorAll('td[data-col="upstream"]')).map((td) =>
+			td.textContent?.trim()
+		);
+		// Bedroom (wireless, under Living Room) sorts before the gateway Living Room.
+		expect(upstream).toEqual(['Living Room', '—']);
+		const link = table.querySelector('td[data-col="upstream"] a');
+		expect(link?.getAttribute('href')).toBe('/eeros/eero-1');
+		const uplinks = Array.from(table.querySelectorAll('td[data-col="connection"]')).map((td) =>
+			td.textContent?.trim()
+		);
+		expect(uplinks).toEqual(['Wireless backhaul · 6 GHz', 'Wired · internet']);
 	});
 
 	it('defaults to sorting by location ascending', async () => {
@@ -120,13 +138,13 @@ describe('eeros page - list view', () => {
 		expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
 		expect(screen.queryByText('No eero nodes found.')).toBeNull();
 
-		await waitFor(() => expect(screen.getByText('Living Room')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getAllByText('Living Room').length).toBeGreaterThan(0));
 		expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
 	});
 
 	it('keeps showing existing eeros while a manual refresh is in flight', async () => {
 		await renderListView();
-		expect(screen.getByText('Living Room')).toBeInTheDocument();
+		expect(screen.getAllByText('Living Room').length).toBeGreaterThan(0);
 
 		let resolveRefetch: (() => void) | undefined;
 		server.use(
@@ -160,10 +178,10 @@ describe('eeros page - list view', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
 
-		expect(screen.getByText('Living Room')).toBeInTheDocument();
+		expect(screen.getAllByText('Living Room').length).toBeGreaterThan(0);
 		expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
 
 		resolveRefetch?.();
-		await waitFor(() => expect(screen.getByText('Living Room')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getAllByText('Living Room').length).toBeGreaterThan(0));
 	});
 });

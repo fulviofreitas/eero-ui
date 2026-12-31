@@ -17,6 +17,8 @@
 			deviceCount?: number;
 			model?: string;
 			wired?: boolean;
+			backhaulType?: 'wired' | 'wireless' | 'unknown';
+			upstreamUnknown?: boolean;
 			ipAddress?: string;
 			detailLevel?: NodeDetailLevel;
 			layoutType?: LayoutType;
@@ -63,6 +65,10 @@
 			<div class="node-ip">{data.ipAddress}</div>
 		{/if}
 
+		{#if data.upstreamUnknown}
+			<div class="node-upstream">Upstream unknown</div>
+		{/if}
+
 		{#if detailLevel !== 'minimal'}
 			<div class="node-info">
 				<span class="status-dot {statusClass}" aria-hidden="true"></span>
@@ -82,9 +88,14 @@
 						{getMeshQualityBars(data.meshQuality)}
 					</span>
 				{/if}
-				<span class="metric connection-type">
-					<Icon name={data.wired ? 'ethernet' : 'wifi'} size={12} />
-				</span>
+				{#if data.backhaulType === 'wired' || data.backhaulType === 'wireless'}
+					<span class="metric connection-type">
+						<Icon name={data.backhaulType === 'wired' ? 'ethernet' : 'wifi'} size={12} />
+						<span class="sr-only">
+							{data.backhaulType === 'wired' ? 'Wired' : 'Wireless'} backhaul
+						</span>
+					</span>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -227,6 +238,13 @@
 	.node-ip {
 		font-size: var(--text-xs);
 		font-family: var(--font-mono);
+		color: var(--color-text-secondary);
+		text-align: center;
+	}
+
+	.node-upstream {
+		margin-top: var(--space-1);
+		font-size: var(--text-xs);
 		color: var(--color-text-secondary);
 		text-align: center;
 	}

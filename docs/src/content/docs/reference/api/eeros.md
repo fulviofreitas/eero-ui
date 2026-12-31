@@ -70,9 +70,14 @@ Lists the eeros on the network. If one eero's record does not match the expected
 | `connected_clients_count` | integer | Number of connected clients. |
 | `firmware_version` | string or null | Firmware version. |
 | `ip_address` | string or null | IP address. |
-| `mesh_quality_bars` | integer or null | Mesh quality in bars. |
+| `mesh_quality_bars` | integer or null | Mesh quality in bars, as eero reports it. eero reports 5 on a wired backhaul too. |
 | `led_on` | boolean or null | Whether the LED is on. |
-| `wired` | boolean | Whether the eero has a wired backhaul. |
+| `wired` | boolean | Whether the eero reports a wired backhaul. `false` when it reports nothing; read `backhaul_type` instead. |
+| `backhaul_type` | string | `wired`, `wireless`, or `unknown` when the eero reports neither `wired` nor a connection type. On the gateway, its link to the modem. |
+| `backhaul_band` | string or null | Radio band of a wireless backhaul as eero reports it, such as `6GHz`. `null` unless the backhaul is wireless. |
+| `upstream_eero_id` | string or null | ID of the eero this one connects through. `null` on the gateway and whenever the parent can't be identified with certainty. |
+| `upstream_location` | string or null | Location of that eero. |
+| `downstream_eeros` | array | The eeros that connect through this one, each `{id, location}`, sorted by location. |
 
 ```json
 [
@@ -91,10 +96,17 @@ Lists the eeros on the network. If one eero's record does not match the expected
     "ip_address": "192.0.2.2",
     "mesh_quality_bars": 5,
     "led_on": true,
-    "wired": true
+    "wired": true,
+    "backhaul_type": "wired",
+    "backhaul_band": null,
+    "upstream_eero_id": null,
+    "upstream_location": null,
+    "downstream_eeros": [{ "id": "YOUR-NODE-ID", "location": "Hallway" }]
   }
 ]
 ```
+
+This route finds each eero's upstream eero in the eero list it returns, so it makes no extra requests to the eero cloud. A wired eero names the eero on its uplink port, matched by URL and then by location. A wireless eero names its upstream eero, matched by location. A match that is ambiguous or missing gives `null`, never a guess; eeros whose reports form a loop are all left `null`. `downstream_eeros` is the reverse of those links.
 
 **Status codes**
 
@@ -142,7 +154,7 @@ Returns full details for one eero.
 
 **Request body:** None.
 
-**Response:** the summary fields `id`, `url`, `serial`, `mac_address`, `model`, `status`, `location`, `is_gateway`, `is_primary`, `wired`, `mesh_quality_bars`, `ip_address`, `connected_clients_count`, `firmware_version`, and `led_on` (see [`GET /api/eeros`](#get-apieeros)), plus:
+**Response:** the summary fields `id`, `url`, `serial`, `mac_address`, `model`, `status`, `location`, `is_gateway`, `is_primary`, `wired`, `mesh_quality_bars`, `ip_address`, `connected_clients_count`, `firmware_version`, `led_on`, `backhaul_type`, `backhaul_band`, `upstream_eero_id`, `upstream_location`, and `downstream_eeros` (see [`GET /api/eeros`](#get-apieeros)), plus the fields below. The upstream and downstream eeros come from the network's eero list (served from the eero-api cache when it is fresh); if that read fails, they are `null` and empty and the rest of the response is unaffected.
 
 | Field | Type | Description |
 |---|---|---|

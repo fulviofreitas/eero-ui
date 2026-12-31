@@ -38,6 +38,8 @@
 	import ClientGroupNode from './nodes/ClientGroupNode.svelte';
 	import SwitchNode from './nodes/SwitchNode.svelte';
 	import ClientEdge from './ClientEdge.svelte';
+	import MeshEdge from './MeshEdge.svelte';
+	import { backhaulBand } from '$components/eero/mesh-quality';
 	import Button from '$components/common/Button.svelte';
 	import Card from '$components/common/Card.svelte';
 	import DataTable from '$components/common/DataTable.svelte';
@@ -85,7 +87,7 @@
 		clientGroup: ClientGroupNode,
 		switch: SwitchNode
 	};
-	const edgeTypes: EdgeTypes = { client: ClientEdge };
+	const edgeTypes: EdgeTypes = { client: ClientEdge, mesh: MeshEdge };
 
 	// Local reactive state bound to store
 	let nodes = $derived($filteredTopology.nodes);
@@ -139,6 +141,13 @@
 		if (type === 'eero') return 'Eero';
 		if (type === 'device') return 'Device';
 		return type ? type.charAt(0).toUpperCase() + type.slice(1) : '—';
+	}
+
+	function backhaulText(data: TopologyNodeData): string {
+		if (data.backhaulType === 'wired') return 'Wired';
+		if (data.backhaulType !== 'wireless') return 'Unknown';
+		const band = backhaulBand(data.backhaulBand);
+		return band ? `Wireless · ${band}` : 'Wireless';
 	}
 
 	function capitalize(value: string): string {
@@ -309,7 +318,8 @@
 				<div class="chart-legend map-legend" aria-label="Map legend">
 					<span><span class="legend-box wired"></span>Wired clients</span>
 					<span><span class="legend-box wireless"></span>Wireless clients</span>
-					<span><span class="legend-line mesh"></span>Eero links</span>
+					<span><span class="legend-line mesh"></span>Wired backhaul</span>
+					<span><span class="legend-line mesh dashed"></span>Wireless backhaul</span>
 					{#if nodes.some((node) => node.type === 'switch')}
 						<div class="legend-item">
 							<span class="legend-line switch-link"></span>
@@ -412,6 +422,18 @@
 									: 'Connected to'}
 						</dt>
 						<dd>{data.eeroLabel}</dd>
+					</div>
+				{/if}
+				{#if data.backhaulType}
+					<div>
+						<dt>{data.type === 'gateway' ? 'Uplink' : 'Backhaul'}</dt>
+						<dd>{backhaulText(data)}</dd>
+					</div>
+				{/if}
+				{#if data.type === 'eero'}
+					<div>
+						<dt>Upstream</dt>
+						<dd>{data.upstreamLabel ?? 'Unknown'}</dd>
 					</div>
 				{/if}
 				{#if data.meshQuality !== undefined}

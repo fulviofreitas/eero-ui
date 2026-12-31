@@ -32,6 +32,6 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: fulviofreitas/workflow-arsenal/.github/workflows/zizmor.yml@b776a4a4406bbf57c5760f5279c95377cf9ffec3 # v1.1.0
+    uses: fulviofreitas/workflow-arsenal/.github/workflows/zizmor.yml@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
     with:
       advanced-security: true

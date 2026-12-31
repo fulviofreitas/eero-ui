@@ -5,11 +5,13 @@ description: Check every eero in the mesh from the eero-ui Eeros page, then open
 
 The **Eeros** page lists every eero in the mesh. Each eero's page shows its status, hardware, radios, ports, and connections, and holds the actions for that one eero.
 
-![The Eeros page: a table with each eero's location and role, model, IP address, clients, uplink, mesh quality, firmware, status light and status](../../../../screenshots/readme/eeros--dark--1440.png)
+![The Eeros page: a table with each eero's location and role, model, IP address, clients, uplink, upstream eero, mesh quality, firmware, status light and status](../../../../screenshots/readme/eeros--dark--1440.png)
 
 ## Eero table
 
-The table lists every eero, sorted by location, with these columns: **Eero** (location and role), **Model**, **IP address**, **Clients**, **Uplink**, **Mesh quality**, **Firmware**, **LED**, and **Status**. Click a column header to sort by it, and click an eero's name to open its page.
+The table lists every eero, sorted by location, with these columns: **Eero** (location and role), **Model**, **IP address**, **Clients**, **Uplink**, **Upstream**, **Mesh quality**, **Firmware**, **LED**, and **Status**. Click a column header to sort by it, and click an eero's name to open its page.
+
+**Uplink** is how the eero reaches the mesh: **Wired · internet** for the gateway, **Wired backhaul**, **Wireless backhaul** with the radio band (for example **Wireless backhaul · 6 GHz**), or **Unknown backhaul** when the eero reports neither. **Upstream** is the eero it connects through, as a link to that eero's page: **—** on the gateway, and **Unknown** when eero-ui can't identify the parent with certainty, for example when two eeros share the reported name. **Mesh quality** shows the bars eero reports, which is 5 on a wired backhaul too.
 
 - Click **Refresh** to reload the list from the eero cloud.
 - Click **Export** and choose **CSV**, **JSON**, or **YAML** to download the list.
@@ -25,7 +27,7 @@ The cards below it are:
 
 | Card | Shows |
 |---|---|
-| **Status** | **Status**, **Uplink**, **Mesh quality**, **Heartbeat**, and **Firmware update** |
+| **Status** | **Status**, **Uplink**, **Upstream** (not on the gateway), **Downstream** (the eeros that connect through this one), **Mesh quality**, **Heartbeat**, and **Firmware update** |
 | **Connected clients** | **Total**, **Wireless**, and **Wired** clients, whether it **Provides Wi-Fi**, and its **Wi-Fi bands** |
 | **Network** | **IP address**, **MAC address**, **Serial number**, other MAC addresses, and the network |
 | **Hardware** | **Model**, **Model number**, **Firmware**, **Power source**, **Power saving** |

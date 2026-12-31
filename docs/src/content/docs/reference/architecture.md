@@ -171,6 +171,7 @@ Nothing else is stored on the server: the backend has no database. The browser k
 | `backend/app/config.py` | Environment variable parsing |
 | `backend/app/deps.py` | The shared eero client, session check, write gates, path-ID validation, network selection |
 | `backend/app/transformers.py` | Response normalization, identifier validation, `strip_sensitive_keys` |
+| `backend/app/mesh_topology.py` | Resolves each eero's upstream and downstream eeros from the eero list |
 | `backend/app/routes/` | `auth`, `networks`, `devices`, `eeros`, `profiles`, `metrics`, `account` |
 | `backend/app/services/` | `collector.py` (metrics collector), `victoria.py` (VictoriaMetrics client), `wan.py` (live WAN throughput), `roaming.py` (roaming derivation) |
 | `frontend/src/routes/` | Pages, including `network/[id]/[section]` for the settings sections |
