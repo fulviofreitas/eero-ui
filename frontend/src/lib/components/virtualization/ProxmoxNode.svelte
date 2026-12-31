@@ -30,6 +30,7 @@
 			<Icon name="server" size={20} />
 			<div>
 				<h2>{data.node.name}</h2>
+				<p>{data.node.ip ?? 'IP unavailable'}</p>
 				<p>Proxmox {data.node.version ?? '· version unavailable'}</p>
 			</div>
 		</div>
@@ -187,6 +188,7 @@
 		font-size: 0.8rem;
 	}
 	header p {
+		overflow-wrap: anywhere;
 		color: var(--color-text-secondary);
 	}
 	.collapse-button {

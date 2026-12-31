@@ -395,6 +395,7 @@ export interface VirtualizationGuest {
 export interface VirtualizationNode {
 	id: string;
 	name: string;
+	ip?: string | null;
 	version: string | null;
 	status: string;
 	guests: VirtualizationGuest[];

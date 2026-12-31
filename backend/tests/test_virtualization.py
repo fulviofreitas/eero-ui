@@ -305,6 +305,13 @@ async def test_discovery_migration_and_partial_docker_failure(inventory, monkeyp
                     "status": "running",
                 },
             ]
+        elif path == "/api2/json/cluster/status":
+            if moved[0]:
+                return httpx.Response(403)
+            data = [
+                {"type": "node", "name": "pve-2", "ip": "fd00::2"},
+                {"type": "node", "name": "pve-1", "ip": "192.168.4.10"},
+            ]
         elif path.endswith("/version"):
             data = {"version": "9.1.1"}
         elif path.endswith("/config"):
@@ -354,8 +361,10 @@ async def test_discovery_migration_and_partial_docker_failure(inventory, monkeyp
         "exited",
     }
     assert first.nodes[0].version == "9.1.1"
+    assert [node.ip for node in first.nodes] == ["192.168.4.10", "fd00::2"]
     moved[0], docker_down[0] = True, True
     second = await inventory.refresh("net-1")
+    assert second.nodes[0].ip is None
     assert [item.id for item in second.nodes[0].guests] == ["qemu:102"]
     migrated = second.nodes[1].guests[0]
     assert migrated.id == "lxc:101"

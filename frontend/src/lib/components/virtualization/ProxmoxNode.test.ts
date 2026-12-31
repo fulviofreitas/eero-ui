@@ -6,6 +6,7 @@ import ProxmoxNode from './ProxmoxNode.svelte';
 const node: VirtualizationNode = {
 	id: 'pve-1',
 	name: 'pve-1',
+	ip: '192.168.4.10',
 	version: '9.1.1',
 	status: 'online',
 	issues: [],
@@ -67,6 +68,7 @@ describe('virtualization node', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Collapse pve-1' }));
 		expect(screen.queryByText('Docker')).not.toBeInTheDocument();
 		expect(screen.getByText('1 guest')).toBeInTheDocument();
+		expect(screen.getByText('192.168.4.10')).toBeInTheDocument();
 	});
 	it('labels saved container states when Docker is unavailable', () => {
 		const stale = structuredClone(node);

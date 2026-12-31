@@ -397,10 +397,31 @@ class VirtualizationService:
         self.wake.set()
 
     async def _nodes(self, pve, resources, previous):
+        try:
+            members = await self._pve(pve, "/cluster/status")
+        except (httpx.HTTPError, ValueError):
+            members = []
+        if not isinstance(members, list):
+            members = []
+        addresses = {}
+        for member in members:
+            if not isinstance(member, dict) or member.get("type") != "node":
+                continue
+            name, ip = member.get("name"), member.get("ip")
+            if not isinstance(name, str) or not isinstance(ip, str):
+                continue
+            try:
+                addresses[name] = str(ipaddress.ip_address(ip))
+            except ValueError:
+                continue
+
         async def collect(resource):
             name = str(resource["node"])
             node = NodeInventory(
-                id=name, name=name, status=resource.get("status", "unknown")
+                id=name,
+                name=name,
+                ip=addresses.get(name),
+                status=resource.get("status", "unknown"),
             )
             old = next((item for item in previous.nodes if item.id == name), None)
             node.version = old.version if old else None

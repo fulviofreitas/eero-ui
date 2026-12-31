@@ -104,6 +104,7 @@ class GuestInventory(BaseModel):
 class NodeInventory(BaseModel):
     id: str
     name: str
+    ip: str | None = None
     version: str | None = None
     status: str = "unknown"
     guests: list[GuestInventory] = Field(default_factory=list)
