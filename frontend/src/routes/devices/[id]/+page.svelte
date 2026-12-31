@@ -1,13 +1,20 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
 	import { api } from '$api/client';
 	import type { DeviceDetail, ProfileSummary } from '$api/types';
 	import { uiStore, devicesStore } from '$stores';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import DetailHeader from '$components/common/DetailHeader.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
+	import Card from '$components/common/Card.svelte';
+	import ErrorState from '$components/common/ErrorState.svelte';
+	import Icon from '$components/common/Icon.svelte';
+	import Dropdown from '$components/common/Dropdown.svelte';
+	import PremiumGroup from '$components/common/PremiumGroup.svelte';
+	import { deviceStatus } from '$components/device/device-status';
+	import { deviceTypeLabel } from '$components/device/device-type';
+	import { bandLabel } from '$components/device/signal';
 	import BandwidthChart from '#lib/components/charts/BandwidthChart.svelte';
 	import Button from '$components/common/Button.svelte';
 	import DeviceProfileSelector from '#lib/components/device/DeviceProfileSelector.svelte';
@@ -21,11 +28,13 @@
 	import DataUsageMiniCard from '#lib/components/common/DataUsageMiniCard.svelte';
 	import PremiumGate from '$components/common/PremiumGate.svelte';
 	import RoamingEventsCard from '#lib/components/network/RoamingEventsCard.svelte';
+	import RenameModal from '#lib/components/common/RenameModal.svelte';
 
 	let device = $state<DeviceDetail | null>(null);
 	let loading = $state(true);
 	let error: string | null = $state(null);
 	let actionLoading = $state(false);
+	let showRenameModal = $state(false);
 
 	// Profile management
 	let profiles: ProfileSummary[] = $state([]);
@@ -37,9 +46,33 @@
 		device?.display_name || device?.nickname || device?.hostname || device?.mac || 'Unknown Device'
 	);
 
-	let statusLabel = $derived(
-		device?.blocked ? 'blocked' : device?.connected ? 'connected' : 'disconnected'
+	let currentStatus = $derived(device ? deviceStatus(device) : null);
+	let updatedAt = $state<Date | null>(null);
+
+	let subtitle = $derived(
+		device
+			? [
+					device.manufacturer,
+					device.device_type ? deviceTypeLabel(device.device_type) : null,
+					device.mac,
+					updatedAt
+						? `updated ${updatedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+						: null
+				]
+					.filter(Boolean)
+					.join(' · ')
+			: ''
 	);
+
+	async function copyMac() {
+		if (!device?.mac) return;
+		try {
+			await navigator.clipboard.writeText(device.mac);
+			uiStore.success(`Copied ${device.mac}`);
+		} catch {
+			uiStore.error('Could not copy the MAC address');
+		}
+	}
 
 	onMount(async () => {
 		await fetchDevice();
@@ -60,6 +93,7 @@
 		try {
 			const result = await api.devices.get(deviceId, refresh);
 			device = result;
+			updatedAt = new Date();
 		} catch (err) {
 			console.error('Failed to load device:', err);
 			error = err instanceof Error ? err.message : 'Failed to load device details';
@@ -79,26 +113,72 @@
 		}
 	}
 
-	async function handleProfileChange(profileId: string | null, profileName: string) {
-		if (!device?.id) return;
-		if (profileId === null) return; // removing profile not yet supported by this endpoint
+	/**
+	 * Move the device into `profileId`, or out of its profile when it is `null`. The device is
+	 * then read back from eero: success is only reported when the read-back shows the new
+	 * profile, since eero can accept a profile write without applying it, and the shared devices
+	 * store is set to what the read-back shows. Resolves `false` when the change failed, so the
+	 * selector snaps back to the real profile.
+	 */
+	async function handleProfileChange(
+		profileId: string | null,
+		profileName: string
+	): Promise<boolean> {
+		if (!device?.id) return false;
+		const id = device.id;
+		const currentProfileId = device.profile_id;
+		if (profileId === currentProfileId) return true;
+		if (profileId === null && !currentProfileId) return true;
 
 		changingProfile = true;
 
 		try {
-			await devicesStore.assignToProfile([device.id], profileId, profileName);
-			uiStore.success(`Device assigned to "${profileName}"`);
-			await fetchDevice(true);
+			if (profileId === null) {
+				await devicesStore.removeFromProfile([id], currentProfileId!);
+			} else {
+				await devicesStore.assignToProfile([id], profileId, profileName);
+			}
+
+			// Read back without fetchDevice: a failed read here must not replace the page with
+			// an error state, since the write itself succeeded.
+			let readBack: DeviceDetail;
+			try {
+				readBack = await api.devices.get(id, true);
+			} catch {
+				uiStore.warning(
+					'The change was sent, but the device could not be read back to confirm it. Refresh to check.'
+				);
+				return true;
+			}
+			device = readBack;
+			updatedAt = new Date();
+			devicesStore.syncProfile(id, readBack.profile_id ?? null, readBack.profile_name ?? null);
+
+			if ((readBack.profile_id ?? null) !== profileId) {
+				uiStore.error(
+					profileId === null
+						? 'eero accepted the change but the device is still in a profile. Try again.'
+						: `eero accepted the change but the device is not in "${profileName}" yet. Refresh to check again.`
+				);
+				return false;
+			}
+			uiStore.success(
+				profileId === null
+					? 'Device removed from its profile'
+					: `Device assigned to "${profileName}"`
+			);
+			return true;
 		} catch (err) {
 			uiStore.error(err instanceof Error ? err.message : 'Failed to change profile');
+			return false;
 		} finally {
 			changingProfile = false;
 		}
 	}
 
 	/**
-	 * Set the device's type (plan § 7 WP6, deliverable 4). Verified write -
-	 * optimistic with rollback (plan § 5), matching the LED-toggle pattern
+	 * Set the device's type. Verified write -
+	 * optimistic with rollback, matching the LED-toggle pattern
 	 * on the eero detail page.
 	 */
 	async function handleDeviceTypeChange(newType: string) {
@@ -158,184 +238,213 @@
 		}
 	}
 
-	function handleRename() {
+	function handleRename(name: string) {
+		showRenameModal = false;
 		if (!device?.id) return;
-		const newName = prompt('Enter new name:', device.nickname || device.hostname || '');
-		if (newName) {
-			devicesStore
-				.setNickname(device.id, newName)
-				.then(() => {
-					uiStore.success('Device renamed successfully.');
-					fetchDevice(true);
-				})
-				.catch((err) => uiStore.error(err.message));
-		}
+		devicesStore
+			.setNickname(device.id, name)
+			.then(() => {
+				uiStore.success('Device renamed successfully.');
+				fetchDevice(true);
+			})
+			.catch((err) => uiStore.error(err.message));
 	}
 </script>
 
 <!--
-  Device Detail Page
+  Device detail
 
-  Full detailed view of a single device with all available information.
-
-  WP5 (6.0 revamp) note: decomposed into lib/components/device/* feature components; this
-  file is now data fetching + layout + composition only. Behaviour unchanged except:
-  breadcrumb navigation via DetailHeader (item 5) and skeleton-first loading with
-  stale-while-revalidate (item 4) in place of the previous back-link + full-block spinner.
+  Header (Rename, Block or Unblock, More), then the summary (profile, device type, where it is
+  connected), Connectivity (connection facts, signal history, roaming events), Details, Usage
+  (eero Plus), Technical, and the Danger zone (settings-class secondary WAN access).
+  Data fetching and composition only; skeleton-first with stale-while-revalidate.
 -->
 <svelte:head><title>{displayName} | Eero Dashboard</title></svelte:head>
 
-<div class="device-detail-page">
-	{#if loading && !device}
-		<Skeleton variant="card" height="100px" />
-		<div class="skeleton-grid">
-			<Skeleton variant="card" height="200px" />
-			<Skeleton variant="card" height="200px" />
-		</div>
-	{:else if error}
-		<div class="error-state">
-			<p class="text-danger">Error: {error}</p>
-			<div class="error-actions">
-				<Button onclick={() => fetchDevice(true)}>Try Again</Button>
-				<Button variant="ghost" onclick={() => goto('/devices')}>Back to Devices</Button>
+{#if loading && !device}
+	<Skeleton variant="card" height="96px" />
+	<div class="grid">
+		<div class="span-6"><Skeleton variant="card" height="240px" /></div>
+		<div class="span-6"><Skeleton variant="card" height="240px" /></div>
+	</div>
+{:else if error}
+	<ErrorState
+		title="Could not load this device"
+		message={error}
+		onRetry={() => fetchDevice(true)}
+		retryLabel="Try again"
+	/>
+{:else if device}
+	<DetailHeader title={displayName} {subtitle}>
+		{#snippet status()}
+			{#if currentStatus}
+				<StatusBadge status={currentStatus.status} label={currentStatus.label} />
+			{/if}
+		{/snippet}
+		{#snippet actions()}
+			<Button
+				variant="secondary"
+				icon="edit"
+				onclick={() => (showRenameModal = true)}
+				disabled={actionLoading}
+			>
+				Rename
+			</Button>
+			{#if device!.blocked}
+				<Button variant="secondary" icon="check" onclick={handleUnblock} loading={actionLoading}>
+					Unblock
+				</Button>
+			{:else}
+				<Button variant="danger-outline" icon="lock" onclick={handleBlock} loading={actionLoading}>
+					Block
+				</Button>
+			{/if}
+			<Dropdown
+				label="More actions"
+				items={[
+					{
+						id: 'copy-mac',
+						label: 'Copy MAC address',
+						icon: 'copy',
+						disabled: !device!.mac,
+						onSelect: copyMac
+					},
+					{ id: 'refresh', label: 'Refresh', icon: 'refresh', onSelect: () => fetchDevice(true) }
+				]}
+				triggerClass="btn btn-secondary dropdown-trigger"
+			>
+				{#snippet trigger()}
+					<Icon name="more-vertical" size={16} /> More
+				{/snippet}
+			</Dropdown>
+		{/snippet}
+	</DetailHeader>
+
+	<section class="card" aria-label="Device summary">
+		<div class="card-body summary">
+			<DeviceProfileSelector
+				profileName={device.profile_name}
+				profileId={device.profile_id}
+				{profiles}
+				{loadingProfiles}
+				{changingProfile}
+				onSelect={handleProfileChange}
+			/>
+			<DeviceTypePicker
+				deviceType={device.device_type}
+				changing={changingDeviceType}
+				onSelect={handleDeviceTypeChange}
+			/>
+			<div class="stat">
+				<span class="stat-label"><Icon name="eeros" size={16} />Connected to</span>
+				{#if device.connected && device.connected_to_eero}
+					<span>
+						{#if device.connected_to_eero_id}
+							<a href="/eeros/{device.connected_to_eero_id}">{device.connected_to_eero}</a>
+						{:else}
+							{device.connected_to_eero}
+						{/if}
+						{#if device.wireless && device.frequency}
+							· {bandLabel(device.frequency)}{device.channel ? ` · channel ${device.channel}` : ''}
+						{:else if !device.wireless}
+							· Wired
+						{/if}
+					</span>
+					<span class="stat-meta">
+						{device.connected_to_eero_model ?? ''}
+						<a href="/topology">Show on map</a>
+					</span>
+				{:else}
+					<span class="text-muted">—</span>
+				{/if}
 			</div>
 		</div>
-	{:else if device}
-		<DetailHeader
-			backHref="/devices"
-			backLabel="Back to devices"
-			title={displayName}
-			subtitle={device.manufacturer ?? undefined}
-		>
-			{#snippet status()}
-				<StatusBadge status={statusLabel} />
-				<span class="text-muted">•</span>
-				<span class="mono text-muted">{device!.mac || '—'}</span>
-			{/snippet}
-			{#snippet actions()}
-				<Button icon="refresh" onclick={() => fetchDevice(true)} disabled={actionLoading}>
-					Refresh
-				</Button>
+	</section>
 
-				<Button icon="edit" onclick={handleRename} disabled={actionLoading}>Rename</Button>
+	<section class="section" aria-labelledby="connectivity">
+		<div class="section-header">
+			<h2 class="t-section-title" id="connectivity">Connectivity</h2>
+		</div>
+		<div class="grid">
+			<DeviceConnectionCard
+				{device}
+				class={device.connected && device.mac ? 'span-5' : 'span-12'}
+			/>
+			{#if device.connected && device.mac}
+				<BandwidthChart deviceMac={device.mac} class="span-7" />
+			{/if}
+		</div>
+		{#if device.id && device.network_id}
+			<RoamingEventsCard networkId={device.network_id} deviceId={device.id} />
+		{/if}
+	</section>
 
-				{#if device!.blocked}
-					<Button variant="primary" icon="check" onclick={handleUnblock} loading={actionLoading}>
-						Unblock
-					</Button>
-				{:else}
-					<Button variant="danger" icon="x" onclick={handleBlock} loading={actionLoading}>
-						Block
-					</Button>
-				{/if}
-				{#if device!.id}
-					<DeviceSecondaryWanToggle deviceId={device!.id} />
-				{/if}
-			{/snippet}
-		</DetailHeader>
-
-		<DeviceProfileSelector
-			profileName={device.profile_name}
-			profileId={device.profile_id}
-			{profiles}
-			{loadingProfiles}
-			{changingProfile}
-			onSelect={handleProfileChange}
-		/>
-
-		<DeviceTypePicker
-			deviceType={device.device_type}
-			changing={changingDeviceType}
-			onSelect={handleDeviceTypeChange}
-		/>
-
-		<div class="info-grid">
+	<section class="section" aria-labelledby="details">
+		<div class="section-header">
+			<h2 class="t-section-title" id="details">Details</h2>
+		</div>
+		<div class="grid">
 			<DeviceIdentificationCard {device} />
-			<DeviceConnectionCard {device} {statusLabel} />
 			<DeviceStatusCard {device} />
 		</div>
+	</section>
 
-		<!-- Bandwidth History Chart (only for connected devices with MAC address) -->
-		{#if device.connected && device.mac}
-			<section class="device-charts">
-				<BandwidthChart deviceMac={device.mac} />
-			</section>
-		{/if}
-
-		{#if device.id}
-			<div class="info-grid premium-grid">
-				<PremiumGate feature="Device insights">
-					<InsightsCard scope="device" id={device.id} />
-				</PremiumGate>
+	{#if device.id}
+		<section class="section" aria-labelledby="usage">
+			<div class="section-header">
+				<h2 class="t-section-title" id="usage">Usage</h2>
+				<span class="badge badge-premium">eero Plus</span>
+			</div>
+			<PremiumGroup>
 				{#if device.mac}
 					<PremiumGate feature="Data usage">
-						<DataUsageMiniCard
-							networkId={device.network_id ?? ''}
-							entity="device"
-							entityId={device.mac}
-							title="Data Usage"
-						/>
+						<div class="span-6 stack">
+							<DataUsageMiniCard
+								networkId={device.network_id ?? ''}
+								entity="device"
+								entityId={device.mac}
+								title="Data usage"
+							/>
+						</div>
 					</PremiumGate>
 				{/if}
-			</div>
-		{/if}
-
-		{#if device.id && device.network_id}
-			<section class="device-roaming">
-				<RoamingEventsCard networkId={device.network_id} deviceId={device.id} />
-			</section>
-		{/if}
-
-		<TechnicalCard
-			ids={[
-				{ label: 'Device ID', value: device.id },
-				{ label: 'Network ID', value: device.network_id }
-			]}
-			apiUrl={device.url}
-		/>
+				<PremiumGate feature="Device insights">
+					<div class="span-6 stack">
+						<InsightsCard scope="device" id={device.id} />
+					</div>
+				</PremiumGate>
+			</PremiumGroup>
+		</section>
 	{/if}
-</div>
+
+	<TechnicalCard
+		ids={[
+			{ label: 'Device ID', value: device.id },
+			{ label: 'Network ID', value: device.network_id }
+		]}
+	/>
+
+	{#if device.id}
+		<Card title="Danger zone" danger flush>
+			<div class="setting-list">
+				<DeviceSecondaryWanToggle deviceId={device.id} />
+			</div>
+		</Card>
+	{/if}
+
+	<RenameModal
+		open={showRenameModal}
+		title="Rename Device"
+		initialValue={device.nickname || device.hostname || ''}
+		onClose={() => (showRenameModal = false)}
+		onSubmit={handleRename}
+	/>
+{/if}
 
 <style>
-	.device-detail-page {
-		max-width: 1200px;
-		/* Standard vertical rhythm between stacked page blocks (consistency pass) - no child
-		   needs its own margin-top/margin-bottom. */
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-	}
-
-	.skeleton-grid {
+	.summary {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 		gap: var(--space-4);
-	}
-
-	.error-state {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-4);
-		padding: var(--space-12);
-		color: var(--color-text-secondary);
-	}
-
-	.error-actions {
-		display: flex;
-		gap: var(--space-3);
-	}
-
-	.info-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-		gap: var(--space-4);
-	}
-
-	@media (max-width: 768px) {
-		.info-grid {
-			grid-template-columns: 1fr;
-		}
 	}
 </style>

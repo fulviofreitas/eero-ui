@@ -1,6 +1,5 @@
 /**
- * Tests for DeviceSecondaryWanToggle (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 10: per-device secondary-WAN-access deny toggle).
+ * Tests for DeviceSecondaryWanToggle (per-device secondary-WAN-access deny toggle).
  *
  * Coverage:
  * - gate-off hides the control
@@ -39,15 +38,18 @@ describe('DeviceSecondaryWanToggle', () => {
 		uiStore.closeConfirm();
 	});
 
-	it('hides the control when the experimental-writes gate is off', async () => {
+	it('disables the control with a visible reason when the experimental-writes gate is off', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 
 		render(DeviceSecondaryWanToggle, { props: { deviceId: 'dev-1' } });
 
-		expect(
-			screen.queryByRole('button', { name: /deny secondary wan access/i })
-		).not.toBeInTheDocument();
+		const button = screen.getByRole('button', { name: /deny secondary wan access/i });
+		expect(button).toBeDisabled();
+		expect(screen.getByText(/Disabled by operator/)).toBeInTheDocument();
+		expect(screen.getByText('Restarts network')).toBeInTheDocument();
+		await fireEvent.click(button);
+		expect(get(confirmDialog)).toBeNull();
 	});
 
 	it('gate-on: toggling goes through ConfirmDialog naming the reboot and own disconnection', async () => {

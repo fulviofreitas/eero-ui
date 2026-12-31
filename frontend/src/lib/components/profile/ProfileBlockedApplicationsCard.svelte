@@ -1,17 +1,21 @@
 <!--
   ProfileBlockedApplicationsCard
 
-  Profile detail page card (phase-6.0-revamp.md § 7 WP7, family 10): a
+  Profile detail page card: a
   profile's blocked-application policy (`GET/PUT /profiles/{id}/
   blocked-applications`). Premium-gated (Plus/Secure) - wrapped in
   `<PremiumGate>` by the caller.
 
   The write sends the FULL desired application-identifier list (read-first
   from the store), matching the backend's own "set the whole list" shape -
-  an unverified, non-settings write (plan § 5): pessimistic, gated on
+  an unverified, non-settings write: pessimistic, gated on
   `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write goes through a
   `ConfirmDialog` naming "not verified end-to-end". Application identifier
   shape is undocumented upstream; treated as an opaque string per chip.
+
+  A profile can block dozens of applications: the card shows the first
+  `COLLAPSED_LIMIT` chips and a "Show all (N)" disclosure, so it stays level with
+  the other Filtering cards beside it.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -31,6 +35,15 @@
 
 	let cardState = $derived($blockedApplicationsStore);
 	let newAppValue = $state('');
+	let showAll = $state(false);
+
+	/** Chips shown before "Show all": about three short rows in a span-4 card. */
+	const COLLAPSED_LIMIT = 12;
+
+	let total = $derived(cardState.applications.length);
+	let visibleApplications = $derived(
+		showAll ? cardState.applications : cardState.applications.slice(0, COLLAPSED_LIMIT)
+	);
 
 	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
 
@@ -96,15 +109,19 @@
 	}
 </script>
 
-<Card title="Blocked Applications">
+<Card
+	title="Blocked applications"
+	level={3}
+	meta={cardState.premiumRequired
+		? undefined
+		: `${cardState.applications.length} app${cardState.applications.length !== 1 ? 's' : ''}`}
+>
 	{#if cardState.premiumRequired}
-		<div class="premium-note" role="note">
-			<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
+		<div class="locked" role="note">
+			<Icon name="lock" size={16} />
 			<div>
-				<p class="premium-note-title">Blocked applications requires eero Plus/Secure</p>
-				<p class="premium-note-description text-muted">
-					Upgrade the network's subscription to unlock this card.
-				</p>
+				<p class="callout-title">Blocked applications requires eero Plus/Secure</p>
+				<p class="text-muted">Upgrade the network's subscription to unlock this card.</p>
 			</div>
 		</div>
 	{:else if cardState.loading && cardState.applications.length === 0}
@@ -112,117 +129,74 @@
 	{:else if cardState.error}
 		<ErrorState message={cardState.error} onRetry={load} />
 	{:else}
-		<ExperimentalGate>
-			<form class="inline-form" onsubmit={(e) => (e.preventDefault(), requestAdd())}>
-				<input
-					class="text-input"
-					type="text"
-					bind:value={newAppValue}
-					disabled={cardState.applying}
-					placeholder="Application identifier"
-					aria-label="Application identifier"
-				/>
-				<Button
-					type="submit"
-					variant="primary"
-					disabled={cardState.applying || !newAppValue.trim()}
-				>
-					Block
-				</Button>
-			</form>
-		</ExperimentalGate>
-		{#if cardState.applications.length === 0}
-			<p class="text-muted text-sm">No applications blocked.</p>
-		{:else}
-			<ul class="chip-list">
-				{#each cardState.applications as entry, i (i)}
-					<li class="chip">
-						<span>{appLabel(entry)}</span>
-						<ExperimentalGate>
-							<button
-								class="chip-remove"
-								onclick={() => requestRemove(entry)}
-								disabled={cardState.applying}
-								aria-label={`Remove ${appLabel(entry)}`}
-							>
-								<Icon name="x" size={12} />
-							</button>
-						</ExperimentalGate>
-					</li>
-				{/each}
-			</ul>
-		{/if}
+		<div class="stack">
+			<ExperimentalGate>
+				<form class="input-group" onsubmit={(e) => (e.preventDefault(), requestAdd())}>
+					<input
+						class="input"
+						type="text"
+						bind:value={newAppValue}
+						disabled={cardState.applying}
+						placeholder="Application identifier"
+						aria-label="Application identifier"
+					/>
+					<Button
+						type="submit"
+						variant="secondary"
+						disabled={cardState.applying || !newAppValue.trim()}
+					>
+						Block
+					</Button>
+				</form>
+			</ExperimentalGate>
+			{#if cardState.applications.length === 0}
+				<p class="text-muted">No applications blocked.</p>
+			{:else}
+				<ul class="row chip-list" id="blocked-apps-{profileId}">
+					{#each visibleApplications as entry, i (i)}
+						<li class="chip">
+							<span>{appLabel(entry)}</span>
+							<ExperimentalGate silent>
+								<button
+									type="button"
+									class="chip-remove"
+									onclick={() => requestRemove(entry)}
+									disabled={cardState.applying}
+									aria-label={`Remove ${appLabel(entry)}`}
+								>
+									<Icon name="x" size={12} />
+								</button>
+							</ExperimentalGate>
+						</li>
+					{/each}
+				</ul>
+				{#if total > COLLAPSED_LIMIT}
+					<div>
+						<Button
+							variant="ghost"
+							size="sm"
+							icon={showAll ? 'chevron-up' : 'chevron-down'}
+							aria-expanded={showAll}
+							aria-controls="blocked-apps-{profileId}"
+							onclick={() => (showAll = !showAll)}
+						>
+							{showAll ? 'Show fewer' : `Show all (${total})`}
+						</Button>
+					</div>
+				{/if}
+			{/if}
+		</div>
 	{/if}
 </Card>
 
 <style>
-	.inline-form {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		margin-bottom: var(--space-3);
-	}
-
-	.text-input {
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-	}
-
 	.chip-list {
+		margin: 0;
+		padding: 0;
 		list-style: none;
+	}
+
+	.locked p {
 		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-	}
-
-	.chip {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		padding: var(--space-1) var(--space-2);
-		background-color: var(--color-bg-secondary);
-		border-radius: var(--radius-md);
-		font-size: var(--text-sm);
-	}
-
-	.chip-remove {
-		display: inline-flex;
-		align-items: center;
-		background: none;
-		border: none;
-		color: var(--color-text-muted);
-		cursor: pointer;
-		padding: 0;
-	}
-
-	.premium-note {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		border: 1px dashed var(--color-border);
-		border-radius: var(--radius-md);
-		background-color: var(--color-bg-secondary);
-	}
-
-	.premium-note-icon {
-		color: var(--color-text-muted);
-		flex-shrink: 0;
-	}
-
-	.premium-note-title {
-		margin: 0 0 var(--space-1);
-		font-weight: 500;
-	}
-
-	.premium-note-description {
-		margin: 0;
-		font-size: var(--text-sm);
 	}
 </style>

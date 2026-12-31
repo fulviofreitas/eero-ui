@@ -22,4 +22,9 @@ describe('formatBytes', () => {
 		expect(formatBytes(1536)).toBe('1.5 KB');
 		expect(formatBytes(1073741824)).toBe('1.0 GB');
 	});
+
+	it('keeps a fraction of a byte in bytes, never an undefined unit', () => {
+		expect(formatBytes(0.5)).toBe('1 B');
+		expect(formatBytes(0.2)).toBe('0 B');
+	});
 });

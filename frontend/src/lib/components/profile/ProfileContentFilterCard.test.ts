@@ -1,5 +1,5 @@
 /**
- * Tests for ProfileContentFilterCard (phase-6.0-revamp.md § 7 WP7, family 10).
+ * Tests for ProfileContentFilterCard.
  *
  * Coverage:
  * - gate-off hides the form
@@ -95,7 +95,7 @@ describe('ProfileContentFilterCard', () => {
 		await fireEvent.input(screen.getByLabelText('Domain'), {
 			target: { value: 'new.example.com' }
 		});
-		await fireEvent.click(screen.getByRole('button', { name: /Block for Selected Profiles/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Block for selected profiles/ }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -115,7 +115,7 @@ describe('ProfileContentFilterCard', () => {
 		await fireEvent.input(screen.getByLabelText('Domain'), {
 			target: { value: 'new.example.com' }
 		});
-		await fireEvent.click(screen.getByRole('button', { name: /Block for Selected Profiles/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Block for selected profiles/ }));
 
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
@@ -139,7 +139,7 @@ describe('ProfileContentFilterCard', () => {
 		await fireEvent.input(screen.getByLabelText('Domain'), {
 			target: { value: 'new.example.com' }
 		});
-		await fireEvent.click(screen.getByRole('button', { name: /Block for Selected Profiles/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Block for selected profiles/ }));
 
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
@@ -163,7 +163,7 @@ describe('ProfileContentFilterCard', () => {
 		await fireEvent.input(screen.getByLabelText('Domain'), {
 			target: { value: 'new.example.com' }
 		});
-		await fireEvent.click(screen.getByRole('button', { name: /Block for Selected Profiles/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Block for selected profiles/ }));
 
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
@@ -181,7 +181,7 @@ describe('ProfileContentFilterCard', () => {
 		await fireEvent.input(screen.getByLabelText('Domain'), {
 			target: { value: 'https://example.com/path' }
 		});
-		await fireEvent.click(screen.getByRole('button', { name: /Block for Selected Profiles/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Block for selected profiles/ }));
 
 		expect(get(confirmDialog)).toBeNull();
 		expect(get(uiStore).toasts.some((t) => t.type === 'error')).toBe(true);

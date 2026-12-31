@@ -346,6 +346,39 @@ def extract_id_from_url(url: str | None) -> str | None:
     return parts[-1] if parts else None
 
 
+def resolve_resource_id(raw: dict[str, Any]) -> str | None:
+    """Resolve a resource's ID from its ``url``, falling back to its ``id``.
+
+    The ``url`` form (e.g. ``"/2.2/networks/123"``) is preferred so accounts
+    whose entries carry a ``url`` resolve exactly as before. Some accounts
+    return network entries with an ``id`` (a JSON integer) and no ``url``
+    (issue #501); eero-api itself resolves the id the same way (``id``, then
+    ``url``, coerced to ``str`` - eero-api #137). Booleans are rejected since
+    ``bool`` is an ``int`` subclass.
+
+    Like ``extract_id_from_url``, this does no identifier validation: callers
+    that put the result in a path or PromQL selector must still run it
+    through ``validate_identifier``.
+
+    Args:
+        raw: Raw resource data (the ``data`` envelope or a list entry).
+
+    Returns:
+        The resolved ID as a string, or ``None`` if neither field is usable.
+    """
+    url_id = extract_id_from_url(raw.get("url"))
+    if url_id:
+        return url_id
+    raw_id = raw.get("id")
+    if isinstance(raw_id, bool):
+        return None
+    if isinstance(raw_id, int):
+        return str(raw_id)
+    if isinstance(raw_id, str) and raw_id.strip():
+        return raw_id.strip()
+    return None
+
+
 def get_nested(data: dict[str, Any], *keys: str, default: Any = None) -> Any:
     """Safely get a nested value from a dictionary.
 
@@ -527,8 +560,8 @@ def normalize_network(raw: dict[str, Any]) -> dict[str, Any]:
     Returns:
         Normalized network dictionary
     """
-    # Extract ID from URL
-    net_id = extract_id_from_url(raw.get("url"))
+    # ID from the URL, or the raw ``id`` when the entry has no URL (#501)
+    net_id = resolve_resource_id(raw)
 
     # Normalize status
     status = normalize_status(raw.get("status"))
@@ -771,6 +804,85 @@ def normalize_device(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _derive_backhaul_type(raw: dict[str, Any]) -> str:
+    """How an eero reaches the mesh: ``"wired"``, ``"wireless"`` or ``"unknown"``.
+
+    A boolean ``wired`` wins; otherwise a ``connection_type`` of WIRED or
+    WIRELESS (any case) decides. Same precedence as homeassistant-eero's
+    ``EeroDevice.backhaul_type`` and as :func:`_derive_connection_type` for
+    clients. On the gateway this describes its link to the modem.
+    """
+    wired = raw.get("wired")
+    if isinstance(wired, bool):
+        return "wired" if wired else "wireless"
+    conn_type = raw.get("connection_type")
+    if isinstance(conn_type, str):
+        lowered = conn_type.lower()
+        if lowered in ("wired", "wireless"):
+            return lowered
+    return "unknown"
+
+
+def _wan_eero_neighbor_metadata(raw: dict[str, Any]) -> dict[str, Any]:
+    """Metadata (``location``, ``url``) of the eero on this eero's wired uplink, or {}.
+
+    The uplink is the ``ethernet_status.statuses[]`` entry with ``isWanPort``
+    true, an ``EERO`` neighbor and a carrier that is not false.
+    ``isLeafWiredToUpstream`` is not required: it is false on real uplinks
+    (live capture, network 3401709, 2026-09-22 and 2026-12-22).
+    """
+    ethernet_status = raw.get("ethernet_status")
+    statuses = (
+        ethernet_status.get("statuses") if isinstance(ethernet_status, dict) else None
+    )
+    if not isinstance(statuses, list):
+        return {}
+    for status in statuses:
+        if not isinstance(status, dict):
+            continue
+        neighbor = status.get("neighbor")
+        if (
+            isinstance(neighbor, dict)
+            and neighbor.get("type") == "EERO"
+            and status.get("isWanPort") is True
+            and status.get("hasCarrier") is not False
+        ):
+            metadata = neighbor.get("metadata")
+            return metadata if isinstance(metadata, dict) else {}
+    return {}
+
+
+def _non_empty_str(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _backhaul_fields(raw: dict[str, Any], is_gateway: bool) -> dict[str, Any]:
+    """Backhaul type, band and the parent this eero reports, unresolved.
+
+    ``upstream_name`` and ``upstream_url`` are what the eero says about its
+    own parent; :func:`app.mesh_topology.resolve_mesh` turns them into an
+    eero ID. ``node_or_proxied_node_id`` is never read: it matches no eero ID.
+    """
+    backhaul_type = _derive_backhaul_type(raw)
+    band = name = url = None
+    if backhaul_type == "wireless":
+        node = raw.get("wireless_upstream_node")
+        node = node if isinstance(node, dict) else {}
+        band = _non_empty_str(node.get("primary_mesh_radio"))
+        if not is_gateway:
+            name = _non_empty_str(node.get("name"))
+    elif backhaul_type == "wired" and not is_gateway:
+        metadata = _wan_eero_neighbor_metadata(raw)
+        name = _non_empty_str(metadata.get("location"))
+        url = _non_empty_str(metadata.get("url"))
+    return {
+        "backhaul_type": backhaul_type,
+        "backhaul_band": band,
+        "upstream_name": name,
+        "upstream_url": url,
+    }
+
+
 def normalize_eero(raw: dict[str, Any]) -> dict[str, Any]:
     """Normalize a raw eero response to a consistent format.
 
@@ -819,6 +931,10 @@ def normalize_eero(raw: dict[str, Any]) -> dict[str, Any]:
                             port_info["neighbor_port"] = metadata.get("port_name")
                     ethernet_ports.append(port_info)
 
+    is_gateway = bool(
+        coerce_bool(raw.get("gateway")) or coerce_bool(raw.get("is_gateway"))
+    )
+
     return {
         "id": eero_id,
         "url": raw.get("url"),
@@ -829,9 +945,8 @@ def normalize_eero(raw: dict[str, Any]) -> dict[str, Any]:
         "status": status,
         "state": raw.get("state"),
         "location": location,
-        "is_gateway": bool(
-            coerce_bool(raw.get("gateway")) or coerce_bool(raw.get("is_gateway"))
-        ),
+        "is_gateway": is_gateway,
+        **_backhaul_fields(raw, is_gateway),
         "is_primary": bool(
             coerce_bool(raw.get("is_primary"))
             or coerce_bool(raw.get("is_primary_node"))
@@ -899,6 +1014,23 @@ def normalize_eero(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _profile_device_ip(dev: dict[str, Any]) -> str | None:
+    """The address to show for a device in a profile's device list.
+
+    Same precedence as the device page: ``ip``, then ``ipv4``, then the first
+    entry of ``ips``. Profile payloads do not always fill ``ip``.
+    """
+    for value in (dev.get("ip"), dev.get("ipv4")):
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    ips = dev.get("ips")
+    if isinstance(ips, list):
+        for value in ips:
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    return None
+
+
 def normalize_profile(raw: dict[str, Any]) -> dict[str, Any]:
     """Normalize a raw profile response to a consistent format.
 
@@ -935,6 +1067,7 @@ def normalize_profile(raw: dict[str, Any]) -> dict[str, Any]:
                     "id": device_id,
                     "url": device_url,
                     "mac": dev.get("mac"),
+                    "ip": _profile_device_ip(dev),
                     "nickname": dev.get("nickname"),
                     "hostname": dev.get("hostname"),
                     "display_name": (

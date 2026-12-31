@@ -1,97 +1,118 @@
 <!--
   DeviceInsightsSection
 
-  Dashboard "Device Insights" section (connection type / wifi band / top manufacturers).
-  Extracted from routes/+page.svelte (WP5 decomposition).
+  Dashboard "Device insights": connection type and Wi-Fi band as small rings with a key/value
+  legend (series colours), and the top manufacturers as meters.
 -->
 <script lang="ts">
+	import Card from '$components/common/Card.svelte';
+	import EmptyState from '$components/common/EmptyState.svelte';
 	import PieChart from '#lib/components/charts/PieChart.svelte';
-	import BarGauge from '#lib/components/charts/BarGauge.svelte';
 
 	interface ChartDatum {
 		label: string;
 		value: number;
+		/** Resolved colour for the canvas. */
 		color: string;
+		/** The same colour as a CSS value for the HTML legend, e.g. `var(--series-1)`. */
+		css: string;
 	}
 
-	interface BarItem {
+	interface RankItem {
 		label: string;
 		value: number;
-		maxValue: number;
 	}
 
 	interface Props {
 		connectionTypeData: ChartDatum[];
 		wifiBandData: ChartDatum[];
-		topManufacturers: BarItem[];
+		topManufacturers: RankItem[];
 	}
 
 	let { connectionTypeData, wifiBandData, topManufacturers }: Props = $props();
+
+	const sum = (data: ChartDatum[]) => data.reduce((total, d) => total + d.value, 0);
+	let maxManufacturer = $derived(Math.max(1, ...topManufacturers.map((m) => m.value)));
 </script>
 
-<section class="dashboard-section">
-	<h2 class="section-title">Device Insights</h2>
-	<div class="insights-grid">
-		<div class="card chart-card">
-			<PieChart title="Connection Type" data={connectionTypeData} cutout="55%" />
+{#snippet ring(title: string, data: ChartDatum[], unit: string)}
+	<Card {title} level={3} class="span-4">
+		<div class="ring-row">
+			<div class="ring">
+				<PieChart
+					{title}
+					{data}
+					showLegend={false}
+					cutout="72%"
+					height="120px"
+					centerValue={sum(data)}
+					centerUnit={unit}
+				/>
+			</div>
+			<dl class="kv ring-legend">
+				{#each data as d (d.label)}
+					<div>
+						<dt>
+							<span class="row"><i class="swatch" style:background={d.css}></i>{d.label}</span>
+						</dt>
+						<dd class="num">{d.value}</dd>
+					</div>
+				{/each}
+			</dl>
 		</div>
+	</Card>
+{/snippet}
 
-		<div class="card chart-card">
-			<PieChart title="WiFi Band" data={wifiBandData} cutout="55%" />
-		</div>
-
-		<div class="card chart-card manufacturers-card">
-			<BarGauge
-				title="Top Manufacturers"
-				items={topManufacturers}
-				showValue={true}
-				unit=""
-				colorMode="fixed"
-			/>
-		</div>
+<section class="section" aria-labelledby="device-insights">
+	<div class="section-header">
+		<h2 class="t-section-title" id="device-insights">Device insights</h2>
+	</div>
+	<div class="grid">
+		{@render ring('Connection type', connectionTypeData, 'devices')}
+		{@render ring('Wi-Fi band', wifiBandData, 'wireless')}
+		<Card title="Top manufacturers" level={3} class="span-4">
+			{#if topManufacturers.length === 0}
+				<EmptyState
+					compact
+					title="No manufacturers yet"
+					description="Connected devices appear here."
+				/>
+			{:else}
+				<ol class="rank-list manufacturers">
+					{#each topManufacturers as m (m.label)}
+						<li class="stack-sm">
+							<div class="row-between">
+								<span>{m.label}</span><span class="num text-muted">{m.value}</span>
+							</div>
+							<div class="meter" aria-hidden="true">
+								<span style:width="{(m.value / maxManufacturer) * 100}%"></span>
+							</div>
+						</li>
+					{/each}
+				</ol>
+			{/if}
+		</Card>
 	</div>
 </section>
 
 <style>
-	.dashboard-section {
-		margin-bottom: var(--space-8);
-	}
-
-	.section-title {
-		font-size: 1.125rem;
-		font-weight: 600;
-		margin-bottom: var(--space-4);
-		color: var(--color-text);
-	}
-
-	.insights-grid {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+	.ring-row {
+		display: flex;
+		align-items: center;
 		gap: var(--space-4);
 	}
 
-	.chart-card {
-		padding: var(--space-4);
-		min-height: 280px;
+	.ring {
+		width: 120px;
+		flex: none;
 	}
 
-	.manufacturers-card {
-		min-height: 280px;
+	.ring-legend {
+		flex: 1;
+		min-width: 0;
 	}
 
-	@media (max-width: 1024px) {
-		.insights-grid {
-			grid-template-columns: 1fr 1fr;
-		}
-
-		.insights-grid .manufacturers-card {
-			grid-column: 1 / -1;
-		}
-	}
-
-	@media (max-width: 768px) {
-		.insights-grid {
-			grid-template-columns: 1fr;
-		}
+	.manufacturers {
+		gap: var(--space-3);
 	}
 </style>

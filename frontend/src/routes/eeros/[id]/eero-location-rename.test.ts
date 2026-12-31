@@ -1,9 +1,10 @@
 /**
  * Tests for the eero detail page's location rename control
- * (phase-6.0-revamp.md § 7 WP7 follow-up (c): `PUT /eeros/{id}/location`).
+ * (`PUT /eeros/{id}/location`).
  *
  * Coverage:
  * - gate-off hides the rename control
+ * - the Rename button opens the shared RenameModal; Save hands off to the confirm
  * - gate-on: renaming goes through ConfirmDialog naming "not verified
  *   end-to-end" before any PUT fires
  * - a successful confirmation updates the page's own `eero.location`
@@ -15,7 +16,7 @@
  */
 
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { http, HttpResponse } from 'msw';
 import { entitlementsStore, uiStore, confirmDialog } from '$stores';
@@ -63,6 +64,12 @@ async function waitForEeroHeading() {
 	);
 }
 
+async function renameTo(location: string) {
+	await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+	await fireEvent.input(screen.getByLabelText('Location'), { target: { value: location } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+}
+
 describe('eero detail page - location rename', () => {
 	beforeEach(() => {
 		entitlementsStore.clear();
@@ -70,14 +77,52 @@ describe('eero detail page - location rename', () => {
 		for (const toast of get(uiStore).toasts) uiStore.removeToast(toast.id);
 	});
 
-	it('hides the rename control when the experimental-writes gate is off', async () => {
+	it('shows Rename disabled with a reason when the experimental-writes gate is off', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 
 		render(Page);
 		await waitForEeroHeading();
 
-		expect(screen.queryByLabelText('Location')).not.toBeInTheDocument();
+		const rename = screen.getByRole('button', { name: /Rename/ });
+		expect(rename).toBeDisabled();
+		expect(rename).toHaveAccessibleDescription(/Disabled by operator/);
+	}, 20000);
+
+	it('closes the rename dialog when the gate turns off, and keeps it closed on re-enable', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		render(Page);
+		await waitForEeroHeading();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+		expect(screen.getByRole('dialog', { name: 'Rename Eero' })).toBeInTheDocument();
+
+		mockEntitlements(false);
+		await entitlementsStore.fetch('network-123');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Rename' })).toBeEnabled());
+		expect(screen.queryByRole('dialog')).toBeNull();
+	}, 20000);
+
+	it('leads the header actions with Rename and keeps Reboot in the Danger zone too', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		render(Page);
+		const heading = await screen.findByRole('heading', { level: 1, name: 'Living Room' });
+		const header = heading.closest('header')!;
+		expect(within(header).getAllByRole('button')[0]).toHaveTextContent('Rename');
+
+		const zone = screen.getByRole('region', { name: 'Danger zone' });
+		await fireEvent.click(within(zone).getByRole('button', { name: /Reboot/ }));
+		const dialog = get(confirmDialog);
+		expect(dialog).not.toBeNull();
+		expect(dialog!.danger).toBe(true);
 	}, 20000);
 
 	it('gate-on: renaming goes through ConfirmDialog naming "not verified end-to-end"', async () => {
@@ -95,10 +140,7 @@ describe('eero detail page - location rename', () => {
 			})
 		);
 
-		await fireEvent.input(screen.getByLabelText('Location'), {
-			target: { value: 'Kitchen' }
-		});
-		await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+		await renameTo('Kitchen');
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -121,10 +163,7 @@ describe('eero detail page - location rename', () => {
 			)
 		);
 
-		await fireEvent.input(screen.getByLabelText('Location'), {
-			target: { value: 'Kitchen' }
-		});
-		await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+		await renameTo('Kitchen');
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
@@ -148,10 +187,7 @@ describe('eero detail page - location rename', () => {
 			)
 		);
 
-		await fireEvent.input(screen.getByLabelText('Location'), {
-			target: { value: 'Living Room' }
-		});
-		await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+		await renameTo('Living Room');
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
@@ -174,10 +210,7 @@ describe('eero detail page - location rename', () => {
 			)
 		);
 
-		await fireEvent.input(screen.getByLabelText('Location'), {
-			target: { value: 'Kitchen' }
-		});
-		await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+		await renameTo('Kitchen');
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 

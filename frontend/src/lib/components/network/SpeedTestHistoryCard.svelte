@@ -1,10 +1,11 @@
 <!--
   SpeedTestHistoryCard
 
-  Network Diagnostics tab card (phase-6.0-revamp.md § 7 WP6, deliverable 1). Shows past
+  Network Diagnostics tab card. Shows past
   speed-test results (`GET /networks/{id}/speedtests?limit=10|25|50`) as a DataTable plus a
-  line chart, with the existing "Run Test" action (NetworkSpeedTestCard) reused unchanged - this
-  card is read-only history alongside it, not a replacement.
+  line chart, with the "Run test" action on NetworkSpeedTestCard above it - this card is read-only
+  history alongside it, not a replacement. Rates use the shared Mbps formatter; the Latency column
+  only shows when at least one entry has a latency.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -13,10 +14,12 @@
 	import Card from '$components/common/Card.svelte';
 	import DataTable, { type DataTableColumn } from '$components/common/DataTable.svelte';
 	import ErrorState from '$components/common/ErrorState.svelte';
-	import TimeRangeSelector from '$components/common/TimeRangeSelector.svelte';
+	import SegmentedControl from '#lib/components/common/SegmentedControl.svelte';
 	import TimeSeriesChart from '#lib/components/charts/TimeSeriesChart.svelte';
 	import { seriesColor, withAlpha } from '#lib/charts/defaults.js';
 	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
+	import { formatMbps } from '#lib/utils/format-rate.js';
+	import EmptyState from '$components/common/EmptyState.svelte';
 
 	interface Props {
 		networkId: string;
@@ -24,18 +27,18 @@
 
 	let { networkId }: Props = $props();
 
-	// TimeRangeSelector is generic over `string` values (its options double as time-range
-	// literals elsewhere), so the numeric limit is round-tripped through a string here.
-	const limitOptions: { value: string; label: string }[] = [
-		{ value: '10', label: '10' },
-		{ value: '25', label: '25' },
-		{ value: '50', label: '50' }
+	// SegmentedControl is generic over `string` ids, so the numeric limit is round-tripped through
+	// a string here.
+	const limitItems: { id: string; label: string }[] = [
+		{ id: '10', label: '10' },
+		{ id: '25', label: '25' },
+		{ id: '50', label: '50' }
 	];
 
 	let cardState = $derived($speedTestHistoryStore);
 	let results = $derived(cardState.results);
 
-	const columns: DataTableColumn<SpeedTestResult>[] = [
+	const allColumns: DataTableColumn<SpeedTestResult>[] = [
 		{
 			key: 'timestamp',
 			header: 'Time',
@@ -73,6 +76,12 @@
 			render: latencyCell
 		}
 	];
+
+	/** The eero cloud often leaves latency out: drop the column when no row has it. */
+	let hasLatency = $derived(results.some((row) => row.latency_ms !== null));
+	let columns = $derived(
+		hasLatency ? allColumns : allColumns.filter((column) => column.key !== 'latency_ms')
+	);
 
 	/** True when every row has all three numeric measurements null - a "no measurements" fixture
 	 * or history window rather than a real reading with some fields simply unpopulated. */
@@ -126,21 +135,21 @@
 {/snippet}
 
 {#snippet downloadCell(row: SpeedTestResult)}
-	{row.download_mbps !== null ? `${row.download_mbps.toFixed(1)} Mbps` : '—'}
+	{formatMbps(row.download_mbps)}
 {/snippet}
 
 {#snippet uploadCell(row: SpeedTestResult)}
-	{row.upload_mbps !== null ? `${row.upload_mbps.toFixed(1)} Mbps` : '—'}
+	{formatMbps(row.upload_mbps)}
 {/snippet}
 
 {#snippet latencyCell(row: SpeedTestResult)}
 	{row.latency_ms !== null ? `${row.latency_ms.toFixed(0)} ms` : '—'}
 {/snippet}
 
-<Card title="Speed Test History">
+<Card title="Speed test history">
 	{#snippet actions()}
-		<TimeRangeSelector
-			options={limitOptions}
+		<SegmentedControl
+			items={limitItems}
 			value={String(cardState.limit)}
 			onChange={(limit) => load(Number(limit) as SpeedTestHistoryLimit)}
 			label="Number of results"
@@ -150,10 +159,11 @@
 	{#if cardState.error && results.length === 0}
 		<ErrorState message={cardState.error} onRetry={() => load()} />
 	{:else if results.length > 0 && !hasAnyMeasurement && !cardState.loading}
-		<p class="text-muted text-sm no-measurements">No speed-test measurements in these entries.</p>
+		<EmptyState compact title="No speed-test measurements in these entries" />
 	{:else}
 		{#if hasAnyMeasurement || cardState.loading}
 			<TimeSeriesChart
+				title="Speed test download and upload, in Mbps"
 				datasets={chartDatasets}
 				yAxisLabel="Mbps"
 				loading={cardState.loading && results.length === 0}
@@ -162,6 +172,7 @@
 		<div class="speedtest-history-table">
 			<DataTable
 				id="speedtest-history"
+				label="Speed test history"
 				{columns}
 				rows={results}
 				{getRowId}
@@ -183,11 +194,7 @@
 	   needs its own min-width - otherwise a narrow card (this card is a half-column by default)
 	   still squeezes the Time column and clips the date (maintainer screenshot showed the date cut
 	   off, leaving only ", 11:45:38 AM"). */
-	.speedtest-history-table :global(.data-table) {
+	.speedtest-history-table :global(.table-wrap:not([data-view='list']) .data-table) {
 		min-width: 480px;
-	}
-
-	.no-measurements {
-		margin: var(--space-4) 0 0;
 	}
 </style>

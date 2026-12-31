@@ -6,7 +6,21 @@
 
 import { writable, derived, get } from 'svelte/store';
 import { api, ApiClientError } from '$api/client';
-import type { DeviceSummary } from '$api/types';
+import type { DeviceSummary, ProfileSummary } from '$api/types';
+
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+/**
+ * Numeric sort key for an IPv4 address; a missing or non-IPv4 address sorts first.
+ * Matches a fixed four-part pattern instead of splitting arbitrary input.
+ */
+export function ipv4SortKey(ip: string | null | undefined): number {
+	const m = ip ? IPV4.exec(ip) : null;
+	if (!m) return -1;
+	const parts = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+	if (parts.some((n) => n > 255)) return -1;
+	return ((parts[0] * 256 + parts[1]) * 256 + parts[2]) * 256 + parts[3];
+}
 
 // ============================================
 // Types
@@ -64,7 +78,7 @@ export const defaultDeviceFilters: DeviceFilters = initialFilters;
 export type { DeviceFilters };
 
 /**
- * URL-encoded filters (WP9 § 6.2 Tier 3 "URL-encoded, debounced, persisted filters").
+ * URL-encoded, debounced, persisted device-list filters.
  *
  * Query keys are short and stable (`q`/`status`/`conn`/`band`/`sort`/`dir`) rather than mirroring
  * the store's own field names 1:1, so the URL stays a shareable/bookmarkable link rather than an
@@ -280,6 +294,42 @@ function matchesFieldFilters(device: DeviceSummary, filters: Map<string, string>
 function createDevicesStore() {
 	const { subscribe, set, update } = writable<DevicesState>(initialState);
 
+	/**
+	 * Optimistically set the profile of `deviceIds`, run `write`, and roll back only those
+	 * devices' `profile_id`/`profile_name` if it throws (the error is rethrown). Other fields are
+	 * left alone, so a rename that lands while the write is in flight survives a rollback.
+	 */
+	async function applyProfileChange(
+		deviceIds: string[],
+		profileId: string | null,
+		profileName: string | null,
+		write: () => Promise<void>
+	): Promise<boolean> {
+		const previousState = get({ subscribe });
+		update((s) => ({
+			...s,
+			devices: s.devices.map((d) =>
+				d.id && deviceIds.includes(d.id)
+					? { ...d, profile_id: profileId, profile_name: profileName }
+					: d
+			)
+		}));
+		try {
+			await write();
+			return true;
+		} catch (error) {
+			update((s) => ({
+				...s,
+				devices: s.devices.map((d) => {
+					if (!d.id || !deviceIds.includes(d.id)) return d;
+					const prev = previousState.devices.find((p) => p.id === d.id);
+					return prev ? { ...d, profile_id: prev.profile_id, profile_name: prev.profile_name } : d;
+				})
+			}));
+			throw error;
+		}
+	}
+
 	return {
 		subscribe,
 
@@ -309,7 +359,7 @@ function createDevicesStore() {
 		/**
 		 * Block a device.
 		 *
-		 * Unverified (plan § 5): `block_device` resolves a MAC server-side and
+		 * Unverified: `block_device` resolves a MAC server-side and
 		 * posts to the blacklist, but is not on the SDK's verified-write
 		 * allowlist, and can 422 when the device has no known MAC to block
 		 * by. This is therefore PESSIMISTIC - unlike `unblockDevice` and
@@ -337,7 +387,7 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Unblock a device (with optimistic update). Verified (plan § 5).
+		 * Unblock a device (with optimistic update). Verified.
 		 */
 		async unblockDevice(deviceId: string): Promise<boolean> {
 			// Optimistic update
@@ -363,7 +413,7 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Bulk block (WP9 § 6.2 Tier 3 "bulk block/unblock"). Runs sequentially, one
+		 * Bulk block. Runs sequentially, one
 		 * `blockDevice` per id, so each device's own pessimistic/unverified/422-on-no-MAC
 		 * behaviour is unchanged - this only aggregates the per-device outcomes rather than
 		 * introducing a new bulk-specific code path.
@@ -408,47 +458,55 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Assign one or more devices to a profile (with optimistic update)
+		 * Move one or more devices into a profile (with optimistic update). The backend also
+		 * takes them out of whatever profile they were in, so this is a move, not an add.
 		 */
 		async assignToProfile(
 			deviceIds: string[],
 			profileId: string,
 			profileName: string
 		): Promise<boolean> {
-			const previousState = get({ subscribe });
-
-			// Optimistic update — apply new profile to all targeted devices
-			update((s) => ({
-				...s,
-				devices: s.devices.map((d) =>
-					d.id && deviceIds.includes(d.id)
-						? { ...d, profile_id: profileId, profile_name: profileName }
-						: d
-				)
-			}));
-
-			try {
+			return applyProfileChange(deviceIds, profileId, profileName, async () => {
 				const result = await api.profiles.assignDevices(profileId, deviceIds);
 				if (!result.success) {
 					throw new Error(result.message || 'Failed to assign devices to profile');
 				}
-				return true;
-			} catch (error) {
-				// Rollback all affected devices to their previous state
-				update((s) => ({
-					...s,
-					devices: s.devices.map((d) => {
-						if (!d.id || !deviceIds.includes(d.id)) return d;
-						const prev = previousState.devices.find((p) => p.id === d.id);
-						return prev ?? d;
-					})
-				}));
-				throw error;
-			}
+			});
 		},
 
 		/**
-		 * Set device nickname (with optimistic update). Verified (plan § 5).
+		 * Take one or more devices out of `profileId`, leaving them with no profile (with
+		 * optimistic update and rollback).
+		 */
+		async removeFromProfile(deviceIds: string[], profileId: string): Promise<boolean> {
+			// Only devices the store has in `profileId` are cleared optimistically; the request
+			// still names every id, and the server ignores ones the profile does not list.
+			const inProfile = get({ subscribe }).devices.flatMap((d) =>
+				d.id && d.profile_id === profileId && deviceIds.includes(d.id) ? [d.id] : []
+			);
+			return applyProfileChange(inProfile, null, null, async () => {
+				const result = await api.profiles.removeDevices(profileId, deviceIds);
+				if (!result.success) {
+					throw new Error(result.message || 'Failed to remove devices from profile');
+				}
+			});
+		},
+
+		/**
+		 * Set one device's profile fields from a server read-back, so store-backed views agree
+		 * with what eero reports after a profile change (including one eero did not apply).
+		 */
+		syncProfile(deviceId: string, profileId: string | null, profileName: string | null): void {
+			update((s) => ({
+				...s,
+				devices: s.devices.map((d) =>
+					d.id === deviceId ? { ...d, profile_id: profileId, profile_name: profileName } : d
+				)
+			}));
+		},
+
+		/**
+		 * Set device nickname (with optimistic update). Verified.
 		 */
 		async setNickname(deviceId: string, nickname: string): Promise<boolean> {
 			const currentState = get({ subscribe });
@@ -484,8 +542,7 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Set a device's type (with optimistic update). Verified (plan § 5,
-		 * phase-6.0-revamp.md § 7 WP6 deliverable 4).
+		 * Set a device's type (with optimistic update). Verified.
 		 */
 		async setDeviceType(deviceId: string, deviceType: string): Promise<boolean> {
 			const currentState = get({ subscribe });
@@ -517,8 +574,8 @@ function createDevicesStore() {
 		},
 
 		/**
-		 * Deny/allow a single device's secondary-WAN access
-		 * (phase-6.0-revamp.md § 5, § 7 WP8, family 10). Settings-class by
+		 * Deny/allow a single device's secondary-WAN access.
+		 * Settings-class by
 		 * its own SDK docstring - treated as a mesh reboot, so this is
 		 * PESSIMISTIC (no optimistic flip): `deny` only changes once the API
 		 * confirms it. No dedicated getter exists on `DeviceSummary`/
@@ -612,18 +669,7 @@ export const filteredDevices = derived([devicesStore, deviceFilters], ([$devices
 				comparison = (a.display_name || '').localeCompare(b.display_name || '');
 				break;
 			case 'ip':
-				// Sort IP addresses numerically
-				const ipA =
-					a.ip
-						?.split('.')
-						.map((n) => parseInt(n, 10).toString().padStart(3, '0'))
-						.join('.') || '';
-				const ipB =
-					b.ip
-						?.split('.')
-						.map((n) => parseInt(n, 10).toString().padStart(3, '0'))
-						.join('.') || '';
-				comparison = ipA.localeCompare(ipB);
+				comparison = ipv4SortKey(a.ip) - ipv4SortKey(b.ip);
 				break;
 			case 'mac':
 				comparison = (a.mac || '').localeCompare(b.mac || '');
@@ -675,6 +721,38 @@ export const deviceCounts = derived(devicesStore, ($devices) => {
 		freq6: devices.filter((d) => d.frequency === '6GHz' && d.connected).length
 	};
 });
+
+/**
+ * Devices that belong to a profile, counted once each and only when the device is currently
+ * known. A device can appear in several profiles' lists, and a
+ * profile can still list a device that is no longer on the network; neither inflates the count,
+ * so the result never exceeds `devices.length`.
+ */
+export function countDevicesInProfiles(
+	profiles: Pick<ProfileSummary, 'id' | 'device_ids' | 'devices'>[],
+	devices: Pick<DeviceSummary, 'id' | 'mac' | 'profile_id'>[]
+): number {
+	const profileIds = new Set<string>();
+	const memberIds = new Set<string>();
+	const memberMacs = new Set<string>();
+	for (const profile of profiles) {
+		if (profile.id) profileIds.add(profile.id);
+		for (const id of profile.device_ids ?? []) memberIds.add(id);
+		for (const member of profile.devices ?? []) {
+			if (member.id) memberIds.add(member.id);
+			if (member.mac) memberMacs.add(member.mac.toLowerCase());
+		}
+	}
+	let count = 0;
+	for (const device of devices) {
+		const inProfile =
+			(device.profile_id !== null && profileIds.has(device.profile_id)) ||
+			(device.id !== null && memberIds.has(device.id)) ||
+			(device.mac !== null && memberMacs.has(device.mac.toLowerCase()));
+		if (inProfile) count += 1;
+	}
+	return count;
+}
 
 // Derived: loading state
 export const isDevicesLoading = derived(devicesStore, ($devices) => $devices.loading);

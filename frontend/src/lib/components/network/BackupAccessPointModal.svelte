@@ -1,8 +1,8 @@
 <!--
   BackupAccessPointModal
 
-  Create/edit form for a backup Wi-Fi access point (phase-6.0-revamp.md § 7
-  WP7, family 5). Shared between "Add Access Point" and each row's "Edit"
+  Create/edit form for a backup Wi-Fi access point. Shared between "Add Access Point" and each
+  row's "Edit"
   action - `ap` is `null` for create. `prefill` seeds the SSID/UUID fields
   from a discovery result when opened via "Use this SSID".
 
@@ -59,24 +59,24 @@
 	let valid = $derived(ssidValid && passwordValid);
 </script>
 
-<Modal {open} title={ap ? 'Edit Access Point' : 'Add Access Point'} {onClose}>
+<Modal {open} title={ap ? 'Edit access point' : 'Add access point'} {onClose}>
 	<form onsubmit={handleSubmit}>
-		<label class="modal-label" for="ap-ssid-input">SSID</label>
+		<label class="field-label modal-label" for="ap-ssid-input">SSID</label>
 		<input
 			id="ap-ssid-input"
-			class="modal-input"
+			class="input modal-input"
 			type="text"
 			bind:value={ssid}
 			disabled={submitting}
 			maxlength="32"
 		/>
 
-		<label class="modal-label" for="ap-password-input">
+		<label class="field-label modal-label" for="ap-password-input">
 			Password{ap ? ' (leave blank to keep unchanged)' : ''}
 		</label>
 		<input
 			id="ap-password-input"
-			class="modal-input"
+			class="input modal-input"
 			type="password"
 			bind:value={password}
 			disabled={submitting}
@@ -84,10 +84,10 @@
 		/>
 
 		{#if !ap}
-			<label class="modal-label" for="ap-uuid-input">UUID (optional)</label>
+			<label class="field-label modal-label" for="ap-uuid-input">UUID (optional)</label>
 			<input
 				id="ap-uuid-input"
-				class="modal-input"
+				class="input modal-input"
 				type="text"
 				bind:value={uuid}
 				disabled={submitting}
@@ -102,7 +102,9 @@
 		{/if}
 
 		<div class="modal-actions">
-			<Button type="button" onclick={onClose} disabled={submitting}>Cancel</Button>
+			<Button type="button" variant="secondary" onclick={onClose} disabled={submitting}>
+				Cancel
+			</Button>
 			<Button type="submit" variant="primary" disabled={!valid} loading={submitting}>Save</Button>
 		</div>
 	</form>
@@ -111,29 +113,11 @@
 <style>
 	.modal-label {
 		display: block;
-		font-size: 0.875rem;
-		color: var(--color-text-secondary);
 		margin-bottom: var(--space-2);
 	}
 
 	.modal-input {
-		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-		box-sizing: border-box;
 		margin-bottom: var(--space-4);
-	}
-
-	.modal-input:focus {
-		border-color: var(--color-accent);
-	}
-
-	.modal-input:focus-visible {
-		box-shadow: var(--focus-ring);
 	}
 
 	.enabled-checkbox {

@@ -1,5 +1,5 @@
 /**
- * Tests for the entitlements store (plan § 7 WP6, "first" commit).
+ * Tests for the entitlements store.
  *
  * Coverage:
  * - fetch loads entitlements and derives isPremium/experimentalWrites

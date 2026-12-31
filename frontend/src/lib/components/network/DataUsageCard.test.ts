@@ -1,5 +1,5 @@
 /**
- * Tests for DataUsageCard (phase-6.0-revamp.md § 7 WP6, deliverable 7).
+ * Tests for DataUsageCard.
  *
  * Coverage:
  * - loads and renders totals on mount at the default range (7d)
@@ -13,6 +13,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { http, HttpResponse } from 'msw';
 import DataUsageCard from './DataUsageCard.svelte';
 import { dataUsageStore } from '$stores/dataUsage';
+import { devicesStore } from '$stores';
 import { server } from '../../../../tests/mocks/server';
 
 function usageResponse(download: number, upload: number) {
@@ -24,9 +25,18 @@ function usageResponse(download: number, upload: number) {
 	};
 }
 
+/** A total stat: the number and its separate unit element, read as one string ("1.0 GB"). */
+function stat(text: string) {
+	return screen.getByText(
+		(_, el) =>
+			!!el?.classList.contains('t-stat') && el.textContent?.replace(/\s+/g, ' ').trim() === text
+	);
+}
+
 describe('DataUsageCard', () => {
 	beforeEach(() => {
 		dataUsageStore.clearAll();
+		devicesStore.clear();
 	});
 
 	it('loads on mount at the default range (7d) and renders totals', async () => {
@@ -41,8 +51,10 @@ describe('DataUsageCard', () => {
 		render(DataUsageCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() => expect(seenCadence).toBe('daily'));
-		await waitFor(() => expect(screen.getByText('1.0 GB')).toBeInTheDocument());
-		expect(screen.getByText('100.0 MB')).toBeInTheDocument();
+		await waitFor(() => expect(stat('1.0 GB')).toBeInTheDocument());
+		expect(stat('100.0 MB')).toBeInTheDocument();
+		// The unit is its own element in the dashboard stat style, not part of the number.
+		expect(document.querySelector('.t-stat .t-stat-unit')).toHaveTextContent('GB');
 	});
 
 	it('re-fetches with the new range when the selector changes', async () => {
@@ -78,7 +90,7 @@ describe('DataUsageCard', () => {
 		render(DataUsageCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() =>
-			expect(screen.getByText('Data usage requires eero Plus/Secure')).toBeInTheDocument()
+			expect(screen.getByText(/data usage requires eero plus or eero secure/i)).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});
@@ -101,6 +113,45 @@ describe('DataUsageCard', () => {
 		);
 		await fireEvent.click(screen.getByRole('button', { name: /retry/i }));
 
-		await waitFor(() => expect(screen.getByText('500 B')).toBeInTheDocument());
+		await waitFor(() => expect(stat('500 B')).toBeInTheDocument());
+	});
+
+	it('names top devices like the device list, links them and drops the eyebrow', async () => {
+		server.use(
+			http.get('/api/devices', () =>
+				HttpResponse.json([
+					{
+						id: 'dev-1',
+						mac: 'aa:bb:cc:dd:ee:01',
+						nickname: null,
+						display_name: 'Apple',
+						hostname: 'kitchen-ipad',
+						manufacturer: 'Apple'
+					}
+				])
+			),
+			http.get('/api/networks/:networkId/data-usage/devices', () =>
+				HttpResponse.json({
+					download_bytes: null,
+					upload_bytes: null,
+					values: [
+						{ mac: 'AA:BB:CC:DD:EE:01', display_name: 'Apple', download: 900, upload: 100 },
+						{ mac: 'AA:BB:CC:DD:EE:09', manufacturer: 'Sonos', download: 10, upload: 1 }
+					],
+					raw: {}
+				})
+			)
+		);
+		await devicesStore.fetch();
+
+		render(DataUsageCard, { props: { networkId: 'network-123' } });
+
+		const link = await screen.findByRole('link', { name: 'kitchen-ipad' });
+		expect(link).toHaveAttribute('href', '/devices/dev-1');
+		expect(screen.getByRole('heading', { name: 'Top devices' })).toBeInTheDocument();
+		// Unknown to the device list: the manufacturer is the name, with no link.
+		expect(screen.getByText('Sonos')).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Sonos' })).not.toBeInTheDocument();
+		expect(document.querySelector('.t-eyebrow')).toBeNull();
 	});
 });

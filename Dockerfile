@@ -25,7 +25,7 @@ RUN npm run build
 FROM alpine:latest AS vm-downloader
 
 ARG TARGETARCH
-ARG VM_VERSION=v1.153.0
+ARG VM_VERSION=v1.159.0
 
 RUN apk add --no-cache wget && \
     # Map Docker TARGETARCH to VictoriaMetrics arch naming
@@ -49,7 +49,7 @@ LABEL org.opencontainers.image.title="eero-ui" \
       org.opencontainers.image.description="A modern web dashboard for managing eero mesh WiFi networks with embedded metrics" \
       org.opencontainers.image.url="https://github.com/fulviofreitas/eero-ui" \
       org.opencontainers.image.source="https://github.com/fulviofreitas/eero-ui" \
-      org.opencontainers.image.documentation="https://github.com/fulviofreitas/eero-ui/wiki" \
+      org.opencontainers.image.documentation="https://eero-ui-docs.pages.dev/" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.vendor="fulviofreitas"
 
@@ -61,18 +61,23 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
     curl \
-    procps
+    procps \
+    arp-scan \
+    iproute2
 
 # Copy VictoriaMetrics binary (~15MB)
 COPY --from=vm-downloader /tmp/victoria-metrics-prod /usr/local/bin/victoria-metrics
 
-# Copy backend dependencies
-COPY backend/pyproject.toml ./backend/
+# Copy backend dependency manifests
+COPY backend/pyproject.toml backend/uv.lock ./backend/
 
-# Install Python dependencies with uv and cache mount for faster rebuilds
+# Install the exact versions in uv.lock, the ones the test suite ran against. Resolving
+# from pyproject.toml here would pick up whatever is newest on PyPI at build time.
 WORKDIR /app/backend
 RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
-    uv pip install --system .
+    uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt && \
+    uv pip install --system -r /tmp/requirements.txt && \
+    rm /tmp/requirements.txt
 
 # Copy backend source
 COPY backend/app ./app

@@ -1,16 +1,14 @@
 /**
- * Tests for the security/WAN store (phase-6.0-revamp.md § 7 WP6,
- * deliverable 12).
+ * Tests for the security/WAN store.
  *
  * Coverage:
  * - fetch loads security/subnets/multistaticip/advanced together
  * - a transport failure on any one call records error
  * - clear resets to the initial state
- * - updateDdns (phase-6.0-revamp.md § 7 WP7, family 4) re-fetches on success
+ * - updateDdns re-fetches on success
  *   and returns the backend's own `changed` flag
  * - a 403 experimental_disabled response surfaces as a rejected promise
- * - updateThread/regenerateThreadCredentials (phase-6.0-revamp.md § 7 WP7,
- *   family 7) re-fetch the store on success
+ * - updateThread/regenerateThreadCredentials re-fetch the store on success
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -159,7 +157,7 @@ describe('securityWanStore', () => {
 	});
 
 	// ==================================================================
-	// WP8: settings-class write controls (phase-6.0-revamp.md § 5, § 7 WP8)
+	// Settings-class write controls
 	// ==================================================================
 
 	describe('updateSqm', () => {
@@ -372,8 +370,8 @@ describe('securityWanStore', () => {
 	});
 
 	// ==================================================================
-	// WP8 part 2: power saving, subnets, WAN, firmware
-	// (phase-6.0-revamp.md § 5, § 7 WP8 part 2)
+	// Power saving, subnets, WAN, firmware
+	//
 	// ==================================================================
 
 	describe('updatePowerSaving', () => {

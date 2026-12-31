@@ -2,13 +2,13 @@
   Device Row Actions
 
   Was the full `<tr>` for a device (13 hand-rolled `<td>`s plus this menu). DeviceList now
-  delegates row/cell rendering to DataTable (see phase-6.0-revamp.md § 6.2 Tier 2), which owns
+  delegates row/cell rendering to DataTable, which owns
   the `<tr>` and every visible column via `DataTableColumn.render` snippets defined in
   DeviceList.svelte. This component's only remaining job is the per-row action menu
-  (rename/block/unblock), rendered as the "actions" column's `render` snippet — the one piece of
+  (rename/block/unblock) plus its rename dialog, rendered as the "actions" column's `render` snippet — the one piece of
   row behaviour too stateful (loading, confirm dialogs) to inline as a snippet.
 
-  A11Y (WP5 A6): the menu itself is the Dropdown primitive (aria-haspopup/expanded, focus-in on
+  Accessibility: the menu itself is the Dropdown primitive (aria-haspopup/expanded, focus-in on
   open, Escape closes and refocuses the trigger, outside-click closes) instead of the previous
   hand-rolled div with a mouseleave-only close.
 -->
@@ -17,6 +17,7 @@
 	import { devicesStore, uiStore } from '$stores';
 	import Icon from '$components/common/Icon.svelte';
 	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
+	import RenameModal from '$components/common/RenameModal.svelte';
 
 	interface Props {
 		device: DeviceSummary;
@@ -25,17 +26,35 @@
 	let { device }: Props = $props();
 
 	let loading = $state(false);
+	let showRenameModal = $state(false);
 
 	let displayName = $derived(
 		device.display_name || device.nickname || device.hostname || device.mac || 'Unknown Device'
 	);
 
 	let menuItems = $derived<DropdownItem[]>([
-		{ id: 'rename', label: 'Rename', icon: 'edit', onSelect: handleRename },
+		{ id: 'rename', label: 'Rename', icon: 'edit', onSelect: () => (showRenameModal = true) },
+		{
+			id: 'copy-mac',
+			label: 'Copy MAC',
+			icon: 'copy',
+			disabled: !device.mac,
+			onSelect: copyMac
+		},
 		device.blocked
 			? { id: 'unblock', label: 'Unblock', icon: 'check', onSelect: handleUnblock }
-			: { id: 'block', label: 'Block', icon: 'x', danger: true, onSelect: handleBlock }
+			: { id: 'block', label: 'Block…', icon: 'lock', danger: true, onSelect: handleBlock }
 	]);
+
+	async function copyMac() {
+		if (!device.mac) return;
+		try {
+			await navigator.clipboard.writeText(device.mac);
+			uiStore.success(`Copied ${device.mac}`);
+		} catch {
+			uiStore.error('Could not copy the MAC address');
+		}
+	}
 
 	async function handleBlock() {
 		if (!device.id) return;
@@ -77,14 +96,13 @@
 		}
 	}
 
-	function handleRename() {
-		const newName = prompt('Enter new name:', device.nickname || device.hostname || '');
-		if (newName && device.id) {
-			devicesStore
-				.setNickname(device.id, newName)
-				.then(() => uiStore.success('Device renamed successfully.'))
-				.catch((error) => uiStore.error(error.message));
-		}
+	function handleRename(name: string) {
+		showRenameModal = false;
+		if (!device.id) return;
+		devicesStore
+			.setNickname(device.id, name)
+			.then(() => uiStore.success('Device renamed successfully.'))
+			.catch((error) => uiStore.error(error.message));
 	}
 </script>
 
@@ -92,7 +110,7 @@
 	label="Device actions"
 	items={menuItems}
 	disabled={loading}
-	triggerClass="btn btn-ghost btn-sm action-btn"
+	triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
 >
 	{#snippet trigger()}
 		{#if loading}
@@ -103,14 +121,15 @@
 	{/snippet}
 </Dropdown>
 
-<style>
-	:global(.action-btn) {
-		width: 32px;
-		height: 32px;
-		padding: 0;
-		font-size: 1.25rem;
-	}
+<RenameModal
+	open={showRenameModal}
+	title="Rename Device"
+	initialValue={device.nickname || device.hostname || ''}
+	onClose={() => (showRenameModal = false)}
+	onSubmit={handleRename}
+/>
 
+<style>
 	.loading-spinner {
 		width: 14px;
 		height: 14px;

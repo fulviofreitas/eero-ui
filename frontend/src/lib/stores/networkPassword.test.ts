@@ -1,6 +1,5 @@
 /**
- * Tests for the network password store (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 12).
+ * Tests for the network password store.
  *
  * Coverage:
  * - setPassword/clearPassword resolve with the backend's response

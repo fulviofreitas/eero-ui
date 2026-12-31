@@ -9,12 +9,15 @@
   confirmation before submitting.
 
   The eero-api SDK still has no whole-state DNS write (fulviofreitas/eero-api#127),
-  so the backend dispatches up to two SDK calls per submit - servers, then
-  caching - and each one independently reboots the mesh. One Save button
-  now sends one PUT either way; `buildCombinedUpdateRequest` (dns-form.ts)
-  only includes the half(s) that actually changed, and when BOTH changed
-  the confirm dialog says explicitly that this means two separate writes
-  and the network may restart more than once.
+  so the backend dispatches one SDK call per changed half (servers, caching), and each one
+  reboots the mesh. Settings-class rule: never two settings writes in one Save. When both
+  halves changed, Save is disabled with the reason, and "Discard changes" resets the form;
+  `buildCombinedUpdateRequest` (dns-form.ts) only ever carries the one half that changed.
+
+  Save opens a review dialog: one current -> new row per changed value, plus the restart
+  consequence. DNS stays outside the experimental-writes flag. Save is the only control that
+  writes, so it alone carries the "Restarts network" tag; the footer (Discard changes, Save)
+  shows only while the form has an unsaved change.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -32,6 +35,10 @@
 	} from '#lib/utils/dns-form.js';
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import Button from '$components/common/Button.svelte';
+	import Card from '$components/common/Card.svelte';
+	import ErrorState from '$components/common/ErrorState.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
+	import SettingRow from '$components/common/SettingRow.svelte';
 	import DnsProviderPicker from './DnsProviderPicker.svelte';
 
 	interface Props {
@@ -99,9 +106,22 @@
 	let valid = $derived(form ? formIsValid(form) : false);
 	let serversDirty = $derived(settings && form ? isFormDirty(settings, form) : false);
 	let cachingDirty = $derived(settings ? caching !== settings.caching : false);
-	// Enabled when servers are dirty+valid OR caching is dirty (plan § consistency pass) - an
-	// in-progress, not-yet-valid servers edit must never block an otherwise-ready caching save.
-	let canSave = $derived(((serversDirty && valid) || cachingDirty) && !dnsState.applying);
+	// Enabled when servers are dirty+valid OR caching is dirty - an
+	// in-progress, not-yet-valid servers edit must never block an otherwise-ready caching save -
+	// but never both at once: that would be two settings writes (two restarts) in one Save.
+	let bothDirty = $derived(serversDirty && valid && cachingDirty);
+	let canSave = $derived(
+		((serversDirty && valid) || cachingDirty) && !bothDirty && !dnsState.applying
+	);
+	let saveReason = $derived.by((): string | undefined => {
+		if (dnsState.applying) return 'Another change is being applied';
+		if (bothDirty) return 'Servers and caching changed: save them one at a time';
+		if (serversDirty && !valid && !cachingDirty) return 'Fix the highlighted servers first';
+		return undefined;
+	});
+
+	/** The Discard / Save footer shows only while there is an unsaved change to act on. */
+	let footerVisible = $derived(serversDirty || cachingDirty);
 
 	let selectedProviderName = $derived(getSelectedProviderName(form, settings?.providers ?? []));
 
@@ -141,33 +161,73 @@
 		dnsStore.fetchDns(networkId);
 	}
 
+	function modeLabel(mode: 'automatic' | 'custom'): string {
+		return mode === 'custom' ? 'Custom DNS' : 'ISP DNS (default)';
+	}
+
+	function serverList(state: DnsFormState, family: 'ipv4' | 'ipv6'): string {
+		if (state.mode !== 'custom') return 'From your provider';
+		const servers =
+			family === 'ipv4'
+				? [state.ipv4Primary, state.ipv4Secondary]
+				: [state.ipv6Primary, state.ipv6Secondary];
+		return servers.filter((s) => s.trim() !== '').join(', ');
+	}
+
+	/** One current -> new row per value this Save changes. */
+	function reviewChanges(): { label: string; current: string; next: string }[] {
+		if (!form || !settings) return [];
+		const rows: { label: string; current: string; next: string }[] = [];
+		if (serversDirty && valid) {
+			const loaded = formFromSettings(settings);
+			if (loaded.mode !== form.mode) {
+				rows.push({
+					label: 'DNS mode',
+					current: modeLabel(loaded.mode),
+					next: modeLabel(form.mode)
+				});
+			}
+			for (const family of ['ipv4', 'ipv6'] as const) {
+				const current = serverList(loaded, family);
+				const next = serverList(form, family);
+				if (current !== next) {
+					rows.push({ label: family === 'ipv4' ? 'IPv4 servers' : 'IPv6 servers', current, next });
+				}
+			}
+		} else if (cachingDirty) {
+			rows.push({
+				label: 'DNS caching',
+				current: settings.caching ? 'On' : 'Off',
+				next: caching ? 'On' : 'Off'
+			});
+		}
+		return rows;
+	}
+
 	function requestSave() {
 		if (!form || !canSave) return;
-
-		const both = serversDirty && valid && cachingDirty;
 
 		uiStore.confirm({
 			title: 'Apply DNS Settings?',
 			message: 'This change reboots every eero on this network to take effect.',
-			details: both
-				? [
-						'Servers and caching both changed - the backend applies them as two separate ' +
-							'DNS writes, so the network may restart more than once.',
-						'Every eero on this network will restart, and all connected devices will lose ' +
-							'internet access for a minute or two each time.',
-						'If you are connected to this network right now, you will lose your own ' +
-							'connection while it restarts.'
-					]
-				: [
-						'Every eero on this network will restart, and all connected devices will lose ' +
-							'internet access for a minute or two.',
-						'If you are connected to this network right now, you will lose your own ' +
-							'connection while it restarts.'
-					],
+			changes: reviewChanges(),
+			details: [
+				'Every eero on this network will restart, and all connected devices will lose ' +
+					'internet access for a short time.',
+				'If you are connected to this network right now, you will lose your own ' +
+					'connection while it restarts.'
+			],
 			confirmText: 'Apply & Restart Network',
 			danger: true,
 			onConfirm: submit
 		});
+	}
+
+	function discardChanges() {
+		if (!settings) return;
+		submitError = null;
+		form = formFromSettings(settings);
+		caching = settings.caching;
 	}
 
 	async function submit(): Promise<void> {
@@ -207,240 +267,174 @@
 	}
 </script>
 
-<section class="card info-card dns-card">
-	<h2>DNS Configuration</h2>
+{#snippet serverField(
+	id: string,
+	label: string,
+	key: 'ipv4Primary' | 'ipv4Secondary' | 'ipv6Primary' | 'ipv6Secondary',
+	placeholder: string
+)}
+	{#if form}
+		<div class="field">
+			<label class="field-label" for={id}>{label}</label>
+			<input
+				{id}
+				class="input mono"
+				type="text"
+				{placeholder}
+				aria-invalid={errors[key] ? 'true' : undefined}
+				aria-describedby={errors[key] ? `${id}-error` : undefined}
+				bind:value={form[key]}
+				disabled={dnsState.applying}
+			/>
+			{#if errors[key]}
+				<p class="field-error" id="{id}-error" role="alert">{errors[key]}</p>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
 
+<!-- The dirty-form footer shared with the other settings forms: why Save is disabled (if it
+     is), Discard changes, then the one "Restarts network" tag beside Save - the only control
+     here that writes. -->
+{#snippet dirtyFooter()}
+	{#if saveReason}
+		<span class="disabled-reason" id="dns-save-reason-{networkId}">{saveReason}</span>
+	{/if}
+	<Button type="button" variant="secondary" disabled={dnsState.applying} onclick={discardChanges}>
+		Discard changes
+	</Button>
+	<span class="row">
+		<SafetyTag kind="restarts" />
+		<Button
+			type="button"
+			variant="primary"
+			disabled={!canSave}
+			loading={dnsState.applying}
+			aria-describedby={saveReason ? `dns-save-reason-${networkId}` : undefined}
+			onclick={requestSave}
+		>
+			Save
+		</Button>
+	</span>
+{/snippet}
+
+<Card
+	title="DNS servers"
+	meta="Name servers and caching for every device on this network"
+	footer={settings && form && !justApplied && footerVisible ? dirtyFooter : undefined}
+>
 	{#if dnsState.loading && !settings}
 		<Skeleton variant="text" lines={4} />
 	{:else if dnsState.error && !settings}
-		<p class="text-danger text-sm">{dnsState.error}</p>
-		<Button type="button" onclick={handleRefresh}>Retry</Button>
+		<ErrorState compact message={dnsState.error} onRetry={handleRefresh} />
 	{:else if settings && form}
 		{#if justApplied}
-			<div class="dns-applying" role="status">
-				<strong>Applying — your network will restart shortly.</strong>
-				<p class="text-muted text-sm">
-					Eeros typically finish rebooting within a few minutes. This page will not update on its
-					own while the mesh is offline.
-				</p>
-				<Button type="button" onclick={handleRefresh}>Refresh Status</Button>
+			<div class="callout callout-warning" role="status">
+				<div>
+					<p class="callout-title">Applying — your network will restart shortly.</p>
+					<p>
+						Eeros typically finish restarting within a short time. This page will not update on its
+						own while the mesh is offline.
+					</p>
+					<Button variant="secondary" type="button" size="sm" onclick={handleRefresh}>
+						Refresh status
+					</Button>
+				</div>
 			</div>
 		{:else}
-			<div class="dns-mode-select" role="radiogroup" aria-label="DNS mode">
-				<label class="dns-radio">
-					<input
-						type="radio"
-						name="dns-mode-{networkId}"
-						checked={form.mode === 'automatic'}
-						disabled={dnsState.applying}
-						onchange={() => handleModeChange('automatic')}
-					/>
-					<span>ISP DNS (Default)</span>
-				</label>
-				<label class="dns-radio">
-					<input
-						type="radio"
-						name="dns-mode-{networkId}"
-						checked={form.mode === 'custom'}
-						disabled={dnsState.applying}
-						onchange={() => handleModeChange('custom')}
-					/>
-					<span>Custom DNS</span>
-				</label>
-			</div>
-
-			{#if form.mode === 'custom'}
-				{#if settings.providers.length > 0}
-					<div class="dns-field-group">
-						<span class="dns-field-label">Presets</span>
-						<DnsProviderPicker
-							providers={settings.providers}
-							selectedName={selectedProviderName}
+			<div class="stack">
+				<fieldset class="radio-cards">
+					<legend class="sr-only">DNS mode</legend>
+					<label class="radio-card check">
+						<input
+							type="radio"
+							name="dns-mode-{networkId}"
+							checked={form.mode === 'automatic'}
 							disabled={dnsState.applying}
-							onSelect={handleProviderSelect}
+							onchange={() => handleModeChange('automatic')}
 						/>
+						<span>ISP DNS (default)</span>
+					</label>
+					<label class="radio-card check">
+						<input
+							type="radio"
+							name="dns-mode-{networkId}"
+							checked={form.mode === 'custom'}
+							disabled={dnsState.applying}
+							onchange={() => handleModeChange('custom')}
+						/>
+						<span>Custom DNS</span>
+					</label>
+				</fieldset>
+
+				{#if form.mode === 'custom'}
+					{#if settings.providers.length > 0}
+						<div class="field">
+							<span class="field-label">Presets</span>
+							<DnsProviderPicker
+								providers={settings.providers}
+								selectedName={selectedProviderName}
+								disabled={dnsState.applying}
+								onSelect={handleProviderSelect}
+							/>
+						</div>
+					{/if}
+
+					<div class="form-grid">
+						{@render serverField('dns-ipv4-primary', 'IPv4 primary', 'ipv4Primary', '1.1.1.1')}
+						{@render serverField(
+							'dns-ipv4-secondary',
+							'IPv4 secondary',
+							'ipv4Secondary',
+							'1.0.0.1'
+						)}
+						{@render serverField(
+							'dns-ipv6-primary',
+							'IPv6 primary',
+							'ipv6Primary',
+							'2606:4700:4700::1111'
+						)}
+						{@render serverField(
+							'dns-ipv6-secondary',
+							'IPv6 secondary',
+							'ipv6Secondary',
+							'2606:4700:4700::1001'
+						)}
 					</div>
 				{/if}
 
-				<div class="dns-address-grid">
-					<div class="dns-field-group">
-						<label class="dns-field-label" for="dns-ipv4-primary">IPv4 Primary</label>
-						<input
-							id="dns-ipv4-primary"
-							class="input mono"
-							class:input-error={errors.ipv4Primary}
-							type="text"
-							placeholder="1.1.1.1"
-							bind:value={form.ipv4Primary}
-							disabled={dnsState.applying}
-						/>
-						{#if errors.ipv4Primary}
-							<span class="dns-field-error">{errors.ipv4Primary}</span>
-						{/if}
-					</div>
-
-					<div class="dns-field-group">
-						<label class="dns-field-label" for="dns-ipv4-secondary">IPv4 Secondary</label>
-						<input
-							id="dns-ipv4-secondary"
-							class="input mono"
-							class:input-error={errors.ipv4Secondary}
-							type="text"
-							placeholder="1.0.0.1"
-							bind:value={form.ipv4Secondary}
-							disabled={dnsState.applying}
-						/>
-						{#if errors.ipv4Secondary}
-							<span class="dns-field-error">{errors.ipv4Secondary}</span>
-						{/if}
-					</div>
-
-					<div class="dns-field-group">
-						<label class="dns-field-label" for="dns-ipv6-primary">IPv6 Primary</label>
-						<input
-							id="dns-ipv6-primary"
-							class="input mono"
-							class:input-error={errors.ipv6Primary}
-							type="text"
-							placeholder="2606:4700:4700::1111"
-							bind:value={form.ipv6Primary}
-							disabled={dnsState.applying}
-						/>
-						{#if errors.ipv6Primary}
-							<span class="dns-field-error">{errors.ipv6Primary}</span>
-						{/if}
-					</div>
-
-					<div class="dns-field-group">
-						<label class="dns-field-label" for="dns-ipv6-secondary">IPv6 Secondary</label>
-						<input
-							id="dns-ipv6-secondary"
-							class="input mono"
-							class:input-error={errors.ipv6Secondary}
-							type="text"
-							placeholder="2606:4700:4700::1001"
-							bind:value={form.ipv6Secondary}
-							disabled={dnsState.applying}
-						/>
-						{#if errors.ipv6Secondary}
-							<span class="dns-field-error">{errors.ipv6Secondary}</span>
-						{/if}
-					</div>
+				<div>
+					<SettingRow
+						label="DNS caching"
+						help="Answers repeat lookups from the eero instead of asking the servers again. Applies with Save."
+					>
+						{#snippet control(ctx)}
+							<input
+								class="switch"
+								type="checkbox"
+								role="switch"
+								aria-label="DNS caching"
+								aria-describedby={ctx.describedBy}
+								bind:checked={caching}
+								disabled={dnsState.applying}
+							/>
+						{/snippet}
+					</SettingRow>
 				</div>
-			{/if}
 
-			<label class="dns-toggle-row">
-				<input type="checkbox" bind:checked={caching} disabled={dnsState.applying} />
-				<span>DNS Caching</span>
-			</label>
+				{#if settings.parent_ips.length > 0}
+					<dl class="kv">
+						<div>
+							<dt>ISP upstream DNS</dt>
+							<dd class="mono">{settings.parent_ips.join(', ')}</dd>
+						</div>
+					</dl>
+				{/if}
 
-			{#if settings.parent_ips.length > 0}
-				<dl class="info-list dns-upstream">
-					<div class="info-row">
-						<dt>ISP Upstream DNS</dt>
-						<dd class="mono text-sm">{settings.parent_ips.join(', ')}</dd>
-					</div>
-				</dl>
-			{/if}
-
-			{#if submitError}
-				<p class="dns-submit-error" role="alert">{submitError}</p>
-			{/if}
-
-			<div class="dns-actions">
-				<Button
-					type="button"
-					variant="primary"
-					disabled={!canSave}
-					loading={dnsState.applying}
-					onclick={requestSave}
-				>
-					Save
-				</Button>
+				{#if submitError}
+					<p class="field-error" role="alert">{submitError}</p>
+				{/if}
 			</div>
 		{/if}
 	{/if}
-</section>
-
-<style>
-	.dns-card {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-	}
-
-	.dns-mode-select {
-		display: flex;
-		gap: var(--space-5);
-	}
-
-	.dns-toggle-row {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.875rem;
-		cursor: pointer;
-	}
-
-	.dns-radio {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		cursor: pointer;
-		font-size: 0.875rem;
-	}
-
-	.dns-field-group {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
-
-	.dns-field-label {
-		font-size: 0.8125rem;
-		color: var(--color-text-secondary);
-	}
-
-	.dns-address-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: var(--space-3);
-	}
-
-	.dns-field-error {
-		font-size: 0.75rem;
-		color: var(--color-danger);
-	}
-
-	.input-error {
-		border-color: var(--color-danger);
-	}
-
-	.dns-upstream {
-		padding-top: var(--space-2);
-		border-top: 1px solid var(--color-border-muted);
-	}
-
-	.dns-submit-error {
-		color: var(--color-danger);
-		background: var(--color-danger-bg);
-		border-radius: var(--radius-md);
-		padding: var(--space-2) var(--space-3);
-		font-size: 0.875rem;
-	}
-
-	.dns-actions {
-		display: flex;
-		justify-content: flex-end;
-	}
-
-	.dns-applying {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		align-items: flex-start;
-		padding: var(--space-3);
-		background: var(--color-warning-bg);
-		border-radius: var(--radius-md);
-	}
-</style>
+</Card>

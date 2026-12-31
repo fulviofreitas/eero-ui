@@ -1,8 +1,8 @@
 <!--
   ForwardModal
 
-  Create/edit form for a port forward (phase-6.0-revamp.md § 7 WP7, family
-  8). Shared between "Add Forward" and each row's "Edit" action - `forward`
+  Create/edit form for a port forward. Shared between "Add Forward" and each row's "Edit" action -
+  `forward`
   is `null` for create. Client-side validation mirrors the backend's own
   checks (`network-forms.ts`); the backend re-validates everything.
 -->
@@ -66,14 +66,14 @@
 	}
 </script>
 
-<Modal {open} title={forward ? 'Edit Forward' : 'Add Forward'} {onClose}>
+<Modal {open} title={forward ? 'Edit forward' : 'Add forward'} {onClose}>
 	<form onsubmit={handleSubmit}>
 		<div class="form-row">
 			<div>
-				<label class="modal-label" for="forward-client-port-input">Client Port</label>
+				<label class="field-label modal-label" for="forward-client-port-input">Client port</label>
 				<input
 					id="forward-client-port-input"
-					class="modal-input"
+					class="input modal-input"
 					type="number"
 					min="1"
 					max="65535"
@@ -82,10 +82,10 @@
 				/>
 			</div>
 			<div>
-				<label class="modal-label" for="forward-gateway-port-input">Gateway Port</label>
+				<label class="field-label modal-label" for="forward-gateway-port-input">Gateway port</label>
 				<input
 					id="forward-gateway-port-input"
-					class="modal-input"
+					class="input modal-input"
 					type="number"
 					min="1"
 					max="65535"
@@ -95,20 +95,20 @@
 			</div>
 		</div>
 
-		<label class="modal-label" for="forward-ip-input">IP (private IPv4)</label>
+		<label class="field-label modal-label" for="forward-ip-input">IP (private IPv4)</label>
 		<input
 			id="forward-ip-input"
-			class="modal-input"
+			class="input modal-input"
 			type="text"
 			placeholder="192.168.1.100"
 			bind:value={ip}
 			disabled={submitting}
 		/>
 
-		<label class="modal-label" for="forward-protocol-select">Protocol</label>
+		<label class="field-label modal-label" for="forward-protocol-select">Protocol</label>
 		<select
 			id="forward-protocol-select"
-			class="modal-input"
+			class="select modal-input"
 			bind:value={protocol}
 			disabled={submitting}
 		>
@@ -117,10 +117,12 @@
 			<option value="both">Both</option>
 		</select>
 
-		<label class="modal-label" for="forward-description-input">Description (optional)</label>
+		<label class="field-label modal-label" for="forward-description-input">
+			Description (optional)
+		</label>
 		<input
 			id="forward-description-input"
-			class="modal-input"
+			class="input modal-input"
 			type="text"
 			maxlength="64"
 			bind:value={description}
@@ -133,7 +135,9 @@
 		</label>
 
 		<div class="modal-actions">
-			<Button type="button" onclick={onClose} disabled={submitting}>Cancel</Button>
+			<Button variant="secondary" type="button" onclick={onClose} disabled={submitting}>
+				Cancel
+			</Button>
 			<Button type="submit" variant="primary" disabled={!valid} loading={submitting}>Save</Button>
 		</div>
 	</form>
@@ -142,29 +146,11 @@
 <style>
 	.modal-label {
 		display: block;
-		font-size: 0.875rem;
-		color: var(--color-text-secondary);
 		margin-bottom: var(--space-2);
 	}
 
 	.modal-input {
-		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-		box-sizing: border-box;
 		margin-bottom: var(--space-4);
-	}
-
-	.modal-input:focus {
-		border-color: var(--color-accent);
-	}
-
-	.modal-input:focus-visible {
-		box-shadow: var(--focus-ring);
 	}
 
 	.form-row {

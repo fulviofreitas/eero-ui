@@ -1,37 +1,55 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import ErrorState from '$components/common/ErrorState.svelte';
+	import Button from '$components/common/Button.svelte';
+	import Icon from '$components/common/Icon.svelte';
+	import { isAuthenticated } from '$stores';
 
+	let notFound = $derived(page.status === 404);
+	let title = $derived(notFound ? 'Page not found' : 'Something went wrong');
 	let message = $derived(page.error?.message || 'Something went wrong.');
+
+	// The search box lives in the layout's command palette, which opens on Ctrl/⌘+K.
+	function openSearch() {
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, metaKey: true }));
+	}
 </script>
 
 <!--
-  Error boundary (WP5 A14)
+  Error boundary
 
-  SvelteKit's default unstyled "500"/"404" text page, wrapped in the same ErrorState component
-  used for inline data-fetch failures elsewhere, so a routing/load error looks like the rest of
-  the app instead of a bare browser-default page.
+  A routing or load error rendered inside the app shell as one card: what happened, the status
+  code, and the ways back (dashboard, search).
 -->
-<svelte:head><title>Error | Eero Dashboard</title></svelte:head>
+<svelte:head><title>{title} | Eero Dashboard</title></svelte:head>
 
-<div class="error-page">
-	<div>
-		<h1 class="sr-only">Error {page.status}</h1>
-		<ErrorState message="{page.status}: {message}" />
-		<p class="error-back"><a href="/">Back to dashboard</a></p>
+<section class="card" aria-labelledby="error-title">
+	<div class="state error-state">
+		<span class="icon-wrap"><Icon name={notFound ? 'search' : 'alert-triangle'} size={20} /></span>
+		<h1 class="t-page-title" id="error-title">{title}</h1>
+		{#if notFound}
+			<p class="state-body">
+				There is nothing at <code class="mono">{page.url.pathname}</code>. It may have moved, or the
+				link is mistyped.
+			</p>
+		{:else}
+			<p class="state-body">{message}</p>
+		{/if}
+		<p class="state-body">Error {page.status}</p>
+		<div class="row">
+			<Button variant="primary" icon="dashboard" href="/">Back to dashboard</Button>
+			{#if $isAuthenticated}
+				<Button variant="secondary" icon="search" onclick={openSearch}>Search</Button>
+			{/if}
+		</div>
 	</div>
-</div>
+</section>
 
 <style>
-	.error-page {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 60vh;
+	.error-state {
+		padding: var(--space-12) var(--space-4);
 	}
 
-	.error-back {
-		text-align: center;
-		margin-top: var(--space-4);
+	.error-state h1 {
+		color: var(--color-text-primary);
 	}
 </style>

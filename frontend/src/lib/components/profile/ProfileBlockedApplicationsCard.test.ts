@@ -1,9 +1,9 @@
 /**
- * Tests for ProfileBlockedApplicationsCard (phase-6.0-revamp.md § 7 WP7,
- * family 10).
+ * Tests for ProfileBlockedApplicationsCard.
  *
  * Coverage:
  * - loads and renders blocked applications on mount
+ * - a long list shows the first 12 chips and a "Show all (N)" disclosure
  * - a 402 renders the premium upsell note, not an error
  * - gate-off hides the add/remove controls
  * - gate-on: blocking an application goes through ConfirmDialog naming
@@ -46,6 +46,38 @@ describe('ProfileBlockedApplicationsCard', () => {
 		render(ProfileBlockedApplicationsCard, { props: { profileId: 'profile-1' } });
 
 		await waitFor(() => expect(screen.getByText('com.example.app')).toBeInTheDocument());
+	});
+
+	it('bounds a long list to 12 chips behind a "Show all (N)" disclosure', async () => {
+		const apps = Array.from({ length: 72 }, (_, i) => `app.${String(i).padStart(2, '0')}`);
+		server.use(
+			http.get('/api/profiles/:profileId/blocked-applications', () =>
+				HttpResponse.json({ applications: apps })
+			)
+		);
+
+		const { container } = render(ProfileBlockedApplicationsCard, {
+			props: { profileId: 'profile-1' }
+		});
+
+		const toggle = await screen.findByRole('button', { name: 'Show all (72)' });
+		expect(screen.getByText('72 apps')).toBeInTheDocument();
+		expect(container.querySelectorAll('.chip')).toHaveLength(12);
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+		await fireEvent.click(toggle);
+		expect(container.querySelectorAll('.chip')).toHaveLength(72);
+		const fewer = screen.getByRole('button', { name: 'Show fewer' });
+		expect(fewer).toHaveAttribute('aria-expanded', 'true');
+
+		await fireEvent.click(fewer);
+		expect(container.querySelectorAll('.chip')).toHaveLength(12);
+	});
+
+	it('shows no disclosure for a short list', async () => {
+		render(ProfileBlockedApplicationsCard, { props: { profileId: 'profile-1' } });
+		await waitFor(() => expect(screen.getByText('com.example.app')).toBeInTheDocument());
+		expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
 	});
 
 	it('renders the premium upsell note — not an error — on a 402', async () => {

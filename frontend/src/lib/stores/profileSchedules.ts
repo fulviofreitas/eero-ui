@@ -1,22 +1,25 @@
 /**
  * Profile Schedules Store
  *
- * A profile's scheduled pauses (phase-6.0-revamp.md § 7 WP7, family 1):
+ * A profile's scheduled pauses:
  * `GET/POST/DELETE /profiles/{id}/schedules`, `PUT/DELETE
  * /profiles/{id}/schedules/{schedule_id}`, `POST /profiles/{id}/bedtime`.
  *
- * The list itself is a verified read. Every write (create/update/delete/
- * clear/bedtime) is an unverified, non-settings write (plan § 5): pessimistic
- * (no optimistic flip - the UI shows a per-row/per-action `applying` state
- * and waits for the read-back), gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`
- * server-side, and never retried (`client.ts` passes `retries: 0`). The
- * caller (the card component) is responsible for the `ConfirmDialog` naming
- * "not verified end-to-end" - this store only performs the write and
- * refreshes the list from the read-back.
+ * The list itself is a verified read. Create/delete/clear/bedtime are
+ * verified upstream (eero-api 8.4.4) and no longer gated server-side;
+ * `update` stays unverified and behind `EERO_DASHBOARD_EXPERIMENTAL_WRITES`.
+ * All writes are pessimistic (no optimistic flip - the UI shows a
+ * per-row/per-action `applying` state and waits for the read-back) and never
+ * retried (`client.ts` passes `retries: 0`). Days are capitalised
+ * (`Monday`..`Sunday`) end to end; incoming days are normalised
+ * case-insensitively. This store only performs the write and refreshes the
+ * list; the caller refreshes the profile itself (its `schedule` array is the
+ * source of truth).
  */
 
 import { writable } from 'svelte/store';
 import { api } from '$api/client';
+import { normalizeScheduleDays } from '#lib/utils/schedule-days.js';
 import type {
 	BedtimeCreateRequest,
 	ProfileSchedule,
@@ -48,7 +51,9 @@ function createProfileSchedulesStore() {
 		async fetch(profileId: string): Promise<void> {
 			update((s) => ({ ...s, loading: true, error: null }));
 			try {
-				const schedules = await api.profiles.getSchedules(profileId);
+				const fetched = await api.profiles.getSchedules(profileId);
+				// Old cached/lowercase data must still tick the right day boxes.
+				const schedules = fetched.map((sch) => ({ ...sch, days: normalizeScheduleDays(sch.days) }));
 				update((s) => ({ ...s, schedules, loading: false }));
 			} catch (error) {
 				update((s) => ({

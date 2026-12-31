@@ -1,5 +1,5 @@
 /**
- * Tests for NotificationsCard (phase-6.0-revamp.md § 7 WP6, deliverable 13).
+ * Tests for NotificationsCard.
  *
  * Coverage:
  * - loads and renders settings (disabled), unread flag and history on mount
@@ -48,9 +48,9 @@ describe('NotificationsCard', () => {
 	it('loads and renders settings (disabled), unread flag and history on mount', async () => {
 		render(NotificationsCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getByText('device_connected')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Device connects')).toBeInTheDocument());
 		expect(screen.getByText('Unread notifications')).toBeInTheDocument();
-		const checkbox = screen.getByLabelText('device_connected') as HTMLInputElement;
+		const checkbox = screen.getByLabelText('Device connects') as HTMLInputElement;
 		expect(checkbox.disabled).toBe(true);
 		expect(checkbox.checked).toBe(true);
 		expect(screen.getByText('New device connected')).toBeInTheDocument();
@@ -99,6 +99,7 @@ describe('NotificationsCard', () => {
 
 		render(NotificationsCard, { props: { networkId: 'network-123' } });
 		await waitFor(() => expect(screen.getByText('newer')).toBeInTheDocument());
+		expect(screen.queryByText('2026-01-02T00:00:00Z')).not.toBeInTheDocument();
 
 		await fireEvent.click(screen.getByRole('button', { name: /load older/i }));
 
@@ -106,18 +107,18 @@ describe('NotificationsCard', () => {
 		expect(seenTimestamp).toBe('2026-01-01T00:00:00Z');
 	});
 
-	it('keeps the checkbox disabled and hides "Mark All Read" when the gate is off', async () => {
+	it('keeps the checkbox disabled and hides "Mark all read" when the gate is off', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 
 		render(NotificationsCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getByText('device_connected')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Device connects')).toBeInTheDocument());
 
-		const checkbox = screen.getByLabelText('device_connected') as HTMLInputElement;
+		const checkbox = screen.getByLabelText('Device connects') as HTMLInputElement;
 		expect(checkbox.disabled).toBe(true);
-		expect(screen.queryByRole('button', { name: 'Mark All Read' })).not.toBeInTheDocument();
-		expect(screen.getAllByRole('note').length).toBeGreaterThan(0);
+		expect(screen.queryByRole('button', { name: 'Mark all read' })).not.toBeInTheDocument();
+		expect(screen.getAllByText('Disabled by operator').length).toBeGreaterThan(0);
 	});
 
 	it('gate-on: toggling a setting goes through ConfirmDialog naming "not verified end-to-end"', async () => {
@@ -125,7 +126,7 @@ describe('NotificationsCard', () => {
 		await entitlementsStore.fetch('network-123');
 
 		render(NotificationsCard, { props: { networkId: 'network-123' } });
-		await waitFor(() => expect(screen.getByText('device_connected')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Device connects')).toBeInTheDocument());
 
 		let putCalls = 0;
 		server.use(
@@ -135,7 +136,7 @@ describe('NotificationsCard', () => {
 			})
 		);
 
-		const checkbox = screen.getByLabelText('device_connected') as HTMLInputElement;
+		const checkbox = screen.getByLabelText('Device connects') as HTMLInputElement;
 		expect(checkbox.disabled).toBe(false);
 		await fireEvent.click(checkbox);
 
@@ -152,7 +153,7 @@ describe('NotificationsCard', () => {
 		await entitlementsStore.fetch('network-123');
 
 		render(NotificationsCard, { props: { networkId: 'network-123' } });
-		await waitFor(() => expect(screen.getByText('device_connected')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Device connects')).toBeInTheDocument());
 
 		server.use(
 			http.put('/api/networks/:networkId/notifications', () =>
@@ -160,7 +161,7 @@ describe('NotificationsCard', () => {
 			)
 		);
 
-		const checkbox = screen.getByLabelText('device_connected') as HTMLInputElement;
+		const checkbox = screen.getByLabelText('Device connects') as HTMLInputElement;
 		await fireEvent.click(checkbox);
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
@@ -179,11 +180,11 @@ describe('NotificationsCard', () => {
 		await entitlementsStore.fetch('network-123');
 
 		render(NotificationsCard, { props: { networkId: 'network-123' } });
-		await waitFor(() => expect(screen.getByText('device_connected')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Device connects')).toBeInTheDocument());
 
 		const updateSpy = vi.spyOn(notificationsStore, 'updateSettings').mockResolvedValue(false);
 
-		const checkbox = screen.getByLabelText('device_connected') as HTMLInputElement;
+		const checkbox = screen.getByLabelText('Device connects') as HTMLInputElement;
 		await fireEvent.click(checkbox);
 		const dialog = get(confirmDialog);
 		const infoSpy = vi.spyOn(uiStore, 'info');
@@ -204,7 +205,7 @@ describe('NotificationsCard', () => {
 		await entitlementsStore.fetch('network-123');
 
 		render(NotificationsCard, { props: { networkId: 'network-123' } });
-		await waitFor(() => expect(screen.getByText('device_connected')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Device connects')).toBeInTheDocument());
 
 		server.use(
 			http.put('/api/networks/:networkId/notifications', () =>
@@ -212,7 +213,7 @@ describe('NotificationsCard', () => {
 			)
 		);
 
-		const checkbox = screen.getByLabelText('device_connected') as HTMLInputElement;
+		const checkbox = screen.getByLabelText('Device connects') as HTMLInputElement;
 		await fireEvent.click(checkbox);
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
@@ -221,6 +222,58 @@ describe('NotificationsCard', () => {
 		// The revision-keyed `{#each}` block (notifications.ts) replaces the `<input>` node on
 		// every attempt to force a fresh `checked` sync, so re-query rather than reuse the
 		// pre-click element reference.
-		expect((screen.getByLabelText('device_connected') as HTMLInputElement).checked).toBe(true);
+		expect((screen.getByLabelText('Device connects') as HTMLInputElement).checked).toBe(true);
+	});
+
+	it('offers "Mark all read" only while something is unread', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		server.use(
+			http.get('/api/networks/:networkId/notifications', () =>
+				HttpResponse.json({ settings: { device_connected: true }, has_unread: false })
+			)
+		);
+
+		render(NotificationsCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('All caught up')).toBeInTheDocument());
+		expect(screen.queryByRole('button', { name: 'Mark all read' })).not.toBeInTheDocument();
+	});
+
+	it('gate-on with unread notifications offers "Mark all read"', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		render(NotificationsCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Unread notifications')).toBeInTheDocument());
+		expect(screen.getByRole('button', { name: 'Mark all read' })).toBeInTheDocument();
+	});
+
+	it('names settings for people, never by raw key, and splits settings and history into cards', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/notifications', () =>
+				HttpResponse.json({
+					settings: {
+						'device.new': true,
+						'network.scheduledupdate.latenotification': false,
+						'premium.activity.monthlyReport': true
+					},
+					has_unread: false
+				})
+			)
+		);
+
+		render(NotificationsCard, { props: { networkId: 'network-123' } });
+
+		await waitFor(() => expect(screen.getByText('New device joins')).toBeInTheDocument());
+		expect(screen.getByText('A device joins this network for the first time.')).toBeInTheDocument();
+		expect(screen.getByText('Scheduled update: final notice')).toBeInTheDocument();
+		expect(screen.getByText('Premium activity monthly report')).toBeInTheDocument();
+		expect(screen.queryByText(/device\.new/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/latenotification/i)).not.toBeInTheDocument();
+
+		expect(screen.getByRole('heading', { name: 'Notifications' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Notification history' })).toBeInTheDocument();
+		expect(document.querySelector('.t-eyebrow')).toBeNull();
 	});
 });

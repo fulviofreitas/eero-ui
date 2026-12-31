@@ -6,6 +6,8 @@
 *.md
 !README.md
 LICENSE
+# Starlight docs site (its node_modules, dist/ and .astro/ included); never part of the image
+docs/
 
 # IDE
 .cursor

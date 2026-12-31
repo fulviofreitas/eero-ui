@@ -1,6 +1,5 @@
 /**
- * Tests for the profile schedules store (phase-6.0-revamp.md § 7 WP7,
- * family 1).
+ * Tests for the profile schedules store.
  *
  * Coverage:
  * - fetch loads the schedule list
@@ -20,7 +19,7 @@ import { http, HttpResponse } from 'msw';
 const SCHEDULE: import('$api/types').ProfileSchedule = {
 	id: 'sched-1',
 	name: 'School nights',
-	days: ['monday', 'tuesday'],
+	days: ['Monday', 'Tuesday'],
 	start: '20:00',
 	end: '07:00',
 	enabled: true
@@ -62,7 +61,7 @@ describe('profileSchedulesStore', () => {
 
 			const promise = profileSchedulesStore.create('profile-1', {
 				name: 'School nights',
-				days: ['monday'],
+				days: ['Monday'],
 				start: '20:00',
 				end: '07:00'
 			});
@@ -88,7 +87,7 @@ describe('profileSchedulesStore', () => {
 			await expect(
 				profileSchedulesStore.create('profile-1', {
 					name: '',
-					days: ['monday'],
+					days: ['Monday'],
 					start: '20:00',
 					end: '07:00'
 				})
@@ -114,7 +113,7 @@ describe('profileSchedulesStore', () => {
 			await expect(
 				profileSchedulesStore.create('profile-1', {
 					name: 'x',
-					days: ['monday'],
+					days: ['Monday'],
 					start: '20:00',
 					end: '07:00'
 				})

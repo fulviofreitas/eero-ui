@@ -6,6 +6,172 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [7.3.0](https://github.com/fulviofreitas/eero-ui/compare/v7.2.1...v7.3.0) (2026-12-22)
+
+### ✨ Features
+
+* **eeros:** show each eero's upstream and draw real mesh links ([#569](https://github.com/fulviofreitas/eero-ui/issues/569)) ([381f3ea](https://github.com/fulviofreitas/eero-ui/commit/381f3ea9597715645a177c37a690d2330eda5a94)), closes [#82](https://github.com/fulviofreitas/eero-ui/issues/82)
+
+## [7.2.1](https://github.com/fulviofreitas/eero-ui/compare/v7.2.0...v7.2.1) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* **profiles:** show device IP addresses on the profile page ([#553](https://github.com/fulviofreitas/eero-ui/issues/553)) ([e22b3c9](https://github.com/fulviofreitas/eero-ui/commit/e22b3c948f0120ead96fecefff9d603ee8536958))
+
+## [7.2.0](https://github.com/fulviofreitas/eero-ui/compare/v7.1.1...v7.2.0) (2026-12-07)
+
+### ✨ Features
+
+* **devices:** move devices between profiles and reserve a device's IP ([#542](https://github.com/fulviofreitas/eero-ui/issues/542)) ([24cb1cf](https://github.com/fulviofreitas/eero-ui/commit/24cb1cf10c391f03f7672888189263de40086506))
+
+### 📚 Documentation
+
+* add documentation site and retire the wiki ([c814b93](https://github.com/fulviofreitas/eero-ui/commit/c814b93cb07c0f832a4b1a7940c009ecc40fea28))
+
+## [7.1.1](https://github.com/fulviofreitas/eero-ui/compare/v7.1.0...v7.1.1) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* **dns:** show the ISP upstream DNS again in every DNS mode ([#538](https://github.com/fulviofreitas/eero-ui/issues/538)) ([f449c14](https://github.com/fulviofreitas/eero-ui/commit/f449c14e70555a8ae31082e380a316c730235cbc))
+
+## [7.1.0](https://github.com/fulviofreitas/eero-ui/compare/v7.0.4...v7.1.0) (2026-12-04)
+
+### ✨ Features
+
+* polish the Wi-Fi, DNS, access, roaming and overview sections ([#535](https://github.com/fulviofreitas/eero-ui/issues/535)) ([136f3ce](https://github.com/fulviofreitas/eero-ui/commit/136f3ce6a276f4b8d87ea5a9155d336f91afb8a8))
+
+## [7.0.4](https://github.com/fulviofreitas/eero-ui/compare/v7.0.3...v7.0.4) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* **docker:** install the locked backend dependencies ([#536](https://github.com/fulviofreitas/eero-ui/issues/536)) ([c5958a8](https://github.com/fulviofreitas/eero-ui/commit/c5958a824310601bbf70384fbe90cc95d3b7d72f))
+
+## [7.0.3](https://github.com/fulviofreitas/eero-ui/compare/v7.0.2...v7.0.3) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* **network:** show WAN type as a setting, not a read-only value ([#533](https://github.com/fulviofreitas/eero-ui/issues/533)) ([60da79d](https://github.com/fulviofreitas/eero-ui/commit/60da79d4fc49fa310dca1115c92e0b08a2f084a8))
+
+## [7.0.2](https://github.com/fulviofreitas/eero-ui/compare/v7.0.1...v7.0.2) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* **network:** move DHCP & NAT to LAN & DHCP and show the WAN type under Internet & WAN ([#532](https://github.com/fulviofreitas/eero-ui/issues/532)) ([c32fb29](https://github.com/fulviofreitas/eero-ui/commit/c32fb290a35ac663ea00caf68de5c3124d4d90b5))
+
+### 📚 Documentation
+
+* update README, wiki and screenshots for the new UI ([#530](https://github.com/fulviofreitas/eero-ui/issues/530)) ([2a35aa3](https://github.com/fulviofreitas/eero-ui/commit/2a35aa38bd92d0c6c96dd1191070a52c68f46b8a))
+
+## [7.0.1](https://github.com/fulviofreitas/eero-ui/compare/v7.0.0...v7.0.1) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* **ui:** make every page consistent with the design system ([#531](https://github.com/fulviofreitas/eero-ui/issues/531)) ([eee0287](https://github.com/fulviofreitas/eero-ui/commit/eee0287459e1a2e74f36bd46ee8ef47e670129fd))
+
+## [7.0.0](https://github.com/fulviofreitas/eero-ui/compare/v6.10.1...v7.0.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** standardise every page on one design system (#528)
+
+### ✨ Features
+
+* **ui:** standardise every page on one design system ([#528](https://github.com/fulviofreitas/eero-ui/issues/528)) ([8b4ca92](https://github.com/fulviofreitas/eero-ui/commit/8b4ca92efba2da6c2e6d615dc270835ea7669fa0))
+
+## [6.10.1](https://github.com/fulviofreitas/eero-ui/compare/v6.10.0...v6.10.1) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* **deps-dev:** bump cross-spawn from 7.0.6 to 7.1.2 in /frontend ([#520](https://github.com/fulviofreitas/eero-ui/issues/520)) ([f914cf3](https://github.com/fulviofreitas/eero-ui/commit/f914cf37dc4f4c0347dbdd8075c87f5b8d5f9b5b))
+
+## [6.10.0](https://github.com/fulviofreitas/eero-ui/compare/v6.9.0...v6.10.0) (2026-12-04)
+
+### ✨ Features
+
+* **deps:** adopt eero-api 8.5.3 ([#527](https://github.com/fulviofreitas/eero-ui/issues/527)) ([f8bf2c1](https://github.com/fulviofreitas/eero-ui/commit/f8bf2c1d113b72c40174a62de71b03447acc5cd1))
+
+## [6.9.0](https://github.com/fulviofreitas/eero-ui/compare/v6.8.6...v6.9.0) (2026-12-03)
+
+### ✨ Features
+
+* **deps:** adopt eero-api 8.5.2 ([#519](https://github.com/fulviofreitas/eero-ui/issues/519)) ([a507151](https://github.com/fulviofreitas/eero-ui/commit/a5071511ce91820fc851f854b3be0aac99300f22))
+
+## [6.8.6](https://github.com/fulviofreitas/eero-ui/compare/v6.8.5...v6.8.6) (2026-11-20)
+
+### 🐛 Bug Fixes
+
+* **deps:** bundle xyflow 2, jest-dom 8 and npm minor/patch updates ([#503](https://github.com/fulviofreitas/eero-ui/issues/503)) ([48591e9](https://github.com/fulviofreitas/eero-ui/commit/48591e9bdf5aeb6a5c70292fbd8149a6c21b66b1)), closes [#498](https://github.com/fulviofreitas/eero-ui/issues/498) [#499](https://github.com/fulviofreitas/eero-ui/issues/499) [#500](https://github.com/fulviofreitas/eero-ui/issues/500) [#499](https://github.com/fulviofreitas/eero-ui/issues/499) [#498](https://github.com/fulviofreitas/eero-ui/issues/498) [#499](https://github.com/fulviofreitas/eero-ui/issues/499) [#500](https://github.com/fulviofreitas/eero-ui/issues/500)
+
+## [6.8.5](https://github.com/fulviofreitas/eero-ui/compare/v6.8.4...v6.8.5) (2026-11-20)
+
+### 🐛 Bug Fixes
+
+* **networks:** fall back to raw id when network url is missing ([#502](https://github.com/fulviofreitas/eero-ui/issues/502)) ([6d514d8](https://github.com/fulviofreitas/eero-ui/commit/6d514d80dc684a083900ac142f4eb1eb48efdf84)), closes [#501](https://github.com/fulviofreitas/eero-ui/issues/501)
+
+## [6.8.4](https://github.com/fulviofreitas/eero-ui/compare/v6.8.3...v6.8.4) (2026-11-03)
+
+### 🐛 Bug Fixes
+
+* **test:** wait for palette store fetches to settle before a test ends ([ac23f7f](https://github.com/fulviofreitas/eero-ui/commit/ac23f7f41c79a0b4e648e51c1995899776c903af))
+
+## [6.8.3](https://github.com/fulviofreitas/eero-ui/compare/v6.8.2...v6.8.3) (2026-10-29)
+
+### 🐛 Bug Fixes
+
+* **deps:** bump certifi from 2026.1.4 to 2026.10.18 in /backend ([#467](https://github.com/fulviofreitas/eero-ui/issues/467)) ([b32e5da](https://github.com/fulviofreitas/eero-ui/commit/b32e5da0fd2fd766ef0a83868d1a13fca859f20a))
+
+## [6.8.2](https://github.com/fulviofreitas/eero-ui/compare/v6.8.1...v6.8.2) (2026-10-29)
+
+### 🐛 Bug Fixes
+
+* **deps-dev:** bump black from 26.3.1 to 26.10.1 in /backend ([#471](https://github.com/fulviofreitas/eero-ui/issues/471)) ([fc22491](https://github.com/fulviofreitas/eero-ui/commit/fc22491f00fdffe62a1d642ec52978f67f70edaa))
+
+## [6.8.1](https://github.com/fulviofreitas/eero-ui/compare/v6.8.0...v6.8.1) (2026-10-20)
+
+### 🐛 Bug Fixes
+
+* **deps:** bump aiohttp from 3.14.3 to 3.14.4 in /backend ([#460](https://github.com/fulviofreitas/eero-ui/issues/460)) ([73ba5b9](https://github.com/fulviofreitas/eero-ui/commit/73ba5b989921e7836e9e04ef090804ac05218ddd))
+
+## [6.8.0](https://github.com/fulviofreitas/eero-ui/compare/v6.7.0...v6.8.0) (2026-10-20)
+
+### ✨ Features
+
+* **ui:** rename everything through one shared modal form ([#464](https://github.com/fulviofreitas/eero-ui/issues/464)) ([75e7fb6](https://github.com/fulviofreitas/eero-ui/commit/75e7fb655eb42914940b1240c81190b901c61f55))
+
+## [6.7.0](https://github.com/fulviofreitas/eero-ui/compare/v6.6.0...v6.7.0) (2026-10-20)
+
+### ✨ Features
+
+* **metrics:** WAN throughput gauges no longer need the experimental-writes flag ([#463](https://github.com/fulviofreitas/eero-ui/issues/463)) ([015b7e8](https://github.com/fulviofreitas/eero-ui/commit/015b7e86f5908a321eb5821401fefc177da4f82a)), closes [#458](https://github.com/fulviofreitas/eero-ui/issues/458)
+
+## [6.6.0](https://github.com/fulviofreitas/eero-ui/compare/v6.5.0...v6.6.0) (2026-10-20)
+
+### ✨ Features
+
+* **deps:** require eero-api 8.4.1 ([#461](https://github.com/fulviofreitas/eero-ui/issues/461)) ([0f7ac46](https://github.com/fulviofreitas/eero-ui/commit/0f7ac4627584e5667a40aee3ceeb5702da37d211)), closes [#458](https://github.com/fulviofreitas/eero-ui/issues/458)
+
+## [6.5.0](https://github.com/fulviofreitas/eero-ui/compare/v6.4.0...v6.5.0) (2026-10-19)
+
+### ✨ Features
+
+* **metrics:** live WAN throughput gauges and network card, flag-gated ([#459](https://github.com/fulviofreitas/eero-ui/issues/459)) ([c368808](https://github.com/fulviofreitas/eero-ui/commit/c36880855ecdcdb296b2c8fa8f63a836611fa2fe)), closes [#456](https://github.com/fulviofreitas/eero-ui/issues/456) [#456](https://github.com/fulviofreitas/eero-ui/issues/456) [#458](https://github.com/fulviofreitas/eero-ui/issues/458)
+
+## [6.4.0](https://github.com/fulviofreitas/eero-ui/compare/v6.3.0...v6.4.0) (2026-10-19)
+
+### ✨ Features
+
+* **deps:** update eero-api to 8.4.0 ([#457](https://github.com/fulviofreitas/eero-ui/issues/457)) ([e524b60](https://github.com/fulviofreitas/eero-ui/commit/e524b6072e1d20c69d500b289939559d4935f691))
+
+## [6.3.0](https://github.com/fulviofreitas/eero-ui/compare/v6.2.0...v6.3.0) (2026-10-13)
+
+### ✨ Features
+
+* **topology:** group clients into wired and wireless per eero ([#448](https://github.com/fulviofreitas/eero-ui/issues/448)) ([1e1eee2](https://github.com/fulviofreitas/eero-ui/commit/1e1eee2949a59895ce6aee8d088358e01c7d72e3))
+
+### 📚 Documentation
+
+* **wiki:** list block device as verified in Roadmap and Troubleshooting ([a9a7735](https://github.com/fulviofreitas/eero-ui/commit/a9a7735ce05655e0b764b13352d83785a293f3c0))
+
 ## [6.2.0](https://github.com/fulviofreitas/eero-ui/compare/v6.1.5...v6.2.0) (2026-10-12)
 
 ### ✨ Features

@@ -10,7 +10,7 @@
  * Guards against out-of-order responses: `setRange`/`fetch` can be called in
  * quick succession (e.g. a user clicking through ranges), and a slow older
  * request must never overwrite a newer one's result. A monotonically
- * increasing request token, checked before each response is applied, makes
+ * increasing request sequence number, checked before each response is applied, makes
  * only the most recently *issued* request's response ever win.
  */
 
@@ -55,7 +55,7 @@ const initialState: RoamingState = {
 	lastUpdated: null
 };
 
-/** Range options for `TimeRangeSelector` (WP4 consumes this directly). */
+/** Range options for `TimeRangeSelector`, passed to it directly. */
 export const ROAMING_RANGE_OPTIONS: { value: RoamingRange; label: string }[] = [
 	{ value: '1h', label: '1h' },
 	{ value: '6h', label: '6h' },
@@ -66,9 +66,9 @@ export const ROAMING_RANGE_OPTIONS: { value: RoamingRange; label: string }[] = [
 function createRoamingStore() {
 	const { subscribe, set, update } = writable<RoamingState>(initialState);
 
-	// Bumped on every `fetch` call; a response is only applied if its token is
-	// still the latest one issued by the time it resolves.
-	let requestToken = 0;
+	// Bumped on every `fetch` call; a response is only applied if its sequence
+	// number is still the latest one issued by the time it resolves.
+	let requestSeq = 0;
 
 	const storeApi = {
 		subscribe,
@@ -86,7 +86,7 @@ function createRoamingStore() {
 		 * retry) keeps the stale `data` in place to avoid a flicker.
 		 */
 		async fetch(networkId: string, opts: RoamingFetchOptions = {}): Promise<void> {
-			const token = ++requestToken;
+			const seq = ++requestSeq;
 
 			const current = get({ subscribe });
 			const range = opts.range ?? current.range;
@@ -111,7 +111,7 @@ function createRoamingStore() {
 
 			try {
 				const data = await api.metrics.roaming(networkId, range, deviceId ?? undefined);
-				if (token !== requestToken) {
+				if (seq < requestSeq) {
 					// A newer request has since been issued - discard this result.
 					return;
 				}
@@ -126,7 +126,7 @@ function createRoamingStore() {
 					...(deviceId == null ? { leaderboard: data.top_roamers } : {})
 				}));
 			} catch (error) {
-				if (token !== requestToken) {
+				if (seq < requestSeq) {
 					return;
 				}
 				update((s) => ({ ...s, loading: false, error: messageFor(error) }));
@@ -145,7 +145,7 @@ function createRoamingStore() {
 
 		/** Clear store (e.g. on network switch / logout). */
 		clear(): void {
-			requestToken += 1;
+			requestSeq += 1;
 			set(initialState);
 		}
 	};

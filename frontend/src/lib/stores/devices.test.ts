@@ -3,7 +3,7 @@
  *
  * Tests cover:
  * - assignToProfile: optimistic update, success, rollback on failure
- * - blockDevice: PESSIMISTIC (Unverified, plan § 5) - no optimistic flip,
+ * - blockDevice: PESSIMISTIC - no optimistic flip,
  *   422 (no known MAC) surfaces a usable message, and writes never retry
  * - unblockDevice / setNickname: still optimistic (Verified), roll back on
  *   a 4xx
@@ -148,6 +148,129 @@ describe('devicesStore', () => {
 
 			const result = await devicesStore.assignToProfile(['dev-1'], 'profile-1', 'Kids');
 			expect(result).toBe(true);
+		});
+	});
+
+	describe('removeFromProfile', () => {
+		it('posts to the old profile and clears profile_id/profile_name', async () => {
+			let body: unknown = null;
+			let target: string | undefined;
+			server.use(
+				http.get('/api/devices', () =>
+					HttpResponse.json([
+						makeDevice('dev-1', { profile_id: 'profile-1', profile_name: 'Kids' }),
+						makeDevice('dev-2', { profile_id: 'profile-1', profile_name: 'Kids' })
+					])
+				),
+				http.post('/api/profiles/:profileId/remove-devices', async ({ params, request }) => {
+					target = params.profileId as string;
+					body = await request.json();
+					return HttpResponse.json({
+						success: true,
+						profile_id: target,
+						removed_count: 1,
+						message: null
+					});
+				})
+			);
+			await devicesStore.fetch();
+
+			await expect(devicesStore.removeFromProfile(['dev-1'], 'profile-1')).resolves.toBe(true);
+
+			expect(target).toBe('profile-1');
+			expect(body).toEqual({ device_ids: ['dev-1'] });
+			const devices = get(devicesStore).devices;
+			expect(devices.find((d) => d.id === 'dev-1')).toMatchObject({
+				profile_id: null,
+				profile_name: null
+			});
+			expect(devices.find((d) => d.id === 'dev-2')?.profile_id).toBe('profile-1');
+		});
+
+		it('rolls back and rethrows when the API fails', async () => {
+			server.use(
+				http.get('/api/devices', () =>
+					HttpResponse.json([
+						makeDevice('dev-1', { profile_id: 'profile-1', profile_name: 'Kids' })
+					])
+				),
+				http.post('/api/profiles/:profileId/remove-devices', () =>
+					HttpResponse.json({ detail: 'boom' }, { status: 500 })
+				)
+			);
+			await devicesStore.fetch();
+
+			await expect(devicesStore.removeFromProfile(['dev-1'], 'profile-1')).rejects.toThrow();
+			expect(get(devicesStore).devices[0]).toMatchObject({
+				profile_id: 'profile-1',
+				profile_name: 'Kids'
+			});
+		});
+
+		it('only clears devices that are in that profile', async () => {
+			server.use(
+				http.get('/api/devices', () =>
+					HttpResponse.json([
+						makeDevice('dev-1', { profile_id: 'profile-1', profile_name: 'Kids' }),
+						makeDevice('dev-2', { profile_id: 'profile-2', profile_name: 'Guests' })
+					])
+				)
+			);
+			await devicesStore.fetch();
+
+			await devicesStore.removeFromProfile(['dev-1', 'dev-2'], 'profile-1');
+
+			const devices = get(devicesStore).devices;
+			expect(devices.find((d) => d.id === 'dev-1')?.profile_id).toBeNull();
+			expect(devices.find((d) => d.id === 'dev-2')?.profile_id).toBe('profile-2');
+		});
+
+		it('rolls back only the profile fields, keeping a rename made meanwhile', async () => {
+			let fail: () => void = () => {};
+			const pending = new Promise<void>((resolve) => (fail = resolve));
+			server.use(
+				http.get('/api/devices', () =>
+					HttpResponse.json([
+						makeDevice('dev-1', { profile_id: 'profile-1', profile_name: 'Kids' })
+					])
+				),
+				http.post('/api/profiles/:profileId/remove-devices', async () => {
+					await pending;
+					return HttpResponse.json({ detail: 'boom' }, { status: 500 });
+				})
+			);
+			await devicesStore.fetch();
+
+			const removal = devicesStore.removeFromProfile(['dev-1'], 'profile-1');
+			await devicesStore.setNickname('dev-1', 'Renamed');
+			fail();
+			await expect(removal).rejects.toThrow();
+
+			expect(get(devicesStore).devices[0]).toMatchObject({
+				nickname: 'Renamed',
+				profile_id: 'profile-1',
+				profile_name: 'Kids'
+			});
+		});
+	});
+
+	describe('syncProfile', () => {
+		it('sets one device profile fields from a read-back', async () => {
+			server.use(
+				http.get('/api/devices', () =>
+					HttpResponse.json([
+						makeDevice('dev-1', { profile_id: 'profile-2', profile_name: 'Guests' }),
+						makeDevice('dev-2', { profile_id: 'profile-2', profile_name: 'Guests' })
+					])
+				)
+			);
+			await devicesStore.fetch();
+
+			devicesStore.syncProfile('dev-1', 'profile-1', 'Kids');
+
+			const devices = get(devicesStore).devices;
+			expect(devices[0]).toMatchObject({ profile_id: 'profile-1', profile_name: 'Kids' });
+			expect(devices[1]).toMatchObject({ profile_id: 'profile-2', profile_name: 'Guests' });
 		});
 	});
 
@@ -333,7 +456,7 @@ describe('devicesStore', () => {
 		});
 	});
 
-	describe('blockMany / unblockMany (WP9 § 6.2 Tier 3 - bulk block/unblock)', () => {
+	describe('blockMany / unblockMany (bulk block/unblock)', () => {
 		it('blockMany aggregates per-device outcomes, keeping the 422 (no MAC) path per-row', async () => {
 			server.use(
 				http.get('/api/devices', () =>
@@ -428,5 +551,28 @@ describe('devicesStore', () => {
 			expect(fetchSpy).toHaveBeenCalledTimes(1);
 			fetchSpy.mockRestore();
 		});
+	});
+});
+
+describe('ipv4SortKey', () => {
+	it('orders IPv4 addresses numerically', async () => {
+		const { ipv4SortKey } = await import('./devices');
+		const ips = ['192.168.4.100', '192.168.4.9', '10.0.0.1', '192.168.4.21'];
+		expect([...ips].sort((a, b) => ipv4SortKey(a) - ipv4SortKey(b))).toEqual([
+			'10.0.0.1',
+			'192.168.4.9',
+			'192.168.4.21',
+			'192.168.4.100'
+		]);
+	});
+
+	it('sorts missing or malformed addresses first', async () => {
+		const { ipv4SortKey } = await import('./devices');
+		expect(ipv4SortKey(undefined)).toBe(-1);
+		expect(ipv4SortKey(null)).toBe(-1);
+		expect(ipv4SortKey('')).toBe(-1);
+		expect(ipv4SortKey('fe80::1')).toBe(-1);
+		expect(ipv4SortKey('300.1.1.1')).toBe(-1);
+		expect(ipv4SortKey('0.0.0.0')).toBe(0);
 	});
 });

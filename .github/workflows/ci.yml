@@ -1,7 +1,7 @@
 # ============================================================================
 # 🧪 Continuous Integration Pipeline
 # ============================================================================
-# Chain: Commit Lint → Lint & Format → [Backend Tests ‖ Frontend Tests ‖ Security ‖ Docker] → CI Success
+# Chain: Commit Lint → Lint & Format → [Backend Tests ‖ Frontend Tests ‖ Page Checks ‖ Security ‖ Docker] → CI Success
 #
 # Tests both frontend (Svelte) and backend (FastAPI) components.
 # All reusable actions are sourced from fulviofreitas/workflow-arsenal
@@ -26,17 +26,49 @@ concurrency:
 
 permissions:
   contents: read
-  security-events: write
-  pull-requests: write
-  actions: read
 
 env:
   PYTHON_VERSION: "3.12"
   NODE_VERSION: "22"
+  PLAYWRIGHT_VERSION: "1.65.3"
   SEMGREP_RULES_PATH: security-rules
   SARIF_OUTPUT: semgrep.sarif
 
 jobs:
+  # ============================================================================
+  # 0️⃣ Detect Changes (docs-only changes skip lint, tests and builds)
+  # ============================================================================
+  changes:
+    name: 🔎 Detect Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: 🔎 Check for non-docs changes
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # Paths that cannot affect lint, tests or the build; any other path runs the full pipeline
+          DOCS_ONLY: '^[^/]+\.md$|^\.github/.+\.md$|^\.github/ISSUE_TEMPLATE/|^docs/|^LICENSE$'
+        run: |
+          # Fall back to the full pipeline on manual runs, new branches or an unreachable base
+          code=true
+          if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" && -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] \
+            && changed=$(git diff --name-only "$BASE_SHA" HEAD) && [[ -n "$changed" ]] \
+            && ! grep -qvE "$DOCS_ONLY" <<< "$changed"; then
+            code=false
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Code changes: $code"
+          printf '%s\n' "${changed:-}"
+
   # ============================================================================
   # 1️⃣ Commit Lint (Gate 1)
   # ============================================================================
@@ -47,12 +79,12 @@ jobs:
 
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - name: 📝 Validate commits
-        uses: fulviofreitas/workflow-arsenal/.github/actions/commitlint@master
+        uses: fulviofreitas/workflow-arsenal/.github/actions/commitlint@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           from-sha: ${{ github.event.pull_request.base.sha }}
           to-sha: ${{ github.event.pull_request.head.sha }}
@@ -64,14 +96,15 @@ jobs:
     name: 🐍 Backend Lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: commitlint
+    needs: [commitlint, changes]
+    if: needs.changes.outputs.code == 'true'
 
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: 📦 Install uv
-        uses: astral-sh/setup-uv@v10.3.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: "backend/pyproject.toml"
@@ -80,7 +113,7 @@ jobs:
         run: uv python install ${{ env.PYTHON_VERSION }}
 
       - name: 🧹 Run Python lint
-        uses: fulviofreitas/workflow-arsenal/.github/actions/python-lint@master
+        uses: fulviofreitas/workflow-arsenal/.github/actions/python-lint@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           src-path: "backend/app/"
           tests-path: "backend/tests/"
@@ -92,15 +125,16 @@ jobs:
     name: ⚛️ Frontend Lint
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: commitlint
+    needs: [commitlint, changes]
+    if: needs.changes.outputs.code == 'true'
 
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: 🔍 Run type check & lint
         id: frontend-check
-        uses: fulviofreitas/workflow-arsenal/.github/actions/frontend-check@master
+        uses: fulviofreitas/workflow-arsenal/.github/actions/frontend-check@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           working-directory: frontend
           node-version: ${{ env.NODE_VERSION }}
@@ -146,10 +180,10 @@ jobs:
 
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: 📦 Install uv
-        uses: astral-sh/setup-uv@v10.3.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: "backend/pyproject.toml"
@@ -162,7 +196,7 @@ jobs:
         run: uv sync --extra dev
 
       - name: 🧪 Run tests
-        uses: fulviofreitas/workflow-arsenal/.github/actions/python-test@master
+        uses: fulviofreitas/workflow-arsenal/.github/actions/python-test@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           working-directory: backend
           test-path: "tests/"
@@ -181,13 +215,54 @@ jobs:
 
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: 🧪 Run tests
-        uses: fulviofreitas/workflow-arsenal/.github/actions/frontend-test@master
+        uses: fulviofreitas/workflow-arsenal/.github/actions/frontend-test@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           working-directory: frontend
           node-version: ${{ env.NODE_VERSION }}
+
+  # ============================================================================
+  # 3️⃣ Page Checks (Parallel - depends on Frontend Lint)
+  # Every page on synthetic fixtures: accessibility (axe, WCAG 2.2 AA) in both
+  # themes, reflow at 320 px, and the rendered design rules.
+  # ============================================================================
+  page-checks:
+    name: 🎨 Page Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: frontend-lint
+
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 📦 Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 🏗️ Build the frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: 📦 Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: 🎭 Install Chromium
+        run: uvx --python "$PYTHON_VERSION" --from "playwright==$PLAYWRIGHT_VERSION" playwright install --with-deps chromium
+
+      - name: 🎨 Run page checks
+        env:
+          SCREENSHOT_CHROMIUM: ""
+        run: uv run --no-project --python "$PYTHON_VERSION" --with "playwright==$PLAYWRIGHT_VERSION" scripts/render-readme-screenshots.py check --build-dir frontend/build
 
   # ============================================================================
   # 3️⃣ Security Scan (Parallel - depends on Commit Lint)
@@ -196,16 +271,21 @@ jobs:
     name: 🔐 Security Scan
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: commitlint
+    needs: [commitlint, changes]
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
+      security-events: write # upload the Semgrep SARIF to code scanning
+      actions: read # codeql-action/upload-sarif reads the run's workflow metadata
 
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - name: 🔐 Run Semgrep scan
-        uses: fulviofreitas/workflow-arsenal/.github/actions/security-semgrep@master
+        uses: fulviofreitas/workflow-arsenal/.github/actions/security-semgrep@64a4db203a1a4074ed5825deb2f82808137fcae0 # v1.1.1
         with:
           config: "p/python p/javascript ${{ env.SEMGREP_RULES_PATH }}"
           target-path: "."
@@ -223,19 +303,40 @@ jobs:
 
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: 🛠️ Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: 🐳 Build Docker image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           push: false
           tags: eero-ui:test
+          load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # A build only proves the image assembles. Start it and require /api/health to answer
+      # 200, so a dependency that breaks every request fails here, not in production.
+      - name: 🩺 Smoke test the image
+        run: |
+          docker run -d --name eero-ui-smoke -p 8000:8000 \
+            -e EERO_DASHBOARD_SESSION_SECRET="$(openssl rand -hex 32)" eero-ui:test
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/api/health; then
+              echo
+              echo "Health check passed"
+              docker rm -f eero-ui-smoke >/dev/null
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The image started but /api/health never returned 200"
+          docker logs eero-ui-smoke
+          docker rm -f eero-ui-smoke >/dev/null
+          exit 1
 
   # ============================================================================
   # 4️⃣ CI Success Gate (Final - depends on all parallel jobs)
@@ -243,17 +344,25 @@ jobs:
   ci-success:
     name: ✅ CI Success
     runs-on: ubuntu-latest
-    needs: [commitlint, backend-lint, frontend-lint, backend-tests, frontend-tests, security-scan, docker-build]
+    needs: [changes, commitlint, backend-lint, frontend-lint, backend-tests, frontend-tests, page-checks, security-scan, docker-build]
     if: always()
 
     steps:
       - name: 🔍 Check all jobs passed
         run: |
+          # Docs-only change: only Commit Lint ran, everything else was skipped on purpose
+          if [[ "${{ needs.changes.result }}" == "success" && "${{ needs.changes.outputs.code }}" == "false" ]]; then
+            echo "## 🧪 CI Pipeline Summary" >> $GITHUB_STEP_SUMMARY
+            echo "📄 Docs-only change: lint, test, security and build jobs skipped. Commit Lint: ${{ needs.commitlint.result }}" >> $GITHUB_STEP_SUMMARY
+            [[ "${{ needs.commitlint.result }}" == "success" ]] && exit 0 || exit 1
+          fi
+
           COMMITLINT="${{ needs.commitlint.result }}"
           BACKEND_LINT="${{ needs.backend-lint.result }}"
           FRONTEND_LINT="${{ needs.frontend-lint.result }}"
           BACKEND="${{ needs.backend-tests.result }}"
           FRONTEND="${{ needs.frontend-tests.result }}"
+          PAGES="${{ needs.page-checks.result }}"
           SECURITY="${{ needs.security-scan.result }}"
           DOCKER="${{ needs.docker-build.result }}"
 
@@ -267,13 +376,14 @@ jobs:
           | 2️⃣ | ⚛️ Frontend Lint | ${FRONTEND_LINT} |
           | 3️⃣ | 🐍 Backend Tests | ${BACKEND} |
           | 3️⃣ | ⚛️ Frontend Tests | ${FRONTEND} |
+          | 3️⃣ | 🎨 Page Checks | ${PAGES} |
           | 3️⃣ | 🔐 Security Scan | ${SECURITY} |
           | 3️⃣ | 🐳 Docker Build | ${DOCKER} |
 
           EOF
 
           # All jobs are required to pass
-          if [[ "$COMMITLINT" == "success" && "$BACKEND_LINT" == "success" && "$FRONTEND_LINT" == "success" && "$BACKEND" == "success" && "$FRONTEND" == "success" && "$SECURITY" == "success" && "$DOCKER" == "success" ]]; then
+          if [[ "$COMMITLINT" == "success" && "$BACKEND_LINT" == "success" && "$FRONTEND_LINT" == "success" && "$BACKEND" == "success" && "$FRONTEND" == "success" && "$PAGES" == "success" && "$SECURITY" == "success" && "$DOCKER" == "success" ]]; then
             cat >> $GITHUB_STEP_SUMMARY << 'EOF'
 
           > [!NOTE]

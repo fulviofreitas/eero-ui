@@ -2,15 +2,15 @@
  * Notifications Store
  *
  * Notification settings, the unread flag, and paginated history for a
- * network (phase-6.0-revamp.md § 7 WP6, deliverable 13: `GET
+ * network (`GET
  * /networks/{id}/notifications` and `/notifications/history`). Single
- * per-network store (Advanced tab only mounts one at a time). "Load older"
+ * per-network store (only one network's settings are mounted at a time). "Load older"
  * pagination mirrors `events.ts`'s cursor pattern: the last-loaded history
  * entry's own timestamp field is passed as the next page's cursor.
  *
  * Editing `settings` (`PUT /networks/{id}/notifications`) and marking
  * notifications read (`POST .../notifications/mark-read`) are unverified,
- * non-settings writes (phase-6.0-revamp.md § 7 WP7, family 3, plan § 5):
+ * non-settings writes:
  * pessimistic, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES` server-side,
  * never retried (`client.ts` passes `retries: 0`), re-read on success. The
  * settings write's own response carries no top-level `changed` flag (unlike

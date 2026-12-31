@@ -3,7 +3,7 @@
  *
  * Tests cover:
  * - Auth status checking, including the `reason: 'expired'` surface added in
- *   the 6.0 revamp (plan § 4.1)
+ *   the 6.0 revamp
  * - Login flow initiation
  * - Verification handling
  * - Logout functionality

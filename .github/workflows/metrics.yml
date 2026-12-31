@@ -14,13 +14,64 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: repository-metrics
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   metrics:
-    uses: fulviofreitas/workflow-arsenal/.github/workflows/reusable-metrics.yml@master
-    with:
-      repo: eero-ui
-      branch: master
-    secrets: inherit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Repository metrics need no separate GitHub App installation or secrets.
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Ensure metrics branch exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          exists=$(gh api "repos/${REPOSITORY}/git/matching-refs/heads/metrics" \
+            --jq 'any(.[]; .ref == "refs/heads/metrics")')
+          if [ "$exists" = false ]; then
+            sha=$(gh api "repos/${REPOSITORY}/git/ref/heads/master" --jq .object.sha)
+            gh api --method POST "repos/${REPOSITORY}/git/refs" \
+              -f ref=refs/heads/metrics -f "sha=${sha}" --silent
+          fi
+      - name: Generate Repository Metrics
+        uses: lowlighter/metrics@65836723097537a54cd8eb90f61839426b4266b6 # v3.34
+        with:
+          template: repository
+          repo: ${{ github.event.repository.name }}
+          user: ${{ github.repository_owner }}
+          filename: metrics.repository.svg
+          token: ${{ github.token }}
+          committer_token: ${{ github.token }}
+          committer_message: "chore: update repository metrics [skip ci]"
+          committer_branch: metrics
+          base: header, activity, community, repositories, metadata
+          plugin_languages: true
+          plugin_languages_colors: github
+          plugin_languages_limit: 8
+          plugin_languages_sections: most-used
+          plugin_languages_details: percentage
+          plugin_stargazers: true
+          plugin_stargazers_charts_type: graph
+          plugin_stargazers_days: 0
+          plugin_followup: true
+          plugin_followup_sections: repositories
+          plugin_contributors: true
+          plugin_contributors_head: master
+          plugin_contributors_ignored: ff-renovate[bot], dependabot[bot], github-actions[bot], semantic-release-bot
+          extras_css: |
+            .stargazers .chart + .chart { display: none }
+            .stargazers .chart svg { overflow: visible }
+            .stargazers .chart { padding-bottom: 16px }
+          config_timezone: UTC
+          config_output: svg
+          retries: 3
+          retries_delay: 300

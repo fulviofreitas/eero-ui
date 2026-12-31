@@ -1,5 +1,5 @@
 /**
- * Static security guards (plan § 8.2, WP1 security review).
+ * Static security guards.
  *
  * These tests walk `src/` at test time rather than rendering components,
  * because the property they guard - "nobody introduced `{@html}` with

@@ -1,5 +1,5 @@
 /**
- * Tests for the account store (phase-6.0-revamp.md § 7 WP7, family 9).
+ * Tests for the account store.
  *
  * Coverage:
  * - setName re-checks auth status on success

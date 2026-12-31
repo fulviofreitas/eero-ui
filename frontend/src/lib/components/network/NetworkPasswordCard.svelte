@@ -1,17 +1,13 @@
 <!--
   NetworkPasswordCard
 
-  Sets/clears the network's own Wi-Fi password (phase-6.0-revamp.md § 5,
-  § 7 WP8, family 12): `PUT/DELETE /networks/{id}/password`. Mirrors
-  `GuestPasswordCard.svelte`, adjusted for this family's own contract:
+  Sets/clears the network's own Wi-Fi password: `PUT/DELETE /networks/{id}/password`. Mirrors
+  the password section of `GuestNetworkCard.svelte`, adjusted for this family's own contract:
 
   - Set: input + "Generate" (16 printable-ASCII characters), 8-63 chars,
     never displayed again after submit.
-  - Clear: requires an explicit "I understand this opens the network"
-    acknowledgement before the danger dialog can be opened (the shared
-    `ConfirmDialog` has no slot for embedded controls, so the checkbox
-    gates the dialog rather than living inside it) - the dialog itself
-    carries the "the network becomes OPEN" wording.
+  - Clear: opens a danger dialog that says the network becomes OPEN, the same
+    flow as the guest password section (no separate acknowledgement checkbox).
   - `reboot_expected: false` - this disconnects clients while it takes
     effect but does not reboot the mesh, so a static "clients will
     reconnect" note is shown instead of a settings-class applying state.
@@ -20,6 +16,8 @@
 	import { networkPasswordStore, uiStore } from '$stores';
 	import { ApiClientError } from '$api/client';
 	import Button from '$components/common/Button.svelte';
+	import Card from '$components/common/Card.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
 
 	interface Props {
 		networkId: string;
@@ -30,12 +28,12 @@
 	const PASSWORD_MIN = 8;
 	const PASSWORD_MAX = 63;
 	const GENERATED_LENGTH = 16;
+	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
 	// Printable ASCII, excluding characters easily confused when read aloud/copied.
 	const GENERATOR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
 
 	let password = $state('');
 	let showPassword = $state(false);
-	let openAcknowledged = $state(false);
 	let submitError: string | null = $state(null);
 	let lastNote: string | null = $state(null);
 
@@ -53,7 +51,7 @@
 	});
 
 	const canSet = $derived(password.length > 0 && !validationError && !passwordState.applying);
-	const canClear = $derived(openAcknowledged && !passwordState.applying);
+	const canClear = $derived(!passwordState.applying);
 
 	function generatePassword(): string {
 		const bytes = new Uint32Array(GENERATED_LENGTH);
@@ -76,7 +74,8 @@
 			message: 'This disconnects every client on this network while the change applies.',
 			details: [
 				'Every device currently connected to this network will be disconnected.',
-				'They will need the new password to reconnect. The network itself will not restart.'
+				'They will need the new password to reconnect. The network itself will not restart.',
+				NOT_VERIFIED_DETAIL
 			],
 			confirmText: 'Set Password',
 			danger: true,
@@ -100,7 +99,8 @@
 			details: [
 				'The network becomes OPEN - anyone in range can connect without a password.',
 				'Every device currently connected to this network will be disconnected and will need ' +
-					'to reconnect.'
+					'to reconnect.',
+				NOT_VERIFIED_DETAIL
 			],
 			confirmText: 'Clear Password',
 			danger: true,
@@ -133,7 +133,6 @@
 		lastNote = null;
 		try {
 			const result = await networkPasswordStore.clearPassword(networkId);
-			openAcknowledged = false;
 			lastNote = result.open_network
 				? 'The network is now open. Clients will reconnect automatically.'
 				: null;
@@ -144,43 +143,21 @@
 	}
 </script>
 
-<section class="card info-card network-password-card">
-	<h2>Network Wi-Fi Password</h2>
-
-	<div class="network-password-form">
-		<label for="network-password-input" class="sr-only">New network password</label>
-		<input
-			id="network-password-input"
-			type={showPassword ? 'text' : 'password'}
-			placeholder="New password (8-63 characters)"
-			bind:value={password}
-			disabled={passwordState.applying}
-			autocomplete="new-password"
-		/>
+<Card title="Wi-Fi password" meta="Main network">
+	{#snippet footer()}
+		<!-- Both writes here are not verified end-to-end: one tag beside the two buttons, none on
+		     the card header. Clear is secondary like the guest network's; the dialog carries the
+		     danger. -->
+		<SafetyTag kind="unverified" />
 		<Button
 			type="button"
-			aria-pressed={showPassword}
-			label={showPassword ? 'Hide password' : 'Show password'}
-			onclick={() => (showPassword = !showPassword)}
+			variant="secondary"
+			onclick={requestClearPassword}
+			disabled={!canClear}
+			loading={passwordState.applying}
 		>
-			{showPassword ? 'Hide' : 'Show'}
+			Clear password
 		</Button>
-		<Button type="button" onclick={handleGenerate} disabled={passwordState.applying}>
-			Generate
-		</Button>
-	</div>
-
-	{#if validationError}
-		<p class="network-password-error" role="alert">{validationError}</p>
-	{/if}
-	{#if submitError}
-		<p class="network-password-error" role="alert">{submitError}</p>
-	{/if}
-	{#if lastNote}
-		<p class="network-password-note" role="status">{lastNote}</p>
-	{/if}
-
-	<div class="network-password-actions">
 		<Button
 			type="button"
 			variant="primary"
@@ -188,83 +165,55 @@
 			disabled={!canSet}
 			loading={passwordState.applying}
 		>
-			Set Password
+			Set password
 		</Button>
+	{/snippet}
+
+	<div class="stack">
+		<div class="field">
+			<label for="network-password-input" class="field-label">New password</label>
+			<div class="input-group">
+				<input
+					id="network-password-input"
+					class="input mono"
+					type={showPassword ? 'text' : 'password'}
+					placeholder="8–63 characters"
+					bind:value={password}
+					disabled={passwordState.applying}
+					autocomplete="new-password"
+					aria-describedby="network-password-help"
+				/>
+				<Button
+					variant="secondary"
+					type="button"
+					aria-pressed={showPassword}
+					label={showPassword ? 'Hide password' : 'Show password'}
+					onclick={() => (showPassword = !showPassword)}
+				>
+					{showPassword ? 'Hide' : 'Show'}
+				</Button>
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={handleGenerate}
+					disabled={passwordState.applying}
+				>
+					Generate
+				</Button>
+			</div>
+			<p class="field-help" id="network-password-help">
+				Every device disconnects and must rejoin with the new password. The eeros do not restart.
+			</p>
+		</div>
+
+		{#if validationError}
+			<p class="field-error" role="alert">{validationError}</p>
+		{/if}
+		{#if submitError}
+			<p class="field-error" role="alert">{submitError}</p>
+		{/if}
+		{#if lastNote}
+			<p class="t-meta" role="status">{lastNote}</p>
+		{/if}
 	</div>
-
-	<div class="network-password-clear">
-		<label class="checkbox-inline">
-			<input type="checkbox" bind:checked={openAcknowledged} disabled={passwordState.applying} />
-			I understand clearing the password opens this network to anyone in range.
-		</label>
-		<Button
-			type="button"
-			variant="danger"
-			onclick={requestClearPassword}
-			disabled={!canClear}
-			loading={passwordState.applying}
-		>
-			Clear Password
-		</Button>
-	</div>
-</section>
-
-<style>
-	.info-card h2 {
-		font-size: 1rem;
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.network-password-card {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-
-	.network-password-form {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.network-password-form input {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.network-password-error {
-		color: var(--color-danger);
-		background: var(--color-danger-bg);
-		border-radius: var(--radius-md);
-		padding: var(--space-2) var(--space-3);
-		font-size: 0.875rem;
-	}
-
-	.network-password-note {
-		color: var(--color-text-secondary);
-		font-size: 0.875rem;
-	}
-
-	.network-password-actions {
-		display: flex;
-		justify-content: flex-end;
-	}
-
-	.network-password-clear {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		align-items: flex-end;
-		padding-top: var(--space-3);
-		border-top: 1px solid var(--color-border-muted);
-	}
-
-	.checkbox-inline {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.8125rem;
-		color: var(--color-text-secondary);
-	}
-</style>
+</Card>

@@ -12,14 +12,17 @@
 	import { onMount } from 'svelte';
 	import TimeSeriesChart from './TimeSeriesChart.svelte';
 	import TimeRangeSelector from '$components/common/TimeRangeSelector.svelte';
+	import Card from '$components/common/Card.svelte';
 	import { getDeviceSignalHistory } from '#lib/api/metrics.js';
-	import { seriesColor, withAlpha } from '#lib/charts/defaults.js';
+	import { seriesToken, withAlpha } from '#lib/charts/defaults.js';
 
 	interface Props {
 		deviceMac: string;
+		/** Grid span class from the page, e.g. `span-7`. */
+		class?: string;
 	}
 
-	let { deviceMac }: Props = $props();
+	let { deviceMac, class: className }: Props = $props();
 
 	type BandwidthTimeRange = '1h' | '6h' | '24h';
 
@@ -36,11 +39,11 @@
 
 	const datasets = $derived([
 		{
-			label: 'Signal Strength',
+			label: 'Signal',
 			data: signalData,
-			borderColor: seriesColor(4),
-			backgroundColor: withAlpha(seriesColor(4), 0.1),
-			fill: true
+			borderColor: seriesToken(1),
+			backgroundColor: withAlpha(seriesToken(1), 0.08),
+			fill: false
 		}
 	]);
 
@@ -105,38 +108,26 @@
 	});
 </script>
 
-<div class="bandwidth-chart">
-	<div class="chart-header">
-		<h3>Signal Strength History</h3>
+<Card
+	title="Signal strength history"
+	meta="Signal strength in dBm over the selected range; higher is better"
+	class={className}
+>
+	{#snippet actions()}
 		<TimeRangeSelector
 			options={timeRangeOptions}
 			value={timeRange}
 			onChange={setTimeRange}
 			label="Signal strength history time range"
 		/>
-	</div>
-
-	<TimeSeriesChart title="" {datasets} yAxisLabel="dBm" {loading} {error} />
-</div>
-
-<style>
-	.bandwidth-chart {
-		background: var(--color-bg-secondary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-		padding: var(--space-4);
-	}
-
-	.chart-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		margin-bottom: var(--space-4);
-	}
-
-	.chart-header h3 {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 600;
-	}
-</style>
+	{/snippet}
+	<TimeSeriesChart
+		title="Signal strength, last {timeRange}"
+		showLegend={false}
+		height="220px"
+		{datasets}
+		yAxisLabel="dBm"
+		{loading}
+		{error}
+	/>
+</Card>

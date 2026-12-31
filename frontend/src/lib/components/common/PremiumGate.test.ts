@@ -51,7 +51,7 @@ describe('PremiumGate', () => {
 		render(PremiumGate, { props: { feature: 'Insights', children } });
 
 		expect(screen.queryByText('Insights content')).not.toBeInTheDocument();
-		expect(screen.getByRole('note')).toHaveTextContent('Insights requires eero Plus/Secure');
+		expect(screen.getByRole('note')).toHaveTextContent('Insights needs an eero Plus subscription.');
 	});
 
 	it('renders neither children nor the upsell while entitlements are unknown', () => {
@@ -126,5 +126,34 @@ describe('PremiumGate', () => {
 		expect(container.querySelector('svg')).toBeInTheDocument();
 		expect(note.querySelectorAll('p').length).toBe(0);
 		expect(note).toHaveTextContent(/detected: eero Secure/i);
+	});
+
+	it('collapses a locked feature to one slim .locked row with nothing interactive behind it', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/entitlements', () =>
+				HttpResponse.json({
+					features: [],
+					upsell_features: [],
+					is_premium: false,
+					premium_status: null,
+					capabilities: [],
+					experimental_writes: false
+				})
+			)
+		);
+		await entitlementsStore.fetch('network-123');
+
+		const controls = createRawSnippet(() => ({
+			render: () => '<div><button>Enable ad blocking</button><input aria-label="Level" /></div>'
+		}));
+		const { container } = render(PremiumGate, {
+			props: { feature: 'Ad blocking', children: controls }
+		});
+
+		const row = container.querySelector('.locked');
+		expect(row).not.toBeNull();
+		expect(row).toHaveTextContent('Ad blocking needs an eero Plus subscription.');
+		expect(row?.querySelector('.badge-premium')).toHaveTextContent('eero Plus');
+		expect(container.querySelectorAll('button, input, select, textarea, a')).toHaveLength(0);
 	});
 });

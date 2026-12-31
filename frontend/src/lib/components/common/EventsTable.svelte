@@ -10,12 +10,13 @@
   Columns are located structurally (a handful of candidate key names per column) rather than
   assumed, since neither event shape is fixtured upstream. Any field that doesn't map to Time/
   Type/Message is collapsed into a per-row `<details>` disclosure rendered via NestedValue -
-  never `JSON.stringify`.
+  never `JSON.stringify`. Event types are humanised (`device_connected` -> "Device connected").
 -->
 <script lang="ts">
 	import DataTable, { type DataTableColumn } from './DataTable.svelte';
 	import NestedValue from './NestedValue.svelte';
 	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
+	import { humanizeEventType } from './event-type.js';
 
 	interface EventRow {
 		event: Record<string, unknown>;
@@ -29,9 +30,18 @@
 		loading?: boolean;
 		emptyTitle?: string;
 		emptyDescription?: string;
+		/** Accessible name of the table and its view switch. */
+		label?: string;
 	}
 
-	let { id, events, loading = false, emptyTitle = 'No events', emptyDescription }: Props = $props();
+	let {
+		id,
+		events,
+		loading = false,
+		emptyTitle = 'No events',
+		emptyDescription,
+		label = 'Events'
+	}: Props = $props();
 
 	const TIME_KEYS = ['timestamp', 'time', 'created_at', 'occurred_at', 'date'];
 	const TYPE_KEYS = ['type', 'category', 'event_type', 'kind'];
@@ -94,13 +104,14 @@
 			cols.push({
 				key: 'type',
 				header: 'Type',
-				accessor: ({ event }) => (event[tyKey] != null ? String(event[tyKey]) : '—')
+				accessor: ({ event }) => humanizeEventType(event[tyKey])
 			});
 		}
 		if (mKey) {
 			cols.push({
 				key: 'message',
 				header: 'Message',
+				primary: true,
 				accessor: ({ event }) => (event[mKey] != null ? String(event[mKey]) : '—')
 			});
 		}
@@ -128,6 +139,7 @@
 
 <DataTable
 	id="events-{id}"
+	{label}
 	{columns}
 	rows={rowsWithIndex}
 	{getRowId}
@@ -144,6 +156,7 @@
 
 	.event-details summary {
 		cursor: pointer;
+		min-height: 24px;
 		color: var(--color-text-secondary);
 		font-size: var(--text-sm);
 	}

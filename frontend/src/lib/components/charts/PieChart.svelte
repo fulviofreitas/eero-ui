@@ -35,6 +35,16 @@
 		loading?: boolean;
 		showLegend?: boolean;
 		cutout?: string;
+		/**
+		 * Show `title` above the chart. Off by default: the card header already names the chart,
+		 * so `title` stays the accessible name only.
+		 */
+		showTitle?: boolean;
+		/** Text in the middle of the ring, e.g. the total and its unit. */
+		centerValue?: string | number;
+		centerUnit?: string;
+		/** Plot height (CSS length). */
+		height?: string;
 	}
 
 	let {
@@ -42,7 +52,11 @@
 		data = [],
 		loading = false,
 		showLegend = true,
-		cutout = '60%'
+		cutout = '60%',
+		showTitle = false,
+		centerValue,
+		centerUnit,
+		height = '200px'
 	}: Props = $props();
 
 	let canvasElement: HTMLCanvasElement | null = null;
@@ -69,6 +83,8 @@
 
 		const colors = readThemeColors();
 
+		const base = doughnutChartOptions({ cutout, showLegend, colors });
+
 		chart = new ChartJS(ctx, {
 			type: 'doughnut',
 			data: {
@@ -84,10 +100,11 @@
 				]
 			},
 			options: {
-				...doughnutChartOptions({ cutout, showLegend, colors }),
+				...base,
 				plugins: {
-					...doughnutChartOptions({ cutout, showLegend, colors }).plugins,
+					...base.plugins,
 					tooltip: {
+						...base.plugins?.tooltip,
 						callbacks: {
 							label: (context) => {
 								const value = context.raw as number;
@@ -146,11 +163,11 @@
 </script>
 
 <div class="pie-chart">
-	{#if title}
-		<h4 class="chart-title">{title}</h4>
+	{#if title && showTitle}
+		<p class="t-label chart-title">{title}</p>
 	{/if}
 
-	<div class="chart-container">
+	<div class="chart-container" style:min-height={height} style:height>
 		{#if loading && !hasData}
 			<Skeleton variant="card" height="100%" />
 		{:else if !hasData}
@@ -163,6 +180,12 @@
 			     it as a noninteractive-role-on-non-interactive-element false positive. -->
 			<!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
 			<canvas use:handleCanvas role="img" aria-label={ariaLabel}></canvas>
+			{#if centerValue !== undefined}
+				<span class="chart-center" aria-hidden="true">
+					<span class="chart-center-value">{centerValue}</span>
+					{#if centerUnit}<span class="chart-center-unit">{centerUnit}</span>{/if}
+				</span>
+			{/if}
 			{#if loading}
 				<span class="chart-refreshing" role="status" aria-label="Refreshing chart data">
 					<span class="loading-spinner"></span>
@@ -181,15 +204,11 @@
 
 	.chart-title {
 		margin: 0 0 var(--space-3) 0;
-		font-size: 0.875rem;
-		font-weight: 600;
-		color: var(--color-text-secondary);
 	}
 
 	.chart-container {
 		position: relative;
 		flex: 1;
-		min-height: 200px;
 	}
 
 	.chart-empty {
@@ -198,7 +217,28 @@
 		justify-content: center;
 		height: 100%;
 		color: var(--color-text-muted);
-		font-size: 0.875rem;
+		font-size: var(--text-sm);
+	}
+
+	.chart-center {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		pointer-events: none;
+	}
+
+	.chart-center-value {
+		font-size: var(--text-md);
+		font-weight: var(--weight-semibold);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.chart-center-unit {
+		font-size: var(--text-xs);
+		color: var(--color-text-secondary);
 	}
 
 	.chart-refreshing {

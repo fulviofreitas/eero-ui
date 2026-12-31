@@ -9,10 +9,11 @@ Design constraints that drive the shape of this code:
 
 - Grouping is by ``device_id`` ONLY. Every other label on
   ``eero_device_connected`` (``name``, ``mac``, ``connection_type``, ...)
-  starts a brand new VictoriaMetrics series the moment it changes (see
-  ``wiki/Metrics.md``), so a device rename must never be mistaken for a
-  roaming event. Only ``source_eero`` (the connected node) and the sample
-  value (connected/offline) participate in event derivation.
+  starts a brand new VictoriaMetrics series the moment it changes (see the
+  Metrics reference, https://eero-ui-docs.pages.dev/reference/metrics/), so
+  a device rename must never be mistaken for a roaming event. Only
+  ``source_eero`` (the connected node) and the sample value
+  (connected/offline) participate in event derivation.
 - A missing timestamp is a gap, not an offline observation -- state only
   ever changes on an observed sample (collector.py writes ``0`` for a
   known-but-offline device, so "offline" is itself an observed state, just

@@ -1,51 +1,70 @@
 <!--
   WanControls
 
-  WP8 settings-class write controls for the "wan" family
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 10): the multi-static-IP form
-  and the bulk secondary-WAN deny table. Attaches to SecurityWanCard's
-  `wanControls` snippet seam. The per-device secondary-WAN toggle lives on
-  the device detail page instead (`DeviceSecondaryWanToggle.svelte`).
+  Settings-class write controls for the "wan" family, rendered under Internet & WAN:
+  - `multistaticip`: the "Multi-static IP" card. The switch and the address fields are a form
+    (no write on their own); the card footer shows Discard changes / Save only while the form
+    differs from the stored state, Save stays disabled with the reason beside it until the
+    fields are valid, and Save carries the "Restarts network" tag.
+  - `secondary-wan`: the bulk secondary-WAN deny list (inside SecurityWanCard's "Secondary WAN
+    access" card), with the tag on its Apply button.
+  The per-device secondary-WAN toggle lives on the device detail page instead
+  (`DeviceSecondaryWanToggle.svelte`).
 
-  Every write here is treated as rebooting the whole mesh: gated behind
-  ExperimentalGate, confirmed through a danger dialog naming the reboot and
-  the operator's own disconnection, and never two settings writes in one
-  Save.
+  Every write here is treated as rebooting the whole mesh and is not verified end-to-end: gated
+  by the experimental-writes flag (shown disabled with "Disabled by operator", and every handler
+  returns early when it is off), confirmed through a danger dialog naming the reboot, the
+  operator's own disconnection and the "not verified" note, and never two settings writes in
+  one Save.
 -->
 <script lang="ts">
 	import { securityWanStore, uiStore } from '$stores';
 	import { ApiClientError } from '$api/client';
+	import { experimentalWrites } from '#lib/stores/entitlements.js';
 	import { isValidIpv4 } from '#lib/utils/ip-address.js';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import Card from '$components/common/Card.svelte';
+	import SettingRow from '$components/common/SettingRow.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
 	import type { SecondaryWanDeviceEntry } from '$api/types';
 
 	interface Props {
 		networkId: string;
-		/** Suppress this control's own "disabled by operator" note - the parent card renders one summary note instead. */
-		silent?: boolean;
+		/** Which part to render: the multi-static-IP card, the secondary-WAN list, or both. */
+		part?: 'all' | 'multistaticip' | 'secondary-wan';
 	}
 
-	let { networkId, silent = false }: Props = $props();
+	let { networkId, part = 'all' }: Props = $props();
 
 	let wanState = $derived($securityWanStore);
 
 	const REBOOT_DETAILS = [
 		'Every eero on this network will restart, and all connected devices will lose internet ' +
-			'access for a minute or two.',
+			'access for a short time.',
 		'If you are connected to this network right now, you will lose your own connection while ' +
-			'it restarts.'
+			'it restarts.',
+		'This action is not verified end-to-end against the eero cloud.'
 	];
+	const APPLYING_REASON = 'Another change is being applied';
 
 	// --- Multi-static-IP -------------------------------------------------
 
+	let configured = $derived(Boolean(wanState.multistaticip?.configured));
 	let msipEnabled = $state(false);
+	/** Set once the operator edits the form; until then the switch follows the stored state. */
+	let msipTouched = $state(false);
 	let routerIp = $state('');
 	let subnetIp = $state('');
 	let subnetMask = $state('');
 	let natStart = $state('');
 	let natEnd = $state('');
 	let msipError: string | null = $state(null);
+
+	$effect(() => {
+		const stored = configured;
+		if (!msipTouched) msipEnabled = stored;
+	});
 
 	let msipFieldErrors = $derived.by(() => {
 		const errors: Record<string, string> = {};
@@ -59,9 +78,61 @@
 		return errors;
 	});
 
+	function msipValue(id: string): string {
+		if (id === 'msip-router-ip') return routerIp;
+		if (id === 'msip-subnet-ip') return subnetIp;
+		if (id === 'msip-subnet-mask') return subnetMask;
+		if (id === 'msip-nat-start') return natStart;
+		return natEnd;
+	}
+
+	function setMsipField(id: string, value: string) {
+		msipTouched = true;
+		if (id === 'msip-router-ip') routerIp = value;
+		else if (id === 'msip-subnet-ip') subnetIp = value;
+		else if (id === 'msip-subnet-mask') subnetMask = value;
+		else if (id === 'msip-nat-start') natStart = value;
+		else if (id === 'msip-nat-end') natEnd = value;
+	}
+
 	let msipValid = $derived(!msipEnabled || Object.keys(msipFieldErrors).length === 0);
+	let msipDirty = $derived(
+		msipEnabled !== configured ||
+			[routerIp, subnetIp, subnetMask, natStart, natEnd].some((v) => v.trim() !== '')
+	);
+	/** Why the multi-static-IP switch is disabled, under its label. */
+	let msipGateReason = $derived(
+		!$experimentalWrites ? 'Disabled by operator' : wanState.applying ? APPLYING_REASON : undefined
+	);
+	/** Why Save is disabled, beside it in the footer. */
+	let msipSaveReason = $derived.by((): string | undefined => {
+		if (wanState.applying) return APPLYING_REASON;
+		if (msipValid) return undefined;
+		if (![routerIp, subnetIp, subnetMask].every((v) => v.trim() !== '')) {
+			return 'Enter the router IP, subnet IP and subnet mask';
+		}
+		return 'Fix the highlighted fields first';
+	});
+	let msipFooterVisible = $derived($experimentalWrites && msipDirty);
+
+	function toggleMsip(checked: boolean) {
+		msipTouched = true;
+		msipEnabled = checked;
+	}
+
+	function discardMsipChanges() {
+		routerIp = '';
+		subnetIp = '';
+		subnetMask = '';
+		natStart = '';
+		natEnd = '';
+		msipError = null;
+		msipTouched = false;
+		msipEnabled = configured;
+	}
 
 	function requestMultiStaticIpSave() {
+		if (!$experimentalWrites) return;
 		if (!msipValid) return;
 		msipError = null;
 
@@ -83,6 +154,13 @@
 
 		uiStore.confirm({
 			title: 'Update Multi-Static-IP',
+			changes: [
+				{
+					label: 'Multi-static IP',
+					current: wanState.multistaticip?.configured ? 'Configured' : 'Not configured',
+					next: msipEnabled ? `${routerIp} · ${subnetIp}/${subnetMask}` : 'Off'
+				}
+			],
 			message: `${msipEnabled ? 'Enable' : 'Disable'} multi-static-IP for this network?`,
 			details: REBOOT_DETAILS,
 			confirmText: 'Apply & Restart Network',
@@ -94,6 +172,7 @@
 						uiStore.info('Multi-static-IP is already set to that value.');
 						return;
 					}
+					discardMsipChanges();
 					uiStore.success('Multi-static-IP applied. Your network is restarting.');
 				} catch (error) {
 					if (error instanceof ApiClientError) {
@@ -124,6 +203,7 @@
 	);
 
 	function requestSecondaryWanSave() {
+		if (!$experimentalWrites) return;
 		if (pendingEntries.length === 0) return;
 		uiStore.confirm({
 			title: 'Update Secondary WAN Access',
@@ -146,125 +226,125 @@
 	}
 </script>
 
-<ExperimentalGate {silent}>
-	<div class="wan-controls">
-		<div class="control-group">
-			<span class="control-label">Multi-Static-IP</span>
-			<label class="checkbox-inline">
-				<input type="checkbox" bind:checked={msipEnabled} disabled={wanState.applying} />
-				Enabled
-			</label>
+{#snippet msipField(id: string, label: string, error: string | undefined, placeholder = '')}
+	{@const value = msipValue(id)}
+	{@const showError = !!error && value.trim() !== ''}
+	<div class="field">
+		<label class="field-label" for="{id}-{networkId}">{label}</label>
+		<input
+			id="{id}-{networkId}"
+			class="input mono"
+			type="text"
+			{placeholder}
+			aria-invalid={showError ? 'true' : undefined}
+			aria-describedby={showError ? `${id}-${networkId}-error` : undefined}
+			{value}
+			oninput={(e) => setMsipField(id, e.currentTarget.value)}
+			disabled={wanState.applying}
+		/>
+		{#if showError}<p class="field-error" id="{id}-{networkId}-error" role="alert">{error}</p>{/if}
+	</div>
+{/snippet}
 
-			{#if msipEnabled}
+<!-- The dirty-form footer: why Save is disabled (if it is), Discard changes, then the restart
+     tag beside Save. -->
+{#snippet msipFooter()}
+	{#if msipSaveReason}
+		<span class="disabled-reason" id="msip-save-reason-{networkId}">{msipSaveReason}</span>
+	{/if}
+	<Button
+		type="button"
+		variant="secondary"
+		onclick={discardMsipChanges}
+		disabled={wanState.applying}
+	>
+		Discard changes
+	</Button>
+	<span class="row">
+		<SafetyTag kind="restarts" />
+		<Button
+			type="button"
+			variant="primary"
+			onclick={requestMultiStaticIpSave}
+			disabled={!!msipSaveReason}
+			aria-describedby={msipSaveReason ? `msip-save-reason-${networkId}` : undefined}
+		>
+			Save
+		</Button>
+	</span>
+{/snippet}
+
+{#if part !== 'secondary-wan'}
+	<Card
+		title="Multi-static IP"
+		meta="A block of static public IPs from your provider"
+		footer={msipFooterVisible ? msipFooter : undefined}
+	>
+		<div class="stack">
+			<SettingRow
+				label="Route static IPs"
+				help={configured
+					? 'A block of static public IPs is routed to this network.'
+					: 'Route a block of static public IPs from your provider.'}
+				disabledReason={msipGateReason}
+				value={configured ? 'Configured' : 'Not configured'}
+			>
+				{#snippet control(ctx)}
+					<input
+						class="switch"
+						type="checkbox"
+						role="switch"
+						aria-label="Multi-static IP"
+						aria-describedby={ctx.describedBy}
+						checked={msipEnabled}
+						disabled={ctx.disabled}
+						onchange={(e) => toggleMsip(e.currentTarget.checked)}
+					/>
+				{/snippet}
+			</SettingRow>
+
+			{#if msipEnabled && $experimentalWrites}
 				<div class="msip-grid">
-					<div class="field-group">
-						<label class="field-label" for="msip-router-ip-{networkId}">Router IP</label>
-						<input
-							id="msip-router-ip-{networkId}"
-							class="input mono"
-							class:input-error={msipFieldErrors.routerIp}
-							type="text"
-							bind:value={routerIp}
-							disabled={wanState.applying}
-						/>
-						{#if msipFieldErrors.routerIp}<span class="field-error">{msipFieldErrors.routerIp}</span
-							>{/if}
-					</div>
-					<div class="field-group">
-						<label class="field-label" for="msip-subnet-ip-{networkId}">Subnet IP</label>
-						<input
-							id="msip-subnet-ip-{networkId}"
-							class="input mono"
-							class:input-error={msipFieldErrors.subnetIp}
-							type="text"
-							bind:value={subnetIp}
-							disabled={wanState.applying}
-						/>
-						{#if msipFieldErrors.subnetIp}<span class="field-error">{msipFieldErrors.subnetIp}</span
-							>{/if}
-					</div>
-					<div class="field-group">
-						<label class="field-label" for="msip-subnet-mask-{networkId}">Subnet Mask</label>
-						<input
-							id="msip-subnet-mask-{networkId}"
-							class="input mono"
-							class:input-error={msipFieldErrors.subnetMask}
-							type="text"
-							bind:value={subnetMask}
-							disabled={wanState.applying}
-						/>
-						{#if msipFieldErrors.subnetMask}<span class="field-error"
-								>{msipFieldErrors.subnetMask}</span
-							>{/if}
-					</div>
-					<div class="field-group">
-						<label class="field-label" for="msip-nat-start-{networkId}">
-							NAT Port Fwd Start (optional)
-						</label>
-						<input
-							id="msip-nat-start-{networkId}"
-							class="input mono"
-							class:input-error={msipFieldErrors.natStart}
-							type="text"
-							bind:value={natStart}
-							disabled={wanState.applying}
-						/>
-						{#if msipFieldErrors.natStart}<span class="field-error">{msipFieldErrors.natStart}</span
-							>{/if}
-					</div>
-					<div class="field-group">
-						<label class="field-label" for="msip-nat-end-{networkId}">
-							NAT Port Fwd End (optional)
-						</label>
-						<input
-							id="msip-nat-end-{networkId}"
-							class="input mono"
-							class:input-error={msipFieldErrors.natEnd}
-							type="text"
-							bind:value={natEnd}
-							disabled={wanState.applying}
-						/>
-						{#if msipFieldErrors.natEnd}<span class="field-error">{msipFieldErrors.natEnd}</span
-							>{/if}
-					</div>
+					{@render msipField('msip-router-ip', 'Router IP', msipFieldErrors.routerIp)}
+					{@render msipField('msip-subnet-ip', 'Subnet IP', msipFieldErrors.subnetIp)}
+					{@render msipField('msip-subnet-mask', 'Subnet mask', msipFieldErrors.subnetMask)}
+					{@render msipField(
+						'msip-nat-start',
+						'NAT port start',
+						msipFieldErrors.natStart,
+						'Optional'
+					)}
+					{@render msipField('msip-nat-end', 'NAT port end', msipFieldErrors.natEnd, 'Optional')}
 				</div>
 			{/if}
 
-			{#if msipError}<p class="field-error">{msipError}</p>{/if}
-
-			<div class="control-row">
-				<Button
-					type="button"
-					variant="primary"
-					onclick={requestMultiStaticIpSave}
-					disabled={wanState.applying || !msipValid}
-				>
-					Save Multi-Static-IP
-				</Button>
-			</div>
+			{#if msipError}<p class="field-error" role="alert">{msipError}</p>{/if}
 		</div>
+	</Card>
+{/if}
 
-		<div class="control-group">
-			<span class="control-label">Secondary WAN Access</span>
-			<p class="text-muted text-sm">
-				Toggle secondary-WAN deny access per device, then apply the batch below. No current
-				per-device state is available from this bulk endpoint.
+{#if part !== 'multistaticip'}
+	<ExperimentalGate>
+		<div class="stack-sm">
+			<p class="t-meta">
+				eero does not report the current per-device state here, so this list shows only the changes
+				you are about to send. You can also set it on each device's page.
 			</p>
-			{#if wanState.multistaticip?.config}
-				{#each Object.entries(denyByMac) as [mac, deny] (mac)}
-					<label class="checkbox-inline">
-						<input type="checkbox" checked={deny} onchange={() => toggleDeny(mac)} />
-						<span class="mono">{mac}</span>
-					</label>
-				{/each}
-			{/if}
-			<div class="control-row">
+			{#each Object.entries(denyByMac) as [mac, deny] (mac)}
+				<label class="check">
+					<input type="checkbox" checked={deny} onchange={() => toggleDeny(mac)} />
+					<span class="mono">{mac}</span>
+					<span class="t-meta">{deny ? 'deny' : 'allow'}</span>
+				</label>
+			{/each}
+			<div class="field mac-field">
 				<label class="field-label" for="wan-deny-mac-{networkId}">Add device MAC</label>
 				<input
 					id="wan-deny-mac-{networkId}"
 					class="input mono"
 					type="text"
 					placeholder="aa:bb:cc:dd:ee:ff"
+					aria-describedby="wan-deny-mac-help-{networkId}"
 					disabled={wanState.applying}
 					onkeydown={(event) => {
 						if (event.key === 'Enter') {
@@ -277,74 +357,31 @@
 						}
 					}}
 				/>
+				<p class="field-help" id="wan-deny-mac-help-{networkId}">Press Enter to add it.</p>
+			</div>
+			<div class="row">
+				<SafetyTag kind="restarts" />
 				<Button
 					type="button"
 					variant="primary"
 					onclick={requestSecondaryWanSave}
 					disabled={wanState.applying || pendingEntries.length === 0}
 				>
-					Apply Secondary WAN Access
+					Apply secondary WAN access
 				</Button>
 			</div>
 		</div>
-	</div>
-</ExperimentalGate>
+	</ExperimentalGate>
+{/if}
 
 <style>
-	.wan-controls {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-	}
-
-	.control-group {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.control-label {
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
-	}
-
-	.control-row {
-		display: flex;
-		gap: var(--space-2);
-		flex-wrap: wrap;
-		align-items: center;
-	}
-
-	.checkbox-inline {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.875rem;
-	}
-
 	.msip-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 		gap: var(--space-3);
 	}
 
-	.field-group {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
-
-	.field-label {
-		font-size: 0.8125rem;
-		color: var(--color-text-secondary);
-	}
-
-	.field-error {
-		font-size: 0.75rem;
-		color: var(--color-danger);
-	}
-
-	.input-error {
-		border-color: var(--color-danger);
+	.mac-field {
+		max-width: 420px;
 	}
 </style>

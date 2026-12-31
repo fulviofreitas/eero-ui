@@ -1,129 +1,97 @@
 <!--
   EeroNetworkHardwareCard
 
-  Eero detail "Network" and "Hardware" cards. Extracted from routes/eeros/[id]/+page.svelte
-  (WP5 decomposition).
+  Eero detail "Network" and "Hardware" facts and the "Lights" card (status light and
+  brightness), three span-4 cards of the page grid.
 -->
 <script lang="ts">
 	import type { EeroDetail } from '$api/types';
-	import Icon from '$components/common/Icon.svelte';
+	import Card from '$components/common/Card.svelte';
+	import EeroLightsControls from './EeroLightsControls.svelte';
 
 	interface Props {
 		eero: EeroDetail;
+		loading?: boolean;
+		onToggleLed?: () => void;
+		onSetLedBrightness?: (brightness: number) => void;
 	}
 
-	let { eero }: Props = $props();
+	let { eero, loading = false, onToggleLed, onSetLedBrightness }: Props = $props();
+
+	const POWER: Record<string, string> = { ac: 'Mains (AC)', dc: 'DC', poe: 'PoE', usb: 'USB' };
+
+	function sentence(value: string | null | undefined): string {
+		if (!value) return '—';
+		if (POWER[value.toLowerCase()]) return POWER[value.toLowerCase()];
+		const words = value.replace(/[_-]+/g, ' ').toLowerCase();
+		return words.charAt(0).toUpperCase() + words.slice(1);
+	}
 </script>
 
-<section class="card detail-card">
-	<h2>Network</h2>
-	<div class="info-grid">
-		<div class="info-item">
-			<span class="info-label">IP Address</span>
-			<span class="info-value mono">{eero.ip_address || '—'}</span>
+<Card title="Network" class="span-4">
+	<dl class="kv">
+		<div>
+			<dt>IP address</dt>
+			<dd class="mono">{eero.ip_address || '—'}</dd>
 		</div>
-		<div class="info-item">
-			<span class="info-label">MAC Address</span>
-			<span class="info-value mono">{eero.mac_address || '—'}</span>
+		<div>
+			<dt>MAC address</dt>
+			<dd class="mono">{eero.mac_address || '—'}</dd>
 		</div>
-		<div class="info-item">
-			<span class="info-label">Serial Number</span>
-			<span class="info-value mono">{eero.serial || '—'}</span>
+		<div>
+			<dt>Serial number</dt>
+			<dd class="mono">{eero.serial || '—'}</dd>
 		</div>
-		{#if eero.ethernet_addresses && eero.ethernet_addresses.length > 1}
-			<div class="info-item info-item-vertical">
-				<span class="info-label">Other MACs</span>
-				<div class="chip-list">
-					{#each eero.ethernet_addresses.slice(1) as mac}
-						<span class="chip mono">{mac}</span>
-					{/each}
-				</div>
-			</div>
-		{/if}
-	</div>
-</section>
-
-<section class="card detail-card">
-	<h2>Hardware</h2>
-	<div class="info-grid">
-		<div class="info-item">
-			<span class="info-label">Model</span>
-			<span class="info-value">{eero.model || '—'}</span>
+		<div>
+			<dt>Other MACs</dt>
+			<dd class="mono">
+				{eero.ethernet_addresses && eero.ethernet_addresses.length > 1
+					? eero.ethernet_addresses.slice(1).join(', ')
+					: '—'}
+			</dd>
 		</div>
-		{#if eero.model_number}
-			<div class="info-item">
-				<span class="info-label">Model Number</span>
-				<span class="info-value mono">{eero.model_number}</span>
-			</div>
-		{/if}
-		<div class="info-item">
-			<span class="info-label">Firmware</span>
-			<span class="info-value mono">{eero.firmware_version || eero.os_version || '—'}</span>
+		<div>
+			<dt>Network</dt>
+			<dd>{eero.network_name || '—'}</dd>
 		</div>
-		<div class="info-item">
-			<span class="info-label">LED Status</span>
-			<span class="info-value">
-				<Icon name={eero.led_on ? 'lightbulb' : 'moon'} size={14} />
-				{eero.led_on ? 'On' : 'Off'}
-				{#if eero.led_brightness !== null}
-					<span class="text-muted">({eero.led_brightness}%)</span>
-				{/if}
-			</span>
+	</dl>
+</Card>
+
+<Card title="Hardware" class="span-4">
+	<dl class="kv">
+		<div>
+			<dt>Model</dt>
+			<dd>{eero.model || '—'}</dd>
 		</div>
-	</div>
-</section>
+		<div>
+			<dt>Model number</dt>
+			<dd class="mono">{eero.model_number || '—'}</dd>
+		</div>
+		<div>
+			<dt>Firmware</dt>
+			<dd class="mono">{eero.firmware_version || eero.os_version || '—'}</dd>
+		</div>
+		<div>
+			<dt>Power source</dt>
+			<dd>{sentence(eero.power_source)}</dd>
+		</div>
+		<div>
+			<dt>Power saving</dt>
+			<dd>
+				{eero.power_saving_active === null ? '—' : eero.power_saving_active ? 'Active' : 'Off'}
+			</dd>
+		</div>
+	</dl>
+</Card>
 
-<style>
-	.detail-card h2 {
-		font-size: 0.875rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.info-grid {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-
-	.info-item {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-
-	.info-item-vertical {
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-2);
-	}
-
-	.info-label {
-		color: var(--color-text-secondary);
-		font-size: 0.875rem;
-	}
-
-	.info-value {
-		font-weight: 500;
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.chip-list {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-	}
-
-	.chip {
-		background-color: var(--color-bg-tertiary);
-		padding: 2px 8px;
-		border-radius: var(--radius-sm);
-		font-size: 0.8125rem;
-	}
-</style>
+{#if onToggleLed}
+	<Card title="Lights" class="span-4" flush>
+		<EeroLightsControls
+			ledOn={eero.led_on}
+			ledBrightness={eero.led_brightness}
+			{loading}
+			{onToggleLed}
+			{onSetLedBrightness}
+		/>
+	</Card>
+{/if}

@@ -1,8 +1,8 @@
 <!--
   InsightsCard
 
-  Shared card for network/device/profile insights (phase-6.0-revamp.md § 7 WP6,
-  deliverable 6: `GET /{networks,devices,profiles}/{id}/insights`). One
+  Shared card for network/device/profile insights (`GET
+  /{networks,devices,profiles}/{id}/insights`). One
   component, parameterized by `scope`+`id`, mounted on the network Overview
   tab, the device detail page and the profile detail page - each wrapped in
   its own `<PremiumGate feature="...">` by the caller. Also renders its own
@@ -57,6 +57,10 @@
 			null
 	);
 
+	const activeTabLabel = $derived(
+		insightTabs.find((t) => t.id === cardState.insightType)?.label ?? cardState.insightType
+	);
+
 	const chartDatasets = $derived.by(() => {
 		if (!activeSeries) return [];
 		const points = activeSeries.values
@@ -64,8 +68,7 @@
 			.map((v) => ({ x: Date.parse(v.time!), y: v.value! }));
 		return [
 			{
-				label:
-					insightTabs.find((t) => t.id === cardState.insightType)?.label ?? cardState.insightType,
+				label: activeTabLabel,
 				data: points,
 				borderColor: seriesColor(1),
 				backgroundColor: withAlpha(seriesColor(1), 0.15),
@@ -105,14 +108,10 @@
 		aria-labelledby="tab-{cardState.insightType}"
 	>
 		{#if cardState.premiumRequired}
-			<div class="premium-note" role="note">
-				<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
-				<div>
-					<p class="premium-note-title">Insights requires eero Plus/Secure</p>
-					<p class="premium-note-description text-muted">
-						Upgrade the network's subscription to unlock this card.
-					</p>
-				</div>
+			<div class="locked" role="note">
+				<Icon name="lock" />
+				<span class="locked-text">Insights needs an eero Plus subscription.</span>
+				<span class="badge badge-premium">eero Plus</span>
 			</div>
 		{:else if cardState.error}
 			<ErrorState message={cardState.error} onRetry={() => load()} />
@@ -129,7 +128,11 @@
 					Total: <strong>{activeSeries.sum.toLocaleString()}</strong>
 				</p>
 			{/if}
-			<TimeSeriesChart datasets={chartDatasets} loading={cardState.loading} />
+			<TimeSeriesChart
+				title="{activeTabLabel} requests, last {cardState.range}"
+				datasets={chartDatasets}
+				loading={cardState.loading}
+			/>
 		{/if}
 	</div>
 </Card>
@@ -145,28 +148,8 @@
 		font-size: var(--text-sm);
 	}
 
-	.premium-note {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		border: 1px dashed var(--color-border);
-		border-radius: var(--radius-md);
-		background-color: var(--color-bg-secondary);
-	}
-
-	.premium-note-icon {
-		color: var(--color-text-muted);
-		flex-shrink: 0;
-	}
-
-	.premium-note-title {
-		margin: 0 0 var(--space-1);
-		font-weight: 500;
-	}
-
-	.premium-note-description {
-		margin: 0;
-		font-size: var(--text-sm);
+	.locked-text {
+		flex: 1;
+		min-width: 0;
 	}
 </style>

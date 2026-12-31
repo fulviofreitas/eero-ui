@@ -1,19 +1,22 @@
 <!--
   PowerSavingScheduleModal
 
-  Create/edit form for a network's power-saving schedule
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 8). Shared between "Add
+  Create/edit form for a network's power-saving schedule. Shared between "Add
   Schedule" and each row's "Edit" action - `schedule` is `null` for create.
 
-  Day codes and time format match the backend exactly
-  (`_POWER_SAVING_SCHEDULE_DAYS`/`_SCHEDULE_TIME_RE`,
-  backend/app/routes/networks.py:1815-1849): three-letter lowercase day
-  codes, HH:MM 24-hour time.
+  Days are capitalised full names (`Monday`..`Sunday`), which is what the
+  eero API accepts and returns; incoming days (legacy `mon`..`sun`, lowercase)
+  are normalised via `utils/schedule-days.ts`. Time is HH:MM 24-hour.
 -->
 <script lang="ts">
 	import Modal from '$components/common/Modal.svelte';
 	import Button from '$components/common/Button.svelte';
 	import type { PowerSavingSchedule } from '$api/types';
+	import {
+		SCHEDULE_DAYS,
+		normalizeScheduleDays,
+		shortScheduleDayLabel
+	} from '#lib/utils/schedule-days.js';
 
 	interface Props {
 		open: boolean;
@@ -31,7 +34,6 @@
 
 	let { open, schedule, submitting, onClose, onSubmit }: Props = $props();
 
-	const ALL_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 	const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 	let name = $state('');
@@ -45,7 +47,7 @@
 	$effect(() => {
 		if (open) {
 			name = typeof schedule?.name === 'string' ? schedule.name : '';
-			days = Array.isArray(schedule?.days) ? [...(schedule?.days as string[])] : [];
+			days = Array.isArray(schedule?.days) ? normalizeScheduleDays(schedule.days as string[]) : [];
 			startTime = typeof schedule?.start_time === 'string' ? schedule.start_time : '01:00';
 			endTime = typeof schedule?.end_time === 'string' ? schedule.end_time : '06:00';
 			enabled = typeof schedule?.enabled === 'boolean' ? schedule.enabled : true;
@@ -68,23 +70,23 @@
 
 <Modal
 	{open}
-	title={schedule ? 'Edit Power-Saving Schedule' : 'Add Power-Saving Schedule'}
+	title={schedule ? 'Edit power-saving schedule' : 'Add power-saving schedule'}
 	{onClose}
 >
 	<form onsubmit={handleSubmit}>
-		<label class="modal-label" for="power-saving-schedule-name-input">Name</label>
+		<label class="field-label modal-label" for="power-saving-schedule-name-input">Name</label>
 		<input
 			id="power-saving-schedule-name-input"
-			class="modal-input"
+			class="input modal-input"
 			type="text"
 			bind:value={name}
 			disabled={submitting}
 		/>
 
 		<fieldset class="days-fieldset">
-			<legend class="modal-label">Days</legend>
+			<legend class="field-label modal-label">Days</legend>
 			<div class="days-grid">
-				{#each ALL_DAYS as day (day)}
+				{#each SCHEDULE_DAYS as day (day)}
 					<label class="day-checkbox">
 						<input
 							type="checkbox"
@@ -92,7 +94,7 @@
 							disabled={submitting}
 							onchange={() => toggleDay(day)}
 						/>
-						{day}
+						{shortScheduleDayLabel(day)}
 					</label>
 				{/each}
 			</div>
@@ -100,20 +102,20 @@
 
 		<div class="time-row">
 			<div>
-				<label class="modal-label" for="power-saving-schedule-start-input">Start</label>
+				<label class="field-label modal-label" for="power-saving-schedule-start-input">Start</label>
 				<input
 					id="power-saving-schedule-start-input"
-					class="modal-input"
+					class="input modal-input"
 					type="time"
 					bind:value={startTime}
 					disabled={submitting}
 				/>
 			</div>
 			<div>
-				<label class="modal-label" for="power-saving-schedule-end-input">End</label>
+				<label class="field-label modal-label" for="power-saving-schedule-end-input">End</label>
 				<input
 					id="power-saving-schedule-end-input"
-					class="modal-input"
+					class="input modal-input"
 					type="time"
 					bind:value={endTime}
 					disabled={submitting}
@@ -127,7 +129,9 @@
 		</label>
 
 		<div class="modal-actions">
-			<Button type="button" onclick={onClose} disabled={submitting}>Cancel</Button>
+			<Button variant="secondary" type="button" onclick={onClose} disabled={submitting}>
+				Cancel
+			</Button>
 			<Button type="submit" variant="primary" disabled={!valid} loading={submitting}>Save</Button>
 		</div>
 	</form>
@@ -136,29 +140,11 @@
 <style>
 	.modal-label {
 		display: block;
-		font-size: 0.875rem;
-		color: var(--color-text-secondary);
 		margin-bottom: var(--space-2);
 	}
 
 	.modal-input {
-		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-		box-sizing: border-box;
 		margin-bottom: var(--space-4);
-	}
-
-	.modal-input:focus {
-		border-color: var(--color-accent);
-	}
-
-	.modal-input:focus-visible {
-		box-shadow: var(--focus-ring);
 	}
 
 	.days-fieldset {
@@ -178,7 +164,6 @@
 		align-items: center;
 		gap: var(--space-1);
 		font-size: var(--text-sm);
-		text-transform: capitalize;
 	}
 
 	.time-row {

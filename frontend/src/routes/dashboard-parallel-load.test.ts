@@ -1,6 +1,6 @@
 /**
  * Tests that the dashboard's initial network/eeros/profiles fetches run concurrently rather
- * than sequentially (plan § 6.1 Performance / § 6.2 Tier 4, WP9).
+ * than sequentially.
  *
  * Each handler records when it started and resolves after an artificial delay via a
  * controlled-order MSW response. If the three requests were still sequential (await one before

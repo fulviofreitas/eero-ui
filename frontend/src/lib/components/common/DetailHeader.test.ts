@@ -8,10 +8,20 @@ function textSnippet(markup: string) {
 }
 
 describe('DetailHeader', () => {
-	it('renders a back link pointing at backHref', () => {
-		render(DetailHeader, { props: { backHref: '/devices', title: 'MacBook Pro' } });
-		const link = screen.getByRole('link', { name: /back/i });
-		expect(link).toHaveAttribute('href', '/devices');
+	it('no longer renders a back link (breadcrumbs replace it), though backHref is accepted', () => {
+		render(DetailHeader, {
+			props: { backHref: '/devices', backLabel: 'Back to devices', title: 'MacBook Pro' }
+		});
+		expect(screen.queryByRole('link')).toBeNull();
+		expect(screen.queryByText(/back to/i)).toBeNull();
+	});
+
+	it('renders through the shared page header', () => {
+		const { container } = render(DetailHeader, {
+			props: { backHref: '/devices', title: 'MacBook Pro', subtitle: 'Laptop' }
+		});
+		expect(container.querySelector('header.page-header h1.t-page-title')).not.toBeNull();
+		expect(container.querySelector('.page-header .t-meta')).toHaveTextContent('Laptop');
 	});
 
 	it('renders the title as an h1 and optional subtitle', () => {
@@ -20,13 +30,6 @@ describe('DetailHeader', () => {
 		});
 		expect(screen.getByRole('heading', { level: 1, name: 'MacBook Pro' })).toBeInTheDocument();
 		expect(screen.getByText('AA:BB:CC:DD:EE:FF')).toBeInTheDocument();
-	});
-
-	it('renders a custom back label', () => {
-		render(DetailHeader, {
-			props: { backHref: '/devices', backLabel: 'Back to devices', title: 'MacBook Pro' }
-		});
-		expect(screen.getByRole('link', { name: 'Back to devices' })).toBeInTheDocument();
 	});
 
 	it('renders the status and actions snippets', () => {

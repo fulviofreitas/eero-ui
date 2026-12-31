@@ -21,215 +21,67 @@ function mockEntitlements(experimentalWrites: boolean) {
 	);
 }
 
-describe('EeroActionsCard', () => {
+describe('EeroActionsCard (Danger zone)', () => {
 	beforeEach(() => {
 		entitlementsStore.clear();
 		uiStore.closeConfirm();
 	});
 
-	it('shows "Turn LED Off" when the LED is on', () => {
+	it('renders as the Danger zone card with Reboot and the node action', () => {
 		render(EeroActionsCard, {
-			props: {
-				eeroId: 'eero-1',
-				ledOn: true,
-				loading: false,
-				onToggleLed: () => {},
-				onReboot: () => {}
-			}
+			props: { eeroId: 'eero-1', loading: false, onReboot: () => {} }
 		});
-		expect(screen.getByRole('button', { name: /Turn LED Off/ })).toBeInTheDocument();
+		const zone = screen.getByRole('region', { name: 'Danger zone' });
+		expect(zone).toHaveClass('card-danger');
+		expect(screen.getByRole('button', { name: /Reboot/ })).toBeInTheDocument();
+		expect(screen.getByLabelText('Node Action')).toBeInTheDocument();
 	});
 
-	it('shows "Turn LED On" when the LED is off', () => {
+	it('tags the node action "Restarts network" only (never also "Not verified")', () => {
 		render(EeroActionsCard, {
-			props: {
-				eeroId: 'eero-1',
-				ledOn: false,
-				loading: false,
-				onToggleLed: () => {},
-				onReboot: () => {}
-			}
+			props: { eeroId: 'eero-1', loading: false, onReboot: () => {} }
 		});
-		expect(screen.getByRole('button', { name: /Turn LED On/ })).toBeInTheDocument();
+		expect(screen.getAllByText('Restarts network')).toHaveLength(1);
+		expect(screen.queryByText('Not verified')).toBeNull();
 	});
 
-	it('calls onToggleLed and onReboot on click', async () => {
-		const onToggleLed = vi.fn();
+	it('calls onReboot (the page confirms) and disables Reboot while an action is in flight', async () => {
 		const onReboot = vi.fn();
-		render(EeroActionsCard, {
-			props: { eeroId: 'eero-1', ledOn: true, loading: false, onToggleLed, onReboot }
+		const { rerender } = render(EeroActionsCard, {
+			props: { eeroId: 'eero-1', loading: false, onReboot }
 		});
-		await fireEvent.click(screen.getByRole('button', { name: /Turn LED Off/ }));
-		await fireEvent.click(screen.getByRole('button', { name: /Reboot Eero/ }));
-		expect(onToggleLed).toHaveBeenCalledOnce();
+		await fireEvent.click(screen.getByRole('button', { name: /Reboot/ }));
 		expect(onReboot).toHaveBeenCalledOnce();
+
+		await rerender({ eeroId: 'eero-1', loading: true, onReboot });
+		expect(screen.getByRole('button', { name: /Reboot/ })).toBeDisabled();
 	});
 
-	it('disables both buttons while an action is in flight', () => {
+	it('warns that the gateway takes the whole network down', () => {
 		render(EeroActionsCard, {
-			props: {
-				eeroId: 'eero-1',
-				ledOn: true,
-				loading: true,
-				onToggleLed: () => {},
-				onReboot: () => {}
-			}
+			props: { eeroId: 'eero-1', isGateway: true, loading: false, onReboot: () => {} }
 		});
-		expect(screen.getByRole('button', { name: /Turn LED Off/ })).toBeDisabled();
-		expect(screen.getByRole('button', { name: /Reboot Eero/ })).toBeDisabled();
+		expect(screen.getByText('This is the gateway')).toBeInTheDocument();
 	});
 
-	describe('LED brightness slider (plan § 7 WP6, deliverable 3)', () => {
-		it('is not rendered when onSetLedBrightness is not supplied', () => {
-			render(EeroActionsCard, {
-				props: {
-					eeroId: 'eero-1',
-					ledOn: true,
-					loading: false,
-					onToggleLed: () => {},
-					onReboot: () => {}
-				}
-			});
-			expect(screen.queryByLabelText(/LED Brightness/)).not.toBeInTheDocument();
-		});
-
-		it('renders the current brightness and calls onSetLedBrightness on input', async () => {
-			const onSetLedBrightness = vi.fn();
-			render(EeroActionsCard, {
-				props: {
-					eeroId: 'eero-1',
-					ledOn: true,
-					ledBrightness: 40,
-					loading: false,
-					onToggleLed: () => {},
-					onReboot: () => {},
-					onSetLedBrightness
-				}
-			});
-
-			const slider = screen.getByRole('slider') as HTMLInputElement;
-			expect(slider.value).toBe('40');
-			expect(screen.getByText('40%')).toBeInTheDocument();
-
-			await fireEvent.input(slider, { target: { value: '75' } });
-
-			expect(onSetLedBrightness).toHaveBeenCalledWith(75);
-		});
-
-		it('disables the slider while loading or while the LED is off', () => {
-			render(EeroActionsCard, {
-				props: {
-					eeroId: 'eero-1',
-					ledOn: false,
-					ledBrightness: 40,
-					loading: false,
-					onToggleLed: () => {},
-					onReboot: () => {},
-					onSetLedBrightness: () => {}
-				}
-			});
-			expect(screen.getByRole('slider')).toBeDisabled();
-		});
-	});
-
-	describe('location rename (phase-6.0-revamp.md § 7 WP7 follow-up (c))', () => {
-		it('is not rendered when onSetLocation is not supplied', () => {
-			render(EeroActionsCard, {
-				props: {
-					eeroId: 'eero-1',
-					ledOn: true,
-					loading: false,
-					onToggleLed: () => {},
-					onReboot: () => {}
-				}
-			});
-			expect(screen.queryByLabelText('Location')).not.toBeInTheDocument();
-		});
-
-		it('hides the rename control when the experimental-writes gate is off', async () => {
+	describe('node action', () => {
+		it('disables the node action with a visible reason when the gate is off', async () => {
 			mockEntitlements(false);
 			await entitlementsStore.fetch('network-123');
 
 			render(EeroActionsCard, {
 				props: {
 					eeroId: 'eero-1',
-					ledOn: true,
 					loading: false,
-					location: 'Living Room',
-					onToggleLed: () => {},
-					onReboot: () => {},
-					onSetLocation: () => {}
-				}
-			});
-
-			expect(screen.queryByLabelText('Location')).not.toBeInTheDocument();
-			// Two gates are hidden behind ExperimentalGate on this card - the
-			// node action control and the location rename control.
-			expect(screen.getAllByRole('note').length).toBeGreaterThanOrEqual(2);
-		});
-
-		it('shows the rename control and calls onSetLocation with the trimmed value', async () => {
-			mockEntitlements(true);
-			await entitlementsStore.fetch('network-123');
-			const onSetLocation = vi.fn();
-
-			render(EeroActionsCard, {
-				props: {
-					eeroId: 'eero-1',
-					ledOn: true,
-					loading: false,
-					location: 'Living Room',
-					onToggleLed: () => {},
-					onReboot: () => {},
-					onSetLocation
-				}
-			});
-
-			const input = screen.getByLabelText('Location') as HTMLInputElement;
-			expect(input.value).toBe('Living Room');
-
-			await fireEvent.input(input, { target: { value: '  Kitchen  ' } });
-			await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
-
-			expect(onSetLocation).toHaveBeenCalledWith('Kitchen');
-		});
-
-		it('disables the Rename button when the input is empty', async () => {
-			mockEntitlements(true);
-			await entitlementsStore.fetch('network-123');
-
-			render(EeroActionsCard, {
-				props: {
-					eeroId: 'eero-1',
-					ledOn: true,
-					loading: false,
-					location: '',
-					onToggleLed: () => {},
-					onReboot: () => {},
-					onSetLocation: () => {}
-				}
-			});
-
-			expect(screen.getByRole('button', { name: 'Rename' })).toBeDisabled();
-		});
-	});
-
-	describe('node action (phase-6.0-revamp.md § 7 WP7, family 6)', () => {
-		it('hides the node action control when the experimental-writes gate is off', async () => {
-			mockEntitlements(false);
-			await entitlementsStore.fetch('network-123');
-
-			render(EeroActionsCard, {
-				props: {
-					eeroId: 'eero-1',
-					ledOn: true,
-					loading: false,
-					onToggleLed: () => {},
 					onReboot: () => {}
 				}
 			});
 
-			expect(screen.queryByLabelText('Node Action')).not.toBeInTheDocument();
+			expect(screen.getByLabelText('Node Action')).toBeDisabled();
+			expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
+			expect(screen.getByText(/Disabled by operator/)).toBeInTheDocument();
+			await fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+			expect(get(confirmDialog)).toBeNull();
 		});
 
 		it('gate-on: running a node action goes through ConfirmDialog naming "not verified end-to-end"', async () => {
@@ -239,9 +91,7 @@ describe('EeroActionsCard', () => {
 			render(EeroActionsCard, {
 				props: {
 					eeroId: 'eero-1',
-					ledOn: true,
 					loading: false,
-					onToggleLed: () => {},
 					onReboot: () => {}
 				}
 			});
@@ -276,9 +126,7 @@ describe('EeroActionsCard', () => {
 			render(EeroActionsCard, {
 				props: {
 					eeroId: 'eero-1',
-					ledOn: true,
 					loading: false,
-					onToggleLed: () => {},
 					onReboot: () => {}
 				}
 			});
@@ -300,9 +148,7 @@ describe('EeroActionsCard', () => {
 			render(EeroActionsCard, {
 				props: {
 					eeroId: 'eero-1',
-					ledOn: true,
 					loading: false,
-					onToggleLed: () => {},
 					onReboot: () => {}
 				}
 			});
@@ -332,9 +178,7 @@ describe('EeroActionsCard', () => {
 			render(EeroActionsCard, {
 				props: {
 					eeroId: 'eero-1',
-					ledOn: true,
 					loading: false,
-					onToggleLed: () => {},
 					onReboot: () => {}
 				}
 			});

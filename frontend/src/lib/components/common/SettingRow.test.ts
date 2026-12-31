@@ -16,10 +16,22 @@ describe('SettingRow', () => {
 		expect(screen.getByText('Enabled')).toBeInTheDocument();
 	});
 
-	it('renders a dash for an undefined/null/empty value', () => {
-		render(SettingRow, { props: { label: 'Lease time' } });
-
+	it('renders a dash for a null or empty value', () => {
+		const { unmount } = render(SettingRow, { props: { label: 'Lease time', value: null } });
 		expect(screen.getByText('—')).toBeInTheDocument();
+		unmount();
+
+		render(SettingRow, { props: { label: 'Lease time', value: '' } });
+		expect(screen.getByText('—')).toBeInTheDocument();
+	});
+
+	it('renders no value column when value is left out', () => {
+		const control = createRawSnippet(() => ({ render: () => `<button>Rename</button>` }));
+		const { container } = render(SettingRow, { props: { label: 'Name', control } });
+
+		expect(container.querySelector('.setting-value')).toBeNull();
+		expect(screen.queryByText('—')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
 	});
 
 	it('renders a value snippet', () => {
@@ -52,5 +64,39 @@ describe('SettingRow', () => {
 		});
 
 		expect(screen.getByText('Derived from subnet IP')).toBeInTheDocument();
+	});
+
+	it('shows safety tags next to the label', () => {
+		render(SettingRow, {
+			props: { label: 'DNS mode', value: 'Automatic', safety: ['restarts', 'unverified'] }
+		});
+		expect(screen.getByText('Restarts network')).toBeInTheDocument();
+		expect(screen.getByText('Not verified')).toBeInTheDocument();
+	});
+
+	it('accepts help as the name for the line under the label', () => {
+		render(SettingRow, { props: { label: 'Band steering', help: 'Moves devices to 5 GHz' } });
+		expect(screen.getByText('Moves devices to 5 GHz')).toHaveClass('setting-help');
+	});
+
+	it('shows a disabled reason visibly and passes it to the control as aria-describedby', () => {
+		const control = createRawSnippet((ctx: () => { describedBy: string | undefined }) => ({
+			render: () =>
+				`<input type="checkbox" role="switch" aria-label="UPnP" aria-describedby="${ctx().describedBy ?? ''}" disabled />`
+		}));
+		render(SettingRow, {
+			props: {
+				label: 'UPnP',
+				help: 'Lets apps open ports',
+				value: 'Off',
+				control,
+				disabledReason: 'Disabled by operator'
+			}
+		});
+		const reason = screen.getByText('Disabled by operator');
+		expect(reason).toHaveClass('disabled-reason');
+		expect(screen.getByRole('switch', { name: 'UPnP' })).toHaveAccessibleDescription(
+			'Lets apps open ports Disabled by operator'
+		);
 	});
 });

@@ -1,14 +1,15 @@
 <!--
   ProfileScheduleModal
 
-  Create/edit form for a profile's scheduled pause (phase-6.0-revamp.md § 7
-  WP7, family 1). Shared between "Add Schedule" and each row's "Edit" action
+  Create/edit form for a profile's scheduled pause. Shared between "Add Schedule" and each row's
+  "Edit" action
   - `schedule` is `null` for create.
 -->
 <script lang="ts">
 	import Modal from '$components/common/Modal.svelte';
 	import Button from '$components/common/Button.svelte';
 	import type { ProfileSchedule } from '$api/types';
+	import { SCHEDULE_DAYS, normalizeScheduleDays } from '#lib/utils/schedule-days.js';
 
 	interface Props {
 		open: boolean;
@@ -26,15 +27,7 @@
 
 	let { open, schedule, submitting, onClose, onSubmit }: Props = $props();
 
-	const ALL_DAYS = [
-		'monday',
-		'tuesday',
-		'wednesday',
-		'thursday',
-		'friday',
-		'saturday',
-		'sunday'
-	] as const;
+	const ALL_DAYS = SCHEDULE_DAYS;
 
 	let name = $state('');
 	let days = $state<string[]>([]);
@@ -47,7 +40,7 @@
 	$effect(() => {
 		if (open) {
 			name = schedule?.name ?? '';
-			days = schedule?.days ? [...schedule.days] : [];
+			days = normalizeScheduleDays(schedule?.days);
 			start = schedule?.start ?? '20:00';
 			end = schedule?.end ?? '07:00';
 			enabled = schedule?.enabled ?? true;
@@ -67,21 +60,23 @@
 </script>
 
 <Modal {open} title={schedule ? 'Edit Schedule' : 'Add Schedule'} {onClose}>
-	<form onsubmit={handleSubmit}>
-		<label class="modal-label" for="schedule-name-input">Name</label>
-		<input
-			id="schedule-name-input"
-			class="modal-input"
-			type="text"
-			bind:value={name}
-			disabled={submitting}
-		/>
+	<form class="stack" onsubmit={handleSubmit}>
+		<div class="field">
+			<label class="field-label" for="schedule-name-input">Name</label>
+			<input
+				id="schedule-name-input"
+				class="input"
+				type="text"
+				bind:value={name}
+				disabled={submitting}
+			/>
+		</div>
 
-		<fieldset class="days-fieldset">
-			<legend class="modal-label">Days</legend>
-			<div class="days-grid">
+		<fieldset class="field">
+			<legend class="field-label">Days</legend>
+			<div class="row">
 				{#each ALL_DAYS as day (day)}
-					<label class="day-checkbox">
+					<label class="check">
 						<input
 							type="checkbox"
 							checked={days.includes(day)}
@@ -95,21 +90,21 @@
 		</fieldset>
 
 		<div class="time-row">
-			<div>
-				<label class="modal-label" for="schedule-start-input">Start</label>
+			<div class="field">
+				<label class="field-label" for="schedule-start-input">Start</label>
 				<input
 					id="schedule-start-input"
-					class="modal-input"
+					class="input"
 					type="time"
 					bind:value={start}
 					disabled={submitting}
 				/>
 			</div>
-			<div>
-				<label class="modal-label" for="schedule-end-input">End</label>
+			<div class="field">
+				<label class="field-label" for="schedule-end-input">End</label>
 				<input
 					id="schedule-end-input"
-					class="modal-input"
+					class="input"
 					type="time"
 					bind:value={end}
 					disabled={submitting}
@@ -117,64 +112,30 @@
 			</div>
 		</div>
 
-		<label class="enabled-checkbox">
+		<label class="check">
 			<input type="checkbox" bind:checked={enabled} disabled={submitting} />
 			Enabled
 		</label>
 
-		<div class="modal-actions">
-			<Button type="button" onclick={onClose} disabled={submitting}>Cancel</Button>
+		<div class="row actions">
+			<Button variant="secondary" type="button" onclick={onClose} disabled={submitting}>
+				Cancel
+			</Button>
 			<Button type="submit" variant="primary" disabled={!valid} loading={submitting}>Save</Button>
 		</div>
 	</form>
 </Modal>
 
 <style>
-	.modal-label {
-		display: block;
-		font-size: 0.875rem;
-		color: var(--color-text-secondary);
-		margin-bottom: var(--space-2);
-	}
-
-	.modal-input {
-		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-		box-sizing: border-box;
-		margin-bottom: var(--space-4);
-	}
-
-	.modal-input:focus {
-		border-color: var(--color-accent);
-	}
-
-	.modal-input:focus-visible {
-		box-shadow: var(--focus-ring);
-	}
-
-	.days-fieldset {
-		border: none;
+	fieldset {
+		margin: 0;
 		padding: 0;
-		margin: 0 0 var(--space-4);
+		border: none;
 	}
 
-	.days-grid {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-	}
-
-	.day-checkbox {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-		font-size: var(--text-sm);
-		text-transform: capitalize;
+	legend {
+		padding: 0;
+		margin-bottom: var(--space-1);
 	}
 
 	.time-row {
@@ -183,17 +144,7 @@
 		gap: var(--space-3);
 	}
 
-	.enabled-checkbox {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		margin: var(--space-2) 0 var(--space-4);
-		font-size: var(--text-sm);
-	}
-
-	.modal-actions {
-		display: flex;
+	.actions {
 		justify-content: flex-end;
-		gap: var(--space-3);
 	}
 </style>

@@ -1,5 +1,5 @@
 /**
- * The Diagnostics tab shows speed-test history exactly once.
+ * The Diagnostics section shows speed-test history exactly once.
  *
  * It used to render both `SpeedTestHistoryCard` (the eero cloud's own test history, chart and
  * table) and the VictoriaMetrics-backed `SpeedtestChart` ("Speedtest History") below it - two
@@ -8,14 +8,14 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { entitlementsStore, networksStore } from '$stores';
 
 vi.mock('$app/state', () => ({
 	page: {
-		url: new URL('http://localhost/network/network-123'),
-		params: { id: 'network-123' },
-		route: { id: '/network/[id]' },
+		url: new URL('http://localhost/network/network-123/diagnostics'),
+		params: { id: 'network-123', section: 'diagnostics' },
+		route: { id: '/network/[id]/[section]' },
 		status: 200,
 		error: null,
 		data: {},
@@ -30,17 +30,18 @@ describe('network detail page - diagnostics speed test history', () => {
 	});
 
 	it('renders a single speed test history card', async () => {
-		const Page = (await import('./+page.svelte')).default;
-		render(Page);
+		const Harness = (await import('../../../../tests/utils/RouteHarness.svelte')).default;
+		const Layout = (await import('./+layout.svelte')).default;
+		const Page = (await import('./[section]/+page.svelte')).default;
+		render(Harness, { props: { Layout, Page } });
 
 		await waitFor(
 			() =>
 				expect(screen.getByRole('heading', { level: 1, name: 'Home Network' })).toBeInTheDocument(),
 			{ timeout: 15000 }
 		);
-		await fireEvent.click(screen.getByRole('tab', { name: 'Diagnostics' }));
 
-		await waitFor(() => expect(screen.getByText('Speed Test History')).toBeInTheDocument(), {
+		await waitFor(() => expect(screen.getByText('Speed test history')).toBeInTheDocument(), {
 			timeout: 15000
 		});
 		expect(screen.queryAllByText(/speed ?test history/i)).toHaveLength(1);

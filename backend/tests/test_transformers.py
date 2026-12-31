@@ -21,6 +21,7 @@ from app.transformers import (
     normalize_speed_test,
     normalize_status,
     read_connection_mode,
+    resolve_resource_id,
 )
 
 
@@ -348,6 +349,36 @@ class TestNormalizeNetwork:
         result = normalize_network(raw)
         assert result["connection_mode"] is None
 
+    def test_falls_back_to_int_id_without_url(self):
+        """#501: some accounts list networks with an int ``id`` and no
+        ``url``; the id must not come out blank."""
+        raw = {"id": 24930000, "name": "Home", "status": "green"}
+        result = normalize_network(raw)
+        assert result["id"] == "24930000"
+
+
+class TestResolveResourceId:
+    """Tests for resolve_resource_id (#501)."""
+
+    def test_prefers_url(self):
+        assert resolve_resource_id({"url": "/2.2/networks/111", "id": 999}) == "111"
+
+    def test_int_id_without_url(self):
+        assert resolve_resource_id({"id": 24930000}) == "24930000"
+
+    def test_str_id_without_url(self):
+        assert resolve_resource_id({"id": "net-1", "url": None}) == "net-1"
+
+    def test_empty_url_falls_back_to_id(self):
+        assert resolve_resource_id({"url": "", "id": 5}) == "5"
+
+    @pytest.mark.parametrize("raw_id", [None, "", "   ", True, False, 1.5, {}])
+    def test_unusable_id_is_none(self, raw_id):
+        assert resolve_resource_id({"id": raw_id}) is None
+
+    def test_neither_field_is_none(self):
+        assert resolve_resource_id({"name": "Home"}) is None
+
 
 class TestReadConnectionMode:
     """Tests for the ``read_connection_mode`` helper (bug #3)."""
@@ -674,6 +705,28 @@ class TestNormalizeProfile:
         assert result["device_count"] == 2
         assert len(result["devices"]) == 2
         assert result["device_ids"] == ["dev1", "dev2"]
+
+    def test_device_ip_precedence(self):
+        """Device IP is ip, else ipv4, else the first non-empty entry of ips."""
+        raw = {
+            "url": "/profiles/1",
+            "name": "Test",
+            "devices": [
+                {"url": "/devices/a", "ip": "10.0.0.5", "ipv4": "10.0.0.9"},
+                {"url": "/devices/b", "ip": None, "ipv4": "10.0.0.6"},
+                {"url": "/devices/c", "ip": "", "ips": ["", "10.0.0.7", "fe80::1"]},
+                {"url": "/devices/d", "ips": "not-a-list"},
+                {"url": "/devices/e"},
+            ],
+        }
+        result = normalize_profile(raw)
+        assert [d["ip"] for d in result["devices"]] == [
+            "10.0.0.5",
+            "10.0.0.6",
+            "10.0.0.7",
+            None,
+            None,
+        ]
 
     def test_handles_nested_devices(self):
         """Should handle nested devices structure."""

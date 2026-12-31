@@ -1,7 +1,6 @@
 /**
- * Tests that the theme toggle is not gated behind having networks (see
- * .claude/tasks/phase-6.0-revamp.md § 6.2 Tier 1 — "move the theme toggle out of the networks
- * guard so it exists on /login and on empty accounts").
+ * Tests that the theme toggle is not gated behind having networks: it exists on /login and on
+ * empty accounts.
  *
  * Previously the toggle lived inside `{#if $networksStore.networks.length > 0}`, so it vanished
  * for an authenticated account with zero networks and never existed on /login at all.

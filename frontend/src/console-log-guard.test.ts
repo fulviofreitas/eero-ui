@@ -1,7 +1,7 @@
 /**
- * console.log guard (plan § 6.2 Tier 4 / WP9: "strip the 13 console.log"s).
+ * console.log guard.
  *
- * WP9 removed the last 7 `console.log(` call sites from product code
+ * The last 7 `console.log(` call sites were removed from product code
  * (frontend/src/lib/stores/devices.ts and frontend/src/routes/**). This walks
  * `src` (excluding *.test.ts, where deliberate debug helpers are fine) and
  * fails if any `console.log(` call site is reintroduced. `console.error`/

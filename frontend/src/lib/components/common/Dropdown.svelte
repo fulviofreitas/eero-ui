@@ -14,6 +14,9 @@
   - ArrowUp/Down move focus, Home/End jump to the ends, Escape closes and refocuses the
     trigger, Enter/Space activate (native button behaviour).
   - Closes on outside click AND Escape — never on `mouseleave`.
+  - The menu is placed in the viewport (`position: fixed`), under the trigger or above it when
+    there is no room below, so a scrolling container such as a table can't clip it. It follows
+    the trigger on scroll and resize.
 -->
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
@@ -49,6 +52,8 @@
 	let activeIndex = $state(-1);
 	let wrapperEl: HTMLDivElement | undefined;
 	let triggerEl: HTMLButtonElement | undefined;
+	let menuEl: HTMLDivElement | undefined = $state();
+	let menuPos = $state<{ top: number; left: number } | null>(null);
 	let itemRefs: (HTMLButtonElement | null)[] = [];
 
 	function enabledIndexes(): number[] {
@@ -68,6 +73,7 @@
 
 	function closeMenu({ refocusTrigger = false }: { refocusTrigger?: boolean } = {}) {
 		open = false;
+		menuPos = null;
 		activeIndex = -1;
 		if (refocusTrigger) triggerEl?.focus();
 	}
@@ -154,6 +160,32 @@
 		}
 	}
 
+	// Space between the trigger and the menu, and between the menu and the viewport edge.
+	const MENU_GAP = 4;
+
+	function placeMenu() {
+		if (!open || !triggerEl || !menuEl) return;
+		const t = triggerEl.getBoundingClientRect();
+		const m = menuEl.getBoundingClientRect();
+		const fitsBelow = window.innerHeight - t.bottom >= m.height + MENU_GAP;
+		const fitsAbove = t.top >= m.height + MENU_GAP;
+		const top = !fitsBelow && fitsAbove ? t.top - m.height - MENU_GAP : t.bottom + MENU_GAP;
+		const wanted = align === 'right' ? t.right - m.width : t.left;
+		const left = Math.max(MENU_GAP, Math.min(wanted, window.innerWidth - m.width - MENU_GAP));
+		menuPos = { top, left };
+	}
+
+	$effect(() => {
+		if (!open || !menuEl) return;
+		placeMenu();
+		window.addEventListener('scroll', placeMenu, true);
+		window.addEventListener('resize', placeMenu);
+		return () => {
+			window.removeEventListener('scroll', placeMenu, true);
+			window.removeEventListener('resize', placeMenu);
+		};
+	});
+
 	onMount(() => {
 		document.addEventListener('click', handleWindowClick);
 		document.addEventListener('keydown', handleWindowKeydown);
@@ -185,7 +217,10 @@
 	</button>
 	{#if open}
 		<div
-			class="dropdown-menu align-{align}"
+			bind:this={menuEl}
+			class="menu dropdown-menu"
+			style:top={menuPos ? `${menuPos.top}px` : undefined}
+			style:left={menuPos ? `${menuPos.left}px` : undefined}
 			role="menu"
 			tabindex="-1"
 			aria-label={label}
@@ -196,7 +231,7 @@
 					bind:this={itemRefs[index]}
 					type="button"
 					role="menuitem"
-					class="dropdown-item"
+					class="menu-item dropdown-item"
 					class:danger={item.danger}
 					tabindex={activeIndex === index ? 0 : -1}
 					disabled={item.disabled}
@@ -218,58 +253,17 @@
 		display: inline-block;
 	}
 
-	.dropdown-trigger {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
+	/* Fixed, so an ancestor that scrolls (a table) can't clip it. Placed before the first paint. */
 	.dropdown-menu {
-		position: absolute;
-		top: 100%;
-		margin-top: var(--space-1);
-		background: var(--color-bg-secondary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-lg);
-		min-width: 180px;
-		z-index: var(--z-dropdown);
-		padding: var(--space-1) 0;
-	}
-
-	.dropdown-menu.align-right {
-		right: 0;
-	}
-
-	.dropdown-menu.align-left {
+		position: fixed;
+		top: 0;
 		left: 0;
-	}
-
-	.dropdown-item {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		text-align: left;
-		background: none;
-		border: none;
-		cursor: pointer;
-		color: var(--color-text-primary);
-		font-size: var(--text-base);
-	}
-
-	.dropdown-item:hover:not(:disabled),
-	.dropdown-item:focus-visible {
-		background-color: var(--color-bg-tertiary);
+		z-index: var(--z-dropdown);
 	}
 
 	.dropdown-item:disabled {
-		opacity: 0.5;
+		color: var(--color-text-disabled);
+		background: none;
 		cursor: not-allowed;
-	}
-
-	.dropdown-item.danger {
-		color: var(--color-danger);
 	}
 </style>

@@ -1,5 +1,5 @@
 /**
- * Tests for the insights store (phase-6.0-revamp.md § 7 WP6, deliverable 6).
+ * Tests for the insights store.
  *
  * Coverage:
  * - fetch loads series for a scope+id at the requested range/type

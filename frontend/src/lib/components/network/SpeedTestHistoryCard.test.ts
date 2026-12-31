@@ -1,5 +1,5 @@
 /**
- * Tests for SpeedTestHistoryCard (phase-6.0-revamp.md § 7 WP6, deliverable 1).
+ * Tests for SpeedTestHistoryCard.
  *
  * Coverage:
  * - loads and renders history rows on mount (default limit 10)
@@ -8,6 +8,7 @@
  * - a compact one-line date+time (never the full toLocaleString() form) for the timestamp column
  * - an all-null history renders one muted message and skips the chart, instead of a table of
  *   dashes plus an empty-looking chart
+ * - rates through the shared Mbps formatter (no ".0"); no Latency column when no row has one
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -43,7 +44,7 @@ describe('SpeedTestHistoryCard', () => {
 		render(SpeedTestHistoryCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() => expect(requestedLimit).toBe('10'));
-		await waitFor(() => expect(screen.getByText('100.0 Mbps')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('100 Mbps')).toBeInTheDocument());
 	});
 
 	it('re-fetches with the new limit when the selector changes', async () => {
@@ -57,6 +58,11 @@ describe('SpeedTestHistoryCard', () => {
 
 		render(SpeedTestHistoryCard, { props: { networkId: 'network-123' } });
 		await waitFor(() => expect(seenLimits).toContain('10'));
+
+		// The count selector is the shared segmented control, like the time-range selectors.
+		const group = screen.getByRole('group', { name: 'Number of results' });
+		expect(group).toHaveClass('segmented');
+		expect(screen.getByRole('button', { name: '10' })).toHaveAttribute('aria-pressed', 'true');
 
 		await fireEvent.click(screen.getByRole('button', { name: '25' }));
 
@@ -84,7 +90,7 @@ describe('SpeedTestHistoryCard', () => {
 		);
 		await fireEvent.click(screen.getByRole('button', { name: /retry/i }));
 
-		await waitFor(() => expect(screen.getByText('100.0 Mbps')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('100 Mbps')).toBeInTheDocument());
 	});
 
 	it('renders a compact one-line date+time for each row, never a clipped full timestamp', async () => {
@@ -103,7 +109,7 @@ describe('SpeedTestHistoryCard', () => {
 
 		render(SpeedTestHistoryCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getByText('480.2 Mbps')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('480 Mbps')).toBeInTheDocument());
 		// Full toLocaleString() output includes seconds ("11:45:38 AM") - the compact
 		// formatter must not.
 		expect(screen.queryByText(/:45:38/)).not.toBeInTheDocument();
@@ -126,7 +132,7 @@ describe('SpeedTestHistoryCard', () => {
 		const { container } = render(SpeedTestHistoryCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() =>
-			expect(screen.getByText('No speed-test measurements in these entries.')).toBeInTheDocument()
+			expect(screen.getByText('No speed-test measurements in these entries')).toBeInTheDocument()
 		);
 		expect(container.querySelector('canvas')).toBeNull();
 		expect(container.querySelector('table')).toBeNull();
@@ -149,10 +155,52 @@ describe('SpeedTestHistoryCard', () => {
 
 		const { container } = render(SpeedTestHistoryCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getByText('50.0 Mbps')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('50 Mbps')).toBeInTheDocument());
 		expect(container.querySelector('canvas')).not.toBeNull();
 		expect(
-			screen.queryByText('No speed-test measurements in these entries.')
+			screen.queryByText('No speed-test measurements in these entries')
 		).not.toBeInTheDocument();
+	});
+
+	it('prints rates without a trailing .0 and drops Latency when no row has one', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/speedtests', () =>
+				HttpResponse.json([
+					{
+						download_mbps: 5482,
+						upload_mbps: 5359.4,
+						latency_ms: null,
+						timestamp: resultAt(0).timestamp
+					},
+					{
+						download_mbps: 72.2,
+						upload_mbps: 5,
+						latency_ms: null,
+						timestamp: resultAt(1).timestamp
+					}
+				])
+			)
+		);
+
+		render(SpeedTestHistoryCard, { props: { networkId: 'network-123' } });
+
+		await waitFor(() => expect(screen.getByText('5482 Mbps')).toBeInTheDocument());
+		expect(screen.getByText('5359 Mbps')).toBeInTheDocument();
+		expect(screen.getByText('72.2 Mbps')).toBeInTheDocument();
+		expect(screen.getByText('5 Mbps')).toBeInTheDocument();
+		expect(screen.queryByRole('columnheader', { name: /Latency/ })).not.toBeInTheDocument();
+	});
+
+	it('keeps the Latency column when at least one row has a latency', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/speedtests', () =>
+				HttpResponse.json([resultAt(0), { ...resultAt(1), latency_ms: null }])
+			)
+		);
+
+		render(SpeedTestHistoryCard, { props: { networkId: 'network-123' } });
+
+		await waitFor(() => expect(screen.getByText('100 Mbps')).toBeInTheDocument());
+		expect(screen.getByRole('columnheader', { name: /Latency/ })).toBeInTheDocument();
 	});
 });

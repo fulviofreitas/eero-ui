@@ -1,5 +1,5 @@
 /**
- * Handler-coverage guard (plan § 8.2): asserts every request the `api` client
+ * Handler-coverage guard: asserts every request the `api` client
  * in `client.ts` can issue is served by a handler in `tests/mocks/handlers.ts`.
  *
  * Approach: call every leaf method on `api` (the same client every store/
@@ -13,9 +13,8 @@
  *
  * The explicit call list below is intentionally exhaustive and mirrors
  * `client.ts`'s public surface 1:1 (deliberate choice over parsing the module
- * with a bundler-level AST walk, which would be brittle and opaque to change
- * - see plan § 8.2 "parse the api object or maintain an explicit list — say
- * which"). Adding a method to `client.ts` without adding it here is caught by
+ * with a bundler-level AST walk, which would be brittle and opaque to
+ * change). Adding a method to `client.ts` without adding it here is caught by
  * `coverage.test.ts`'s companion assertion at the bottom: the call count must
  * match the number of leaf functions found by walking the `api` object.
  */
@@ -42,22 +41,22 @@ describe('api client handler coverage', () => {
 		const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
 		const calls: Array<() => Promise<unknown>> = [
-			() => api.health(),
-			() => api.virtualization.get('network-123'),
-			() => api.virtualization.connection('network-123'),
-			() => api.virtualization.refresh('network-123'),
+			() => api.discovery.get(),
+			() => api.switches.list(),
+			() => api.switches.getSettings(),
+			() => api.switches.saveSettings('network-123', { revision: '0'.repeat(64), switches: [] }),
+			() => api.mqtt.get(),
 			() =>
-				api.virtualization.saveConnection('network-123', {
-					url: 'https://proxmox.example:8006',
-					token_id: 'monitor@pve!inventory',
-					token_secret: 'fixture-secret',
-					ca_certificate: null,
-					docker_enabled: false,
-					docker_port: 2376,
-					docker_ca_certificate: null,
-					docker_client_certificate: null,
-					docker_client_key: null
+				api.mqtt.update({
+					enabled: false,
+					broker_address: '',
+					username: '',
+					password: null,
+					home_assistant_discovery: true,
+					discovery_prefix: 'homeassistant'
 				}),
+			() => api.health(),
+			() => api.plugins.list(),
 			() => api.auth.status(),
 			() => api.auth.login('user@example.com'),
 			() => api.auth.verify('123456'),
@@ -255,6 +254,7 @@ describe('api client handler coverage', () => {
 			() => api.profiles.rename('profile-1', 'Renamed'),
 			() => api.profiles.delete('profile-1'),
 			() => api.profiles.assignDevices('profile-1', ['dev-1']),
+			() => api.profiles.removeDevices('profile-1', ['dev-1']),
 			() =>
 				api.profiles.getInsights('profile-1', {
 					start: '2026-01-01T00:00:00Z',
@@ -279,6 +279,8 @@ describe('api client handler coverage', () => {
 				}),
 			() => api.profiles.getBlockedApplications('profile-1'),
 			() => api.profiles.setBlockedApplications('profile-1', ['com.example.app']),
+			() => api.profiles.getProfileDnsPolicies('profile-1'),
+			() => api.profiles.setProfileContentFilters('profile-1', { safe_search_enabled: true }),
 			() => api.networks.getContentFilter('network-123'),
 			() => api.networks.allowDomain('network-123', 'example.com'),
 			() => api.networks.unallowDomain('network-123', 'example.com'),
@@ -311,7 +313,8 @@ describe('api client handler coverage', () => {
 			() => api.account.setPhone('+15551234567'),
 			() => api.account.verifyPhone('123456'),
 			() => api.account.getSmsCountries(),
-			() => api.metrics.roaming('network-123')
+			() => api.metrics.roaming('network-123'),
+			() => api.metrics.wanThroughput('network-123')
 		];
 
 		// Every call is allowed to reject (e.g. a fixture returns a shape a
@@ -329,6 +332,6 @@ describe('api client handler coverage', () => {
 		// Guards the guard: if client.ts grows a new method, this fails until
 		// the call list above is updated too, instead of silently covering
 		// only a subset forever.
-		expect(countLeafMethods(api)).toBe(143);
+		expect(countLeafMethods(api)).toBe(150);
 	});
 });

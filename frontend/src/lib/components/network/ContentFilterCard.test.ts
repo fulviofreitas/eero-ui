@@ -1,11 +1,12 @@
 /**
- * Tests for ContentFilterCard (phase-6.0-revamp.md § 7 WP7, family 10).
+ * Tests for ContentFilterCard.
  *
  * Coverage:
  * - loads and renders the allow/block lists on mount
  * - a 402 renders the premium upsell note, not an error
  * - a 5xx renders ErrorState with a working retry
  * - gate-off hides the add/remove domain controls
+ * - the "Not verified" tag sits beside each list's add form, never on the card header
  * - gate-on: allowing a domain goes through ConfirmDialog naming "not
  *   verified end-to-end" before any POST fires
  * - a successful allow confirmation re-fetches
@@ -190,5 +191,17 @@ describe('ContentFilterCard', () => {
 
 		expect(get(confirmDialog)).toBeNull();
 		expect(get(uiStore).toasts.some((t) => t.type === 'error')).toBe(true);
+	});
+
+	it('tags each add form "Not verified", not the card header', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+		const { container } = render(ContentFilterCard, { props: { networkId: 'network-123' } });
+
+		await waitFor(() => expect(screen.getByText('allowed.example.com')).toBeInTheDocument());
+		expect(container.querySelector('.card-header .tag-safety')).toBeNull();
+		expect(screen.getAllByText('Not verified')).toHaveLength(2);
+		const allow = screen.getByRole('button', { name: 'Allow' }).closest('form')!;
+		expect(allow.nextElementSibling!.textContent).toContain('Not verified');
 	});
 });

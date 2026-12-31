@@ -1,13 +1,13 @@
 /**
  * Content Filter Store
  *
- * A network's advanced content-filter allow/block lists (phase-6.0-revamp.md
- * § 7 WP7, family 10): `GET /networks/{id}/content-filter`. Premium-gated
+ * A network's advanced content-filter allow/block lists: `GET /networks/{id}/content-filter`.
+ * Premium-gated
  * (Plus/Secure) - a 402 is recorded as `premiumRequired` rather than `error`,
  * matching `backupInternet.ts`/`dataUsage.ts`.
  *
- * The network-wide allow/block writes are unverified, non-settings writes
- * (plan § 5): pessimistic, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`,
+ * The network-wide allow/block writes are unverified, non-settings writes:
+ * pessimistic, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`,
  * never retried, re-fetch on success (the response carries the read-back
  * lists directly, but re-deriving from a single `fetch()` keeps this store's
  * shape identical to every other list store in the app).

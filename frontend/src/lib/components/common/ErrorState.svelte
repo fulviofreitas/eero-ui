@@ -1,7 +1,10 @@
 <!--
   ErrorState
 
-  Standard inline error placeholder with an optional retry action.
+  The one error block (app.css `.state.state-error`, `role="alert"`): says what failed and offers
+  Retry. Render it in place of the part that failed only, so whatever else loaded stays visible.
+  With `title`, the title names what failed and `message` is the detail line; without it,
+  `message` is the title.
 -->
 <script lang="ts">
 	import Icon from './Icon.svelte';
@@ -9,41 +12,24 @@
 
 	interface Props {
 		message: string;
+		title?: string;
 		onRetry?: () => void;
 		retryLabel?: string;
+		compact?: boolean;
 	}
 
-	let { message, onRetry, retryLabel = 'Retry' }: Props = $props();
+	let { message, title, onRetry, retryLabel = 'Retry', compact = false }: Props = $props();
 </script>
 
-<div class="error-state" role="alert">
-	<span class="error-icon"><Icon name="alert-triangle" size={32} /></span>
-	<p class="error-message">{message}</p>
+<div class={['state', 'state-error', compact && 'compact'].filter(Boolean).join(' ')} role="alert">
+	<span class="icon-wrap"><Icon name="alert-triangle" size={20} /></span>
+	{#if title}
+		<p class="state-title">{title}</p>
+		<p class="state-body">{message}</p>
+	{:else}
+		<p class="state-title">{message}</p>
+	{/if}
 	{#if onRetry}
-		<Button type="button" icon="refresh" onclick={onRetry}>
-			{retryLabel}
-		</Button>
+		<Button variant="secondary" icon="refresh" size="sm" onclick={onRetry}>{retryLabel}</Button>
 	{/if}
 </div>
-
-<style>
-	.error-state {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-3);
-		padding: var(--space-12);
-		text-align: center;
-	}
-
-	.error-icon {
-		color: var(--color-danger);
-	}
-
-	.error-message {
-		margin: 0;
-		color: var(--color-text-secondary);
-		max-width: 400px;
-	}
-</style>

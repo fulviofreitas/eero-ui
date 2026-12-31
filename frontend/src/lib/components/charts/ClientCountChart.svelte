@@ -1,91 +1,67 @@
 <!--
-  ClientCountChart Component
-  
-  Displays connected client count over time as a time series chart.
-  Shows total, wireless, and wired connected devices with time range selector.
+  ClientCountChart
+
+  Dashboard "Connected clients" card: total, wireless and wired client counts over time from
+  the built-in metrics store, with the standard time-range control in the card header and an
+  HTML legend in series colours (never status colours).
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import TimeSeriesChart from './TimeSeriesChart.svelte';
-	import TimeRangeSelector from '$components/common/TimeRangeSelector.svelte';
+	import Card from '$components/common/Card.svelte';
+	import TimeRangeSelector, {
+		timeRangeOptions,
+		type TimeRange
+	} from '$components/common/TimeRangeSelector.svelte';
 	import { getClientCountHistory } from '#lib/api/metrics.js';
-	import { seriesColor, withAlpha } from '#lib/charts/defaults.js';
+	import { seriesToken, withAlpha } from '#lib/charts/defaults.js';
 
-	type ClientCountTimeRange = '6h' | '24h' | '7d';
+	interface Props {
+		/** Grid span class from the page, e.g. `span-8`. */
+		class?: string;
+	}
 
-	let timeRange: ClientCountTimeRange = $state('24h');
+	let { class: className }: Props = $props();
+
+	const RANGES: Record<TimeRange, { ms: number; step: string }> = {
+		'1h': { ms: 60 * 60 * 1000, step: '1m' },
+		'6h': { ms: 6 * 60 * 60 * 1000, step: '5m' },
+		'24h': { ms: 24 * 60 * 60 * 1000, step: '15m' },
+		'7d': { ms: 7 * 24 * 60 * 60 * 1000, step: '1h' },
+		'30d': { ms: 30 * 24 * 60 * 60 * 1000, step: '6h' }
+	};
+	const rangeOptions = timeRangeOptions(['1h', '6h', '24h', '7d', '30d'] as const);
+
+	let timeRange: TimeRange = $state('24h');
 	let loading = $state(true);
 	let error: string | null = $state(null);
 	let totalData: Array<{ x: number; y: number }> = $state([]);
 	let wirelessData: Array<{ x: number; y: number }> = $state([]);
 	let wiredData: Array<{ x: number; y: number }> = $state([]);
 
-	const timeRangeOptions: { value: ClientCountTimeRange; label: string }[] = [
-		{ value: '6h', label: '6h' },
-		{ value: '24h', label: '24h' },
-		{ value: '7d', label: '7d' }
+	const series = [
+		{ label: 'Total', token: 1 as const, css: 'var(--series-1)' },
+		{ label: 'Wireless', token: 3 as const, css: 'var(--series-3)' },
+		{ label: 'Wired', token: 4 as const, css: 'var(--series-4)' }
 	];
 
-	const datasets = $derived([
-		{
-			label: 'Total',
-			data: totalData,
-			borderColor: seriesColor(4),
-			backgroundColor: withAlpha(seriesColor(4), 0.1),
-			fill: false
-		},
-		{
-			label: 'Wireless',
-			data: wirelessData,
-			borderColor: seriesColor(0),
-			backgroundColor: withAlpha(seriesColor(0), 0.1),
-			fill: true
-		},
-		{
-			label: 'Wired',
-			data: wiredData,
-			borderColor: seriesColor(2),
-			backgroundColor: withAlpha(seriesColor(2), 0.1),
-			fill: true
-		}
-	]);
-
-	function getStartTime(range: string, now: Date): Date {
-		const timestamp = now.getTime();
-		switch (range) {
-			case '6h':
-				return new Date(timestamp - 6 * 60 * 60 * 1000);
-			case '24h':
-				return new Date(timestamp - 24 * 60 * 60 * 1000);
-			case '7d':
-				return new Date(timestamp - 7 * 24 * 60 * 60 * 1000);
-			default:
-				return new Date(timestamp - 24 * 60 * 60 * 1000);
-		}
-	}
-
-	function getStep(range: string): string {
-		switch (range) {
-			case '6h':
-				return '5m';
-			case '24h':
-				return '15m';
-			case '7d':
-				return '1h';
-			default:
-				return '15m';
-		}
-	}
+	const datasets = $derived(
+		[totalData, wirelessData, wiredData].map((data, i) => ({
+			label: series[i].label,
+			data,
+			borderColor: seriesToken(series[i].token),
+			backgroundColor: withAlpha(seriesToken(series[i].token), 0.08),
+			fill: i === 0
+		}))
+	);
 
 	async function loadData() {
 		loading = true;
 		error = null;
-
 		try {
 			const now = new Date();
-			const start = getStartTime(timeRange, now);
-			const step = getStep(timeRange);
-
+			const { ms, step } = RANGES[timeRange];
+			const start = new Date(now.getTime() - ms);
 			const data = await getClientCountHistory(start.toISOString(), now.toISOString(), step);
 			totalData = data.total;
 			wirelessData = data.wireless;
@@ -97,7 +73,7 @@
 		}
 	}
 
-	function setTimeRange(range: '6h' | '24h' | '7d') {
+	function setTimeRange(range: TimeRange) {
 		timeRange = range;
 		loadData();
 	}
@@ -107,38 +83,27 @@
 	});
 </script>
 
-<div class="client-count-chart">
-	<div class="chart-header">
-		<h3>Connected Clients</h3>
+<Card title="Connected clients" meta="Connected clients over the selected range" class={className}>
+	{#snippet actions()}
 		<TimeRangeSelector
-			options={timeRangeOptions}
+			options={rangeOptions}
 			value={timeRange}
 			onChange={setTimeRange}
 			label="Connected clients time range"
 		/>
+	{/snippet}
+	<div class="chart-legend">
+		{#each series as s (s.label)}
+			<span><i class="swatch" style:background={s.css}></i>{s.label}</span>
+		{/each}
 	</div>
-
-	<TimeSeriesChart title="" {datasets} yAxisLabel="Devices" {loading} {error} />
-</div>
-
-<style>
-	.client-count-chart {
-		background: var(--color-bg-secondary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-		padding: var(--space-4);
-	}
-
-	.chart-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		margin-bottom: var(--space-4);
-	}
-
-	.chart-header h3 {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 600;
-	}
-</style>
+	<TimeSeriesChart
+		title="Connected clients, last {timeRange}"
+		{datasets}
+		yAxisLabel="Devices"
+		showLegend={false}
+		height="220px"
+		{loading}
+		{error}
+	/>
+</Card>

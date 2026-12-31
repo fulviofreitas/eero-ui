@@ -1,17 +1,16 @@
 /**
- * Tests for the backup-internet store (phase-6.0-revamp.md § 7 WP6,
- * deliverable 11).
+ * Tests for the backup-internet store.
  *
  * Coverage:
  * - fetch loads status and access points together
  * - a 402 is recorded as premiumRequired rather than error
  * - a 5xx is recorded as error
  * - clear resets to the initial state
- * - updateEnabled (phase-6.0-revamp.md § 7 WP7, family 11) re-fetches on
+ * - updateEnabled re-fetches on
  *   success and returns the backend's own `changed` flag
  * - a 403 experimental_disabled response surfaces as a rejected promise
  * - addAccessPoint/updateAccessPoint/deleteAccessPoint/reorderAccessPoints
- *   (phase-6.0-revamp.md § 7 WP7, family 5) re-fetch the access-point list
+ * re-fetch the access-point list
  *   on success
  * - discover/check store their own result rather than re-fetching the list
  */

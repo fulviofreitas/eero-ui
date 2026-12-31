@@ -12,14 +12,23 @@
   a top roamer is selected - rather than relying on whatever the store already held, per
   lessons-learned "Raw Passthrough + One Shared Session" (same "a store can leak the other view's
   filter" class of bug, here within a single session rather than across logout).
+
+  A busy network logs hundreds of events a day, so the table shows them a page at a time
+  (newest first) with "Show more" under it. Event chips are colour-coded by type, always with
+  their text label (`roaming-event.ts`): Move info, Disconnect warning, Reconnect success. A
+  disconnect is a normal event, never danger red.
 -->
 <script lang="ts">
 	import { roamingStore, ROAMING_RANGE_OPTIONS } from '#lib/stores/roaming.js';
-	import type { RoamingEvent, RoamingEventType } from '#lib/api/types.js';
+	import type { RoamingEvent } from '#lib/api/types.js';
+	import { roamingEventStyle } from './roaming-event.js';
 	import Card from '#lib/components/common/Card.svelte';
 	import DataTable, { type DataTableColumn } from '#lib/components/common/DataTable.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import SegmentedControl from '#lib/components/common/SegmentedControl.svelte';
+	import Button from '#lib/components/common/Button.svelte';
 	import TimeRangeSelector from '#lib/components/common/TimeRangeSelector.svelte';
 	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
 
@@ -51,6 +60,29 @@
 		roamingStore.fetch(nid, { deviceId: did });
 	});
 
+	// Long ranges can take a while to compute server-side: after 2 s of loading, say so.
+	const SLOW_AFTER_MS = 2000;
+	let slow = $state(false);
+	$effect(() => {
+		if (!roamingState.loading) {
+			slow = false;
+			return;
+		}
+		const timer = setTimeout(() => (slow = true), SLOW_AFTER_MS);
+		return () => clearTimeout(timer);
+	});
+
+	const ALL_DEVICES = '__all__';
+
+	function onRoamerFilter(id: string) {
+		if (id === ALL_DEVICES) {
+			clearFilter();
+			return;
+		}
+		const roamer = topRoamers.find((r) => r.device_id === id);
+		if (roamer) selectTopRoamer(roamer.device_id, roamer.device_name);
+	}
+
 	function selectTopRoamer(id: string, name: string) {
 		selectedDeviceId = id;
 		selectedDeviceName = name;
@@ -65,12 +97,6 @@
 
 	function retry() {
 		roamingStore.fetch(networkId, { deviceId: roamingState.deviceId });
-	}
-
-	function eventLabel(type: RoamingEventType): string {
-		if (type === 'move') return 'Move';
-		if (type === 'disconnect') return 'Disconnect';
-		return 'Reconnect';
 	}
 
 	function timeTitle(row: RoamingEvent): string {
@@ -93,10 +119,23 @@
 
 	const columns = $derived.by((): DataTableColumn<RoamingEvent>[] => {
 		const cols: DataTableColumn<RoamingEvent>[] = [
-			{ key: 'time', header: 'Time', required: true, width: '180px', render: timeCell }
+			{
+				key: 'time',
+				header: 'Time',
+				required: true,
+				primary: isDeviceMode,
+				width: '180px',
+				render: timeCell
+			}
 		];
 		if (!isDeviceMode) {
-			cols.push({ key: 'device', header: 'Device', required: true, render: deviceCell });
+			cols.push({
+				key: 'device',
+				header: 'Device',
+				required: true,
+				primary: true,
+				render: deviceCell
+			});
 		}
 		cols.push({ key: 'event', header: 'Event', required: true, width: '120px', render: eventCell });
 		cols.push({
@@ -109,10 +148,25 @@
 	});
 
 	let events = $derived(roamingState.data?.events ?? []);
+
+	/** Rows per page of the events table. */
+	const PAGE_SIZE = 50;
+	let shownCount = $state(PAGE_SIZE);
+	// A new response (range, filter or refresh) starts again at the first page.
+	$effect(() => {
+		void roamingState.data;
+		shownCount = PAGE_SIZE;
+	});
+	let visibleEvents = $derived(events.slice(0, shownCount));
+	let hiddenCount = $derived(Math.max(0, events.length - visibleEvents.length));
 	// Sourced from the store's `leaderboard`, not `data.top_roamers`: a
 	// device-filtered response's `top_roamers` reflects only the selected
 	// device, so rendering from `data` would collapse the strip to one chip.
 	let topRoamers = $derived(roamingState.leaderboard ?? []);
+	let roamerItems = $derived([
+		{ id: ALL_DEVICES, label: 'All devices' },
+		...topRoamers.map((r) => ({ id: r.device_id, label: r.device_name, count: `(${r.moves})` }))
+	]);
 
 	let emptyMessage = $derived(
 		isDeviceMode
@@ -126,18 +180,21 @@
 {/snippet}
 
 {#snippet deviceCell(row: RoamingEvent)}
-	<a href="/devices/{row.device_id}" class="entity-link">{row.device_name}</a>
-	{#if row.mac}<span class="text-muted mac">{row.mac}</span>{/if}
+	<div class="cell-primary">
+		<a href="/devices/{row.device_id}">{row.device_name}</a>
+		{#if row.mac}<span class="sub mono">{row.mac}</span>{/if}
+	</div>
 {/snippet}
 
 {#snippet eventCell(row: RoamingEvent)}
-	<span class="badge event-badge event-{row.event_type}">{eventLabel(row.event_type)}</span>
+	{@const style = roamingEventStyle(row.event_type)}
+	<span class="badge badge-{style.tone}">{style.label}</span>
 {/snippet}
 
 {#snippet nodeRef(node: RoamingEvent['from_node'])}
 	{#if node}
 		{#if node.eero_id}
-			<a href="/eeros/{node.eero_id}" class="entity-link">{node.name}</a>
+			<a href="/eeros/{node.eero_id}">{node.name}</a>
 		{:else}
 			{node.name}
 		{/if}
@@ -155,7 +212,7 @@
 	</span>
 {/snippet}
 
-<Card title="Roaming Events">
+<Card title="Roaming events" meta="Devices moving between eeros">
 	{#snippet actions()}
 		<TimeRangeSelector
 			options={ROAMING_RANGE_OPTIONS}
@@ -164,136 +221,88 @@
 		/>
 	{/snippet}
 
-	{#if !isDeviceMode && topRoamers.length > 0}
-		<div class="top-roamers">
-			<span class="top-roamers-label text-muted text-sm">Most roaming devices</span>
-			<div class="top-roamers-list">
-				{#each topRoamers as roamer (roamer.device_id)}
-					<button
-						type="button"
-						class="top-roamer-chip"
-						class:active={selectedDeviceId === roamer.device_id}
-						aria-pressed={selectedDeviceId === roamer.device_id}
-						onclick={() => selectTopRoamer(roamer.device_id, roamer.device_name)}
-					>
-						{roamer.device_name} <span class="text-muted">({roamer.moves})</span>
-					</button>
-				{/each}
+	<div class="stack">
+		{#if !isDeviceMode && topRoamers.length > 0}
+			<div class="stack-sm">
+				<span class="t-label" id="top-roamers-label">Most roaming devices</span>
+				<!-- A block wrapper keeps the control at its own width (the column would stretch it);
+				     its block padding leaves room for the buttons' focus ring. -->
+				<div class="roamer-filter">
+					<SegmentedControl
+						label="Filter by most roaming device"
+						items={roamerItems}
+						value={selectedDeviceId ?? ALL_DEVICES}
+						onChange={onRoamerFilter}
+					/>
+				</div>
 			</div>
-		</div>
-	{/if}
+		{/if}
 
-	{#if !isDeviceMode && selectedDeviceId}
-		<p class="active-filter text-sm">
-			Showing {selectedDeviceName}
-			<button type="button" class="link-button" onclick={clearFilter}>Clear</button>
-		</p>
-	{/if}
-
-	{#if roamingState.error}
-		<!--
-			Shown whenever an error is set, even when stale `data` from the same scope is still
-			around (a failed retry/range-change) - as a banner above the stale table rather than
-			hiding the failure behind data that may no longer be current.
-		-->
-		<ErrorState message={roamingState.error} onRetry={retry} />
-	{/if}
-
-	{#if roamingState.error && events.length === 0}
-		<!-- No stale data to fall back to - the error above is the whole story. -->
-	{:else if roamingState.loading && events.length === 0}
-		<Skeleton variant="table-rows" rows={5} columns={isDeviceMode ? 3 : 4} />
-	{:else if events.length === 0}
-		<p class="text-muted text-sm empty-message">{emptyMessage}</p>
-	{:else}
-		<DataTable
-			id={isDeviceMode ? 'roaming-events-device' : 'roaming-events-network'}
-			{columns}
-			rows={events}
-			{getRowId}
-			loading={roamingState.loading}
-			showColumnToggle={false}
-			emptyTitle="No roaming events"
-		/>
-		<p class="footnote text-muted text-sm">
-			Times are accurate to one collection cycle (~{formatResolution(
-				roamingState.data?.resolution_seconds ?? 60
-			)}): an event is stamped at the first sample where the new state was seen.
-		</p>
-		{#if roamingState.data?.truncated}
-			<p class="footnote text-muted text-sm">
-				Showing the newest {events.length} of {roamingState.data.total_events} events.
+		{#if !isDeviceMode && selectedDeviceId}
+			<p class="row text-sm">
+				<span>Showing {selectedDeviceName}</span>
+				<Button size="sm" variant="ghost" onclick={clearFilter}>Clear</Button>
 			</p>
 		{/if}
-	{/if}
+
+		{#if roamingState.error}
+			<!--
+				Shown whenever an error is set, even when stale `data` from the same scope is still
+				around (a failed retry/range-change) - as a banner above the stale table rather than
+				hiding the failure behind data that may no longer be current.
+			-->
+			<ErrorState message={roamingState.error} onRetry={retry} />
+		{/if}
+
+		{#if roamingState.error && events.length === 0}
+			<!-- No stale data to fall back to - the error above is the whole story. -->
+		{:else if roamingState.loading && events.length === 0}
+			<Skeleton variant="table-rows" rows={5} columns={isDeviceMode ? 3 : 4} />
+			{#if slow}
+				<p class="t-meta" role="status">
+					Still working: roaming events for the last {roamingState.range} take a moment to compute.
+				</p>
+			{/if}
+		{:else if events.length === 0}
+			<EmptyState compact title="No roaming events" description={emptyMessage} />
+		{:else}
+			<DataTable
+				id={isDeviceMode ? 'roaming-events-device' : 'roaming-events-network'}
+				label="Roaming events"
+				{columns}
+				rows={visibleEvents}
+				{getRowId}
+				loading={roamingState.loading}
+				showColumnToggle={false}
+				emptyTitle="No roaming events"
+			/>
+			{#if hiddenCount > 0}
+				<div class="row-between">
+					<p class="t-meta" role="status">
+						Showing {visibleEvents.length} of {events.length} events
+					</p>
+					<Button variant="secondary" size="sm" onclick={() => (shownCount += PAGE_SIZE)}>
+						Show {Math.min(PAGE_SIZE, hiddenCount)} more
+					</Button>
+				</div>
+			{/if}
+			<p class="t-meta">
+				Times are accurate to one collection cycle (~{formatResolution(
+					roamingState.data?.resolution_seconds ?? 60
+				)}): an event is stamped at the first sample where the new state was seen.
+			</p>
+			{#if roamingState.data?.truncated}
+				<p class="t-meta">
+					Showing the newest {events.length} of {roamingState.data.total_events} events.
+				</p>
+			{/if}
+		{/if}
+	</div>
 </Card>
 
 <style>
-	.top-roamers {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		margin-bottom: var(--space-4);
-	}
-
-	.top-roamers-list {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-	}
-
-	.top-roamer-chip {
-		padding: var(--space-1) var(--space-3);
-		border: 1px solid var(--color-border);
-		background: var(--color-bg-primary);
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		font-size: 0.8rem;
-		color: var(--color-text-secondary);
-	}
-
-	.top-roamer-chip:hover {
-		background: var(--color-bg-tertiary);
-		color: var(--color-text-primary);
-	}
-
-	.top-roamer-chip.active {
-		background: var(--color-accent);
-		color: var(--color-on-accent);
-		border-color: var(--color-accent);
-	}
-
-	.active-filter {
-		margin: 0 0 var(--space-4);
-		color: var(--color-text-secondary);
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.link-button {
-		background: none;
-		border: none;
-		padding: 0;
-		color: var(--color-accent);
-		cursor: pointer;
-		font: inherit;
-		text-decoration: underline;
-	}
-
-	.entity-link {
-		color: var(--color-accent);
-		text-decoration: none;
-		font-weight: 500;
-	}
-
-	.entity-link:hover {
-		text-decoration: underline;
-	}
-
-	.mac {
-		display: block;
-		font-size: 0.75rem;
+	.roamer-filter {
+		padding-block: var(--space-1);
 	}
 
 	.change-cell {
@@ -304,28 +313,5 @@
 
 	.change-arrow {
 		color: var(--color-text-muted);
-	}
-
-	.event-badge.event-move {
-		background-color: var(--color-info-bg);
-		color: var(--badge-info-text);
-	}
-
-	.event-badge.event-disconnect {
-		background-color: var(--color-danger-bg);
-		color: var(--badge-danger-text);
-	}
-
-	.event-badge.event-reconnect {
-		background-color: var(--color-success-bg);
-		color: var(--color-success);
-	}
-
-	.empty-message {
-		margin: var(--space-4) 0 0;
-	}
-
-	.footnote {
-		margin: var(--space-3) 0 0;
 	}
 </style>

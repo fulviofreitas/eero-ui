@@ -1,13 +1,10 @@
 <!--
-  Dashboard Page
+  Dashboard
 
-  Main dashboard with network overview and quick stats.
-  Inspired by comprehensive Grafana dashboard for eero mesh networks.
-
-  WP5 (6.0 revamp) note: decomposed into lib/components/dashboard/* feature components; this
-  file is now data fetching + layout + composition only. Behaviour unchanged except:
-  skeleton-first loading with stale-while-revalidate (item 4 of the WP5 brief) in place of the
-  previous full-block spinner.
+  Status strip (Internet, Devices, Eeros, Profiles: linked stat cards whose numbers come from
+  the same stores as their pages), speed test and connected clients, eero health and device
+  insights. Data fetching and composition only; the cards live in lib/components/dashboard.
+  Skeleton-first loading with stale-while-revalidate.
 -->
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
@@ -20,24 +17,26 @@
 		selectedNetworkId,
 		networksStore,
 		speedTestFor,
-		speedTestHistoryStore
+		speedTestHistoryStore,
+		countDevicesInProfiles
 	} from '$stores';
 	import PageHeader from '$components/common/PageHeader.svelte';
+	import Button from '$components/common/Button.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
+	import EmptyState from '$components/common/EmptyState.svelte';
 	import ClientCountChart from '#lib/components/charts/ClientCountChart.svelte';
-	import NetworkStatusCard from '#lib/components/dashboard/NetworkStatusCard.svelte';
-	import DeviceStatCard from '#lib/components/dashboard/DeviceStatCard.svelte';
-	import EeroStatCard from '#lib/components/dashboard/EeroStatCard.svelte';
-	import ProfileStatCard from '#lib/components/dashboard/ProfileStatCard.svelte';
+	import StatCard from '#lib/components/dashboard/StatCard.svelte';
 	import SpeedTestCard from '#lib/components/dashboard/SpeedTestCard.svelte';
 	import DeviceInsightsSection from '#lib/components/dashboard/DeviceInsightsSection.svelte';
 	import EeroHealthSection from '#lib/components/dashboard/EeroHealthSection.svelte';
-	import { seriesColor, withAlpha } from '#lib/charts/defaults.js';
+	import { eeroStatusKey } from '$components/eero/mesh-quality';
+	import { seriesToken } from '#lib/charts/defaults.js';
 
 	let network = $state<NetworkDetail | null>(null);
 	let eeros: EeroSummary[] = $state([]);
 	let profiles: ProfileSummary[] = $state([]);
 	let loading = $state(true);
+	let updatedAt = $state<Date | null>(null);
 	let speedTestLoading = $state(false);
 	let lastNetworkId: string | null = $state(null);
 	// `speedTestFor` always returns a store (falling back to its own defaultSpeedTestState when
@@ -75,7 +74,7 @@
 			// result even when the network detail carries none (bug-fix follow-up, 6.0.0).
 			void speedTestHistoryStore.fetch(networkId, 10);
 
-			// WP9 perf (plan § 6.1): these three reads are independent of each other (eeros/
+			// These three reads are independent of each other (eeros/
 			// profiles are scoped server-side to the already-selected network, not to the
 			// `network` detail response), so fetch them concurrently instead of one at a time.
 			// Each result is handled individually so one failure doesn't blank the other cards.
@@ -104,12 +103,18 @@
 			console.error('Failed to load network data:', _error);
 		} finally {
 			loading = false;
+			updatedAt = new Date();
 		}
 	}
 
-	// NOTE (6.0 revamp, frontend SME): `POST /speedtest` now only starts the
+	function refresh() {
+		void loadNetworkData();
+		void devicesStore.fetch(true);
+	}
+
+	// `POST /speedtest` only starts the
 	// test (202, no result) - the result is fetched separately by polling
-	// history (plan decision 4). Routed through `networksStore.runSpeedTest`,
+	// history. Routed through `networksStore.runSpeedTest`,
 	// the same helper the network detail page uses, rather than duplicating
 	// the poll loop here.
 	/** Cancelled on unmount (REVIEWER finding, Medium) so an in-flight poll loop stops immediately rather than leaking past navigation. */
@@ -155,68 +160,62 @@
 			devicesStore.fetch(true);
 		}
 	});
-	// Computed values for profiles
-	let totalProfileDevices = $derived(profiles.reduce((sum, p) => sum + p.device_count, 0));
-	let pausedProfiles = $derived(profiles.filter((p) => p.paused).length);
-	// Computed values for charts
-	// A9 (WP5 a11y fix): pull from the shared `--chart-1`..`--chart-6` series palette
-	// (lib/charts/defaults.ts) instead of a hardcoded rgba() list unrelated to either theme.
+	// Profiles: each currently known device counts once, so the figure can never
+	// exceed the Devices card's total.
+	let devicesInProfiles = $derived(countDevicesInProfiles(profiles, $devicesStore.devices));
+	let pausedProfiles = $derived(profiles.filter((p) => p.paused));
+
+	let eerosOnline = $derived(eeros.filter((e) => eeroStatusKey(e.status) === 'online').length);
+	let gatewayName = $derived(eeros.find((e) => e.is_gateway)?.location ?? null);
+	let firmware = $derived(
+		eeros.find((e) => e.is_gateway)?.firmware_version ?? eeros[0]?.firmware_version ?? null
+	);
+	let hasUpdate = $derived(network?.updates?.has_update === true);
+
+	let headerMeta = $derived(
+		[
+			network?.name,
+			updatedAt
+				? `updated ${updatedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+				: null
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
+
+	// Insights use the data series tokens (never status colours).
 	let connectionTypeData = $derived([
-		{ label: 'Wireless', value: $deviceCounts.wireless, color: withAlpha(seriesColor(0), 0.8) },
-		{ label: 'Wired', value: $deviceCounts.wired, color: withAlpha(seriesColor(2), 0.8) }
+		{
+			label: 'Wireless',
+			value: $deviceCounts.wireless,
+			color: seriesToken(1),
+			css: 'var(--series-1)'
+		},
+		{ label: 'Wired', value: $deviceCounts.wired, color: seriesToken(4), css: 'var(--series-4)' }
 	]);
 	let wifiBandData = $derived([
-		{ label: '2.4 GHz', value: $deviceCounts.freq24, color: withAlpha(seriesColor(1), 0.8) },
-		{ label: '5 GHz', value: $deviceCounts.freq5, color: withAlpha(seriesColor(4), 0.8) },
-		{ label: '6 GHz', value: $deviceCounts.freq6, color: withAlpha(seriesColor(0), 0.8) }
+		{
+			label: '2.4 GHz',
+			value: $deviceCounts.freq24,
+			color: seriesToken(2),
+			css: 'var(--series-2)'
+		},
+		{ label: '5 GHz', value: $deviceCounts.freq5, color: seriesToken(1), css: 'var(--series-1)' },
+		{ label: '6 GHz', value: $deviceCounts.freq6, color: seriesToken(3), css: 'var(--series-3)' }
 	]);
-	let clientsPerEeroData = $derived(
-		eeros.map((eero, index) => ({
-			label: eero.location || eero.model,
-			value: eero.connected_clients_count,
-			color: `hsl(${(index * 360) / Math.max(eeros.length, 1)}, 70%, 60%)`
-		}))
-	);
-	let meshQualityItems = $derived(
-		eeros
-			.filter((e) => e.mesh_quality_bars !== null)
-			.map((eero) => ({
-				label: eero.location || eero.model,
-				value: eero.mesh_quality_bars ?? 0,
-				maxValue: 5
-			}))
-			.sort((a, b) => b.value - a.value)
-	);
-	// Top manufacturers from devices
-	let topManufacturers = $derived(
-		(() => {
-			const devices = $devicesStore?.devices ?? [];
-			// Using plain Map for intermediate computation (not reactive state)
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity
-			const manufacturerCounts = new Map<string, number>();
-
-			devices.forEach((d: DeviceSummary) => {
-				if (d.connected && d.manufacturer) {
-					const manufacturer = d.manufacturer;
-					manufacturerCounts.set(manufacturer, (manufacturerCounts.get(manufacturer) ?? 0) + 1);
-				}
-			});
-
-			return Array.from(manufacturerCounts.entries())
-				.map(([label, value]) => ({
-					label,
-					value,
-					maxValue: Math.max(...Array.from(manufacturerCounts.values()))
-				}))
-				.sort((a, b) => b.value - a.value)
-				.slice(0, 8);
-		})()
-	);
-	// Eero status summary (backend normalizes: green->online, yellow->warning, red->offline)
-	let eeroStatusCounts = $derived({
-		online: eeros.filter((e) => e.status === 'online' || e.status === 'green').length,
-		warning: eeros.filter((e) => e.status === 'warning' || e.status === 'yellow').length,
-		offline: eeros.filter((e) => e.status === 'offline' || e.status === 'red').length
+	// Top manufacturers among connected devices.
+	let topManufacturers = $derived.by(() => {
+		// Plain Map for an intermediate computation (not reactive state).
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const counts = new Map<string, number>();
+		for (const d of $devicesStore.devices as DeviceSummary[]) {
+			if (d.connected && d.manufacturer) {
+				counts.set(d.manufacturer, (counts.get(d.manufacturer) ?? 0) + 1);
+			}
+		}
+		return Array.from(counts, ([label, value]) => ({ label, value }))
+			.sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+			.slice(0, 5);
 	});
 </script>
 
@@ -224,31 +223,100 @@
 	<title>Dashboard | Eero Dashboard</title>
 </svelte:head>
 
-<div class="dashboard">
-	<PageHeader title="Dashboard" description="Network overview and quick stats" />
+<PageHeader title="Dashboard" meta={headerMeta || undefined}>
+	{#snippet actions()}
+		<Button variant="secondary" icon="refresh" onclick={refresh} loading={loading && !!network}>
+			Refresh
+		</Button>
+	{/snippet}
+</PageHeader>
 
-	{#if loading && !network}
-		<div class="stats-grid">
-			<Skeleton variant="card" height="220px" />
-			<Skeleton variant="card" height="220px" />
-			<Skeleton variant="card" height="220px" />
-			<Skeleton variant="card" height="220px" />
-		</div>
-	{:else if network}
-		<!-- Stats Grid -->
-		<div class="stats-grid">
-			<NetworkStatusCard {network} />
-			<DeviceStatCard
-				connected={$deviceCounts.connected}
-				total={$deviceCounts.total}
-				wireless={$deviceCounts.wireless}
-				wired={$deviceCounts.wired}
-			/>
-			<EeroStatCard {eeros} />
-			<ProfileStatCard {profiles} totalDevices={totalProfileDevices} pausedCount={pausedProfiles} />
-		</div>
+{#if loading && !network}
+	<section class="grid stats" aria-label="Network summary" aria-busy="true">
+		{#each [0, 1, 2, 3] as i (i)}
+			<div class="span-3"><Skeleton variant="card" height="150px" /></div>
+		{/each}
+	</section>
+{:else if network}
+	<section class="grid stats" aria-label="Network summary">
+		<StatCard label="Internet" icon="globe" href="/network/{network.id}">
+			{#snippet value()}
+				{@const online = network?.status === 'online'}
+				<span class="status status-lg {online ? 'status-success' : 'status-danger'}">
+					<span class="dot"></span>{online ? 'Online' : 'Offline'}
+				</span>
+			{/snippet}
+			{#snippet meta()}
+				{network?.isp_name || '—'}{#if network?.public_ip}&nbsp;·&#32;<span class="mono">
+						{network.public_ip}
+					</span>{/if}
+			{/snippet}
+			{#snippet badges()}
+				{#if network?.ipv6_upstream}<span class="badge">IPv6</span>{/if}
+				{#if network?.wpa3}<span class="badge">WPA3</span>{/if}
+				{#if network?.band_steering}<span class="badge">Band steering</span>{/if}
+				{#if network?.sqm}<span class="badge">SQM</span>{/if}
+				{#if gatewayName}<span class="badge">Gateway: {gatewayName}</span>{/if}
+			{/snippet}
+		</StatCard>
 
+		<StatCard
+			label="Devices"
+			icon="devices"
+			href="/devices"
+			meta="{$deviceCounts.connected} connected · {$deviceCounts.disconnected} offline · {$deviceCounts.blocked} blocked"
+		>
+			{#snippet value()}
+				<span class="t-stat">
+					{$deviceCounts.connected}<span class="t-stat-unit">{` / ${$deviceCounts.total}`}</span>
+				</span>
+			{/snippet}
+			{#snippet badges()}
+				<span class="badge">Wireless {$deviceCounts.wireless}</span>
+				<span class="badge">Wired {$deviceCounts.wired}</span>
+			{/snippet}
+		</StatCard>
+
+		<StatCard
+			label="Eeros"
+			icon="eeros"
+			href="/eeros"
+			meta={[firmware ? `Firmware ${firmware}` : null, hasUpdate ? 'update available' : null]
+				.filter(Boolean)
+				.join(' · ') || undefined}
+		>
+			{#snippet value()}
+				<span class="t-stat">
+					{eerosOnline}<span class="t-stat-unit">{` / ${eeros.length} online`}</span>
+				</span>
+			{/snippet}
+			{#snippet badges()}
+				{#if hasUpdate}<span class="badge badge-warning">Update available</span>{/if}
+			{/snippet}
+		</StatCard>
+
+		<StatCard
+			label="Profiles"
+			icon="profiles"
+			href="/profiles"
+			meta="{devicesInProfiles} {devicesInProfiles === 1
+				? 'device'
+				: 'devices'} in profiles · {pausedProfiles.length} paused"
+		>
+			{#snippet value()}
+				<span class="t-stat">{profiles.length}</span>
+			{/snippet}
+			{#snippet badges()}
+				{#each pausedProfiles as p (p.id ?? p.name)}
+					<span class="badge badge-warning">{p.name} paused</span>
+				{/each}
+			{/snippet}
+		</StatCard>
+	</section>
+
+	<section class="grid" aria-label="Speed and clients">
 		<SpeedTestCard
+			class="span-4"
 			{network}
 			speedTest={effectiveSpeedTest}
 			loading={speedTestLoading}
@@ -256,67 +324,20 @@
 			error={$speedTestProgress.error}
 			onRunTest={runSpeedTest}
 		/>
+		<ClientCountChart class="span-8" />
+	</section>
 
-		<DeviceInsightsSection {connectionTypeData} {wifiBandData} {topManufacturers} />
+	<EeroHealthSection {eeros} />
 
-		<EeroHealthSection
-			{eeros}
-			statusCounts={eeroStatusCounts}
-			{clientsPerEeroData}
-			{meshQualityItems}
-		/>
-
-		<!-- Network Metrics Section -->
-		<section class="dashboard-section">
-			<h2 class="section-title">Network Metrics</h2>
-			<div class="metrics-grid">
-				<div class="metrics-chart-full">
-					<ClientCountChart />
-				</div>
-			</div>
-		</section>
-	{:else}
-		<div class="empty-state">
-			<p>No network data available.</p>
-		</div>
-	{/if}
-</div>
-
-<style>
-	.dashboard {
-		max-width: 1200px;
-	}
-
-	.stats-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-		gap: var(--space-4);
-		margin-bottom: var(--space-8);
-	}
-
-	.dashboard-section {
-		margin-bottom: var(--space-8);
-	}
-
-	.section-title {
-		font-size: 1.125rem;
-		font-weight: 600;
-		margin-bottom: var(--space-4);
-		color: var(--color-text);
-	}
-
-	.metrics-grid {
-		display: grid;
-		gap: var(--space-4);
-	}
-
-	.metrics-chart-full {
-		grid-column: 1 / -1;
-	}
-
-	.empty-state {
-		text-align: center;
-		padding: var(--space-12);
-		color: var(--color-text-secondary);
-	}
-</style>
+	<DeviceInsightsSection {connectionTypeData} {wifiBandData} {topManufacturers} />
+{:else}
+	<EmptyState
+		icon="network"
+		title="No network data"
+		description="The network could not be loaded. Try refreshing."
+	>
+		{#snippet action()}
+			<Button variant="secondary" onclick={refresh}>Refresh</Button>
+		{/snippet}
+	</EmptyState>
+{/if}

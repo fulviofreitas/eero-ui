@@ -1,13 +1,15 @@
 <!--
   Command Palette
 
-  ⌘K / Ctrl+K global search over devices, eeros, profiles and networks (WP9 § 6.2 Tier 3). Built
+  ⌘K / Ctrl+K global search over devices, eeros, profiles and networks. Built
   on the Modal primitive (`size="lg"` - see Modal.svelte) rather than a bespoke overlay, so it
   inherits the shared backdrop/focus-trap/Escape/focus-restore behaviour for free.
 
-  Data comes from the existing stores where they exist (devicesStore, networksStore) and directly
-  from the API client for eeros/profiles, which have no dedicated store yet - fetched lazily, once,
-  the first time the palette opens with an empty cache.
+  Data comes from the existing stores (devicesStore, networksStore) and from the shell's
+  eero/profile cache (shell/inventory.ts), loaded once per selected network. "Pages" lists every
+  shell destination (shell/nav.ts) including each network settings section, and "Settings"
+  indexes setting names (Wi-Fi password, DHCP, UPnP, …) to the section that holds them. Both only
+  navigate: nothing in the palette runs a write.
 
   Ranking is a simple case-insensitive prefix > substring score across each entity's searchable
   fields (name/hostname/ip/mac for devices, location/model/serial for eeros, name for profiles and
@@ -16,17 +18,27 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { get } from 'svelte/store';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import Modal from './Modal.svelte';
 	import Icon from './Icon.svelte';
-	import { devicesStore, networksStore } from '$stores';
-	import { api } from '$api/client';
-	import type { EeroSummary, ProfileSummary } from '$api/types';
+	import { devicesStore, networksStore, selectedNetworkId } from '$stores';
+	import { shellInventory } from '#lib/components/shell/inventory.js';
+	import { NAV_GROUPS, navHref } from '#lib/components/shell/nav.js';
+	import {
+		NETWORK_SECTIONS,
+		networkSectionHref,
+		networkSectionTitle
+	} from '#lib/components/network/sections/network-sections.js';
+	import { SETTINGS_INDEX } from '#lib/components/shell/settings-index.js';
+	import { GO_SHORTCUTS } from '#lib/shortcuts.js';
+
+	type PaletteGroupName = 'Devices' | 'Eeros' | 'Profiles' | 'Networks' | 'Pages' | 'Settings';
 
 	interface PaletteItem {
 		id: string;
-		group: 'Devices' | 'Eeros' | 'Profiles' | 'Networks';
+		group: PaletteGroupName;
 		label: string;
 		sublabel: string;
 		href: string;
@@ -50,7 +62,14 @@
 	const RECENTS_KEY = 'commandPalette:recent';
 	const MAX_RECENTS = 5;
 	const MAX_PER_GROUP = 8;
-	const GROUP_ORDER: PaletteItem['group'][] = ['Devices', 'Eeros', 'Profiles', 'Networks'];
+	const GROUP_ORDER: PaletteGroupName[] = [
+		'Devices',
+		'Eeros',
+		'Profiles',
+		'Networks',
+		'Pages',
+		'Settings'
+	];
 
 	function loadRecents(): RecentEntry[] {
 		if (typeof localStorage === 'undefined') return [];
@@ -89,25 +108,19 @@
 	let query = $state('');
 	let activeIndex = $state(0);
 	let inputEl: HTMLInputElement | undefined = $state();
-	let eeros: EeroSummary[] = $state([]);
-	let profiles: ProfileSummary[] = $state([]);
 	let loadingExtra = $state(false);
+	const eeros = $derived($shellInventory.eeros ?? []);
+	const profiles = $derived($shellInventory.profiles ?? []);
 
 	async function ensureData() {
 		if ($devicesStore.devices.length === 0) devicesStore.fetch();
-		if ($networksStore.networks.length === 0) networksStore.fetch();
-		if (eeros.length > 0 && profiles.length > 0) return;
-
 		loadingExtra = true;
 		try {
-			const [eeroResult, profileResult] = await Promise.all([
-				eeros.length === 0 ? api.eeros.list() : Promise.resolve(eeros),
-				profiles.length === 0 ? api.profiles.list() : Promise.resolve(profiles)
-			]);
-			eeros = eeroResult;
-			profiles = profileResult;
-		} catch {
-			// Best-effort - the palette still searches whatever loaded successfully.
+			if ($networksStore.networks.length === 0) await networksStore.fetch();
+			// Best-effort: the palette still searches whatever loaded successfully. Eeros and
+			// profiles belong to a network, so there is nothing to load until one is selected.
+			const networkId = get(selectedNetworkId);
+			if (networkId) await shellInventory.load(networkId);
 		} finally {
 			loadingExtra = false;
 		}
@@ -177,7 +190,63 @@
 		}))
 	);
 
-	const allItems = $derived([...deviceItems, ...eeroItems, ...profileItems, ...networkItems]);
+	const shortcutFor = new Map(GO_SHORTCUTS.map((s) => [s.target as string, `g ${s.key}`]));
+
+	const pageItems = $derived.by<PaletteItem[]>(() => {
+		const networkId = $selectedNetworkId;
+		const items: PaletteItem[] = [];
+		for (const group of NAV_GROUPS) {
+			for (const nav of group.items) {
+				const href = navHref(nav.id, networkId);
+				if (!href) continue;
+				items.push({
+					id: `page:${nav.id}`,
+					group: 'Pages',
+					label: nav.label,
+					sublabel: shortcutFor.get(nav.id) ?? group.label,
+					href,
+					fields: [nav.label]
+				});
+			}
+		}
+		if (networkId) {
+			for (const section of NETWORK_SECTIONS) {
+				// Overview is the "Network settings" page itself; monitor sections are listed above.
+				if (section.id === 'overview' || section.monitor) continue;
+				items.push({
+					id: `page:network-${section.id}`,
+					group: 'Pages',
+					label: `Network settings › ${section.title}`,
+					sublabel: 'Configure',
+					href: networkSectionHref(networkId, section.id),
+					fields: [section.title, `Network settings ${section.title}`]
+				});
+			}
+		}
+		return items;
+	});
+
+	const settingItems = $derived.by<PaletteItem[]>(() => {
+		const networkId = $selectedNetworkId;
+		if (!networkId) return [];
+		return SETTINGS_INDEX.map((setting) => ({
+			id: `setting:${setting.section}:${setting.label}`,
+			group: 'Settings' as const,
+			label: setting.label,
+			sublabel: networkSectionTitle(setting.section) ?? '',
+			href: networkSectionHref(networkId, setting.section),
+			fields: [setting.label, ...(setting.keywords ?? [])]
+		}));
+	});
+
+	const allItems = $derived([
+		...deviceItems,
+		...eeroItems,
+		...profileItems,
+		...networkItems,
+		...pageItems,
+		...settingItems
+	]);
 
 	// S2: rebuild each recent's label/href from the live store data by id - never trust the
 	// persisted copy. An id whose source item no longer exists (device removed, etc.) is dropped
@@ -199,7 +268,7 @@
 	}
 
 	interface PaletteGroup {
-		label: PaletteItem['group'] | 'Recent';
+		label: PaletteGroupName | 'Recent';
 		items: PaletteItem[];
 	}
 
@@ -229,6 +298,14 @@
 	});
 
 	const flatItems = $derived(groups.flatMap((g) => g.items));
+
+	// Polite result count for screen readers, only once the user has typed something.
+	const resultStatus = $derived.by(() => {
+		if (!query.trim() || loadingExtra) return '';
+		const n = flatItems.length;
+		if (n === 0) return 'No matches';
+		return n === 1 ? '1 result' : `${n} results`;
+	});
 
 	// A4: keep the highlighted row in view as arrow keys move it past the visible scroll window.
 	// `scrollIntoView` doesn't exist in jsdom (test environment), so guard its presence.
@@ -297,11 +374,13 @@
 				aria-autocomplete="list"
 				aria-activedescendant={flatItems[activeIndex] ? flatItems[activeIndex].id : undefined}
 				aria-label="Search"
-				placeholder="Search devices, eeros, profiles, networks…"
+				placeholder="Search devices, settings, pages…"
 				class="input cp-input"
 				onkeydown={handleInputKeydown}
 			/>
 		</div>
+
+		<div class="sr-only" role="status" aria-live="polite">{resultStatus}</div>
 
 		<div id="cp-listbox" role="listbox" aria-label="Search results" class="cp-results">
 			{#if flatItems.length === 0}
@@ -311,7 +390,7 @@
 					{:else if query.trim()}
 						No matches.
 					{:else}
-						Type to search devices, eeros, profiles and networks.
+						Type to search devices, eeros, profiles, networks, pages and settings.
 					{/if}
 				</p>
 			{:else}
@@ -376,7 +455,12 @@
 
 	.cp-input:focus {
 		outline: none;
-		box-shadow: none;
+	}
+
+	.cp-input-wrapper:focus-within {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 0;
+		border-color: var(--color-focus);
 	}
 
 	.cp-results {
@@ -396,7 +480,7 @@
 	.cp-group-heading {
 		padding: var(--space-1) var(--space-2);
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-semibold);
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
 		color: var(--color-text-muted);
@@ -418,7 +502,7 @@
 	}
 
 	.cp-option-label {
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 		color: var(--color-text-primary);
 	}
 

@@ -11,9 +11,16 @@ describe('ShortcutsHelp', () => {
 
 	it('lists every shortcut from the shared shortcuts table when open', () => {
 		render(ShortcutsHelp, { props: { open: true } });
-		expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument();
+		expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
 		for (const shortcut of shortcuts) {
 			expect(screen.getByText(shortcut.description)).toBeInTheDocument();
 		}
+	});
+
+	it('shows a go-to sequence as one key then the other', () => {
+		render(ShortcutsHelp, { props: { open: true } });
+		const row = screen.getByText('Go to Devices').closest('li')!;
+		expect(Array.from(row.querySelectorAll('kbd')).map((k) => k.textContent)).toEqual(['g', 'v']);
+		expect(row).toHaveTextContent('then');
 	});
 });

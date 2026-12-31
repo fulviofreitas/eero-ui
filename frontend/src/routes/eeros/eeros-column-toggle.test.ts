@@ -4,8 +4,7 @@ import Page from './+page.svelte';
 
 async function renderListView() {
 	render(Page);
-	await waitFor(() => expect(screen.getByText('Living Room')).toBeInTheDocument());
-	await fireEvent.click(screen.getByTitle('List view'));
+	await waitFor(() => expect(screen.getAllByText('Living Room').length).toBeGreaterThan(0));
 	await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
 }
 

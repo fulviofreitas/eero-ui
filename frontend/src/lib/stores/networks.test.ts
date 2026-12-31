@@ -1,6 +1,6 @@
 /**
  * Tests for the networks store's settings-class and speed-test writes
- * (plan § 5, § 8.2; REVIEWER follow-up on WP1):
+ *:
  * - runSpeedTest: starts the test using the server's `started_at` as the
  *   poll baseline (never `Date.now()`), polls speed-test history until a
  *   matching result appears, is reentrant per network id (a second call for
@@ -14,7 +14,7 @@
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import { networksStore, speedTestFor } from './networks';
+import { networksStore, speedTestFor, hasMultipleNetworks, selectedNetwork } from './networks';
 import { withSettingsLock, resetSettingsLock } from './settingsLock';
 import { server } from '../../../tests/mocks/server';
 import { http, HttpResponse } from 'msw';
@@ -129,6 +129,61 @@ describe('networksStore', () => {
 			expect(consoleErrorSpy).toHaveBeenCalled();
 
 			consoleErrorSpy.mockRestore();
+		});
+	});
+
+	describe('Multi-Admin networks (owned first, then administered)', () => {
+		const adminNetwork = {
+			id: '222',
+			name: 'Bosch',
+			status: 'online' as const,
+			guest_network_enabled: false,
+			public_ip: null,
+			isp_name: null
+		};
+
+		it('keeps administered networks in API order after the owned ones, without dedup/filtering', async () => {
+			networksStore.clear();
+			localStorage.removeItem('eero_selected_network');
+			server.use(http.get('/api/networks', () => HttpResponse.json([network123, adminNetwork])));
+
+			await networksStore.fetch();
+
+			const state = get(networksStore);
+			expect(state.networks.map((n) => n.id)).toEqual(['network-123', '222']);
+			expect(get(hasMultipleNetworks)).toBe(true);
+			// Fallback selection is the first (owned) network.
+			expect(state.selectedNetworkId).toBe('network-123');
+		});
+
+		it('selecting an administered network persists it and sets it as preferred', async () => {
+			server.use(http.get('/api/networks', () => HttpResponse.json([network123, adminNetwork])));
+			await networksStore.fetch();
+
+			const setPreferredCalls: string[] = [];
+			server.use(
+				http.post('/api/networks/:networkId/set-preferred', ({ params }) => {
+					setPreferredCalls.push(params.networkId as string);
+					return HttpResponse.json({ success: true });
+				})
+			);
+
+			await networksStore.selectNetwork('222');
+
+			expect(get(networksStore).selectedNetworkId).toBe('222');
+			expect(get(selectedNetwork)?.name).toBe('Bosch');
+			expect(localStorage.getItem('eero_selected_network')).toBe('222');
+			expect(setPreferredCalls).toEqual(['222']);
+		});
+
+		it('keeps a stored administered selection across a re-fetch', async () => {
+			server.use(http.get('/api/networks', () => HttpResponse.json([network123, adminNetwork])));
+			await networksStore.fetch();
+			await networksStore.selectNetwork('222');
+
+			await networksStore.fetch(true);
+
+			expect(get(networksStore).selectedNetworkId).toBe('222');
 		});
 	});
 

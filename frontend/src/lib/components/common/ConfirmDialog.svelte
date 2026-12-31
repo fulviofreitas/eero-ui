@@ -1,23 +1,23 @@
 <!--
-  Confirmation Dialog Component
-  
-  Modal dialog for confirming destructive actions.
+  ConfirmDialog
+
+  The app's one confirmation dialog, driven by `uiStore.confirm({...})` (app.css `.dialog`):
+  a title, the message, an optional consequences list (`details`), an optional current/new table
+  for settings-class reviews (`changes`), then Cancel and one action. `danger` uses the red fill
+  and a warning icon; use it for irreversible or network-restarting actions.
 -->
 <script lang="ts">
 	import { confirmDialog, uiStore } from '$stores';
 	import { fade, scale } from 'svelte/transition';
 	import { trapFocus } from '#lib/utils/focusTrap.js';
 	import Button from './Button.svelte';
+	import Icon from './Icon.svelte';
 
 	let loading = $state(false);
 
-	// A5 (WP5 a11y fix): restore focus to the opener on close, keyed off `$confirmDialog` itself
-	// rather than this element unmounting - unmount only happens after the close `transition:`
-	// outro finishes, which is both a visible delay and unreliable in jsdom (no real Web
-	// Animations timing). See focusTrap.ts for the corresponding note on why the trap action
-	// itself does not handle this.
-	// `$effect.pre` (runs before the DOM update that mounts the dialog and its `trapFocus`
-	// action) so the opener is captured before that action's own initial-focus steals it.
+	// Restore focus to the opener on close, keyed off `$confirmDialog` itself rather than this
+	// element unmounting (unmount waits for the outro). `$effect.pre` captures the opener before
+	// the `trapFocus` action moves focus into the dialog.
 	let openerEl: HTMLElement | null = null;
 	$effect.pre(() => {
 		if ($confirmDialog) {
@@ -41,6 +41,9 @@
 	}
 
 	function handleCancel() {
+		// While the confirmed action is in flight, Escape, the backdrop and Cancel do nothing:
+		// running onCancel now would roll back a write that may still succeed.
+		if (loading) return;
 		$confirmDialog?.onCancel?.();
 		uiStore.closeConfirm();
 	}
@@ -49,6 +52,10 @@
 		if (event.key === 'Escape') {
 			handleCancel();
 		}
+	}
+
+	function orDash(value: string): string {
+		return value === '' ? '—' : value;
 	}
 </script>
 
@@ -62,40 +69,64 @@
 		onclick={handleCancel}
 		onkeydown={(e) => e.key === 'Escape' && handleCancel()}
 	>
-		<!-- The click handler here only stops propagation to the backdrop (so clicking inside the
-		     dialog doesn't close it) - it's not a user-facing interactive gesture of its own.
-		     onkeydown is a deliberate no-op (never stopPropagation on keydown: Escape must still
-		     bubble to the <svelte:window> handler above) that satisfies the a11y rule pairing every
-		     click handler with a keyboard one, without duplicating the Escape logic. -->
+		<!-- The click handler only stops propagation to the backdrop; onkeydown is a deliberate
+		     no-op so Escape still bubbles to the window handler above. -->
 		<div
-			class="modal"
+			class="dialog"
 			transition:scale={{ duration: 150, start: 0.95 }}
 			onclick={(e) => e.stopPropagation()}
 			onkeydown={() => {}}
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="confirm-title"
+			aria-describedby="confirm-message"
 			tabindex="-1"
 			use:trapFocus
 		>
-			<h2 id="confirm-title" class="modal-title">
-				{$confirmDialog.title}
-			</h2>
+			<div class="dialog-header">
+				{#if $confirmDialog.danger}
+					<span class="dialog-icon"><Icon name="alert-triangle" /></span>
+				{/if}
+				<h2 id="confirm-title" class="t-section-title">{$confirmDialog.title}</h2>
+			</div>
 
-			<p class="modal-message">
-				{$confirmDialog.message}
-			</p>
+			<div class="dialog-body">
+				<p id="confirm-message">{$confirmDialog.message}</p>
 
-			{#if $confirmDialog.details && $confirmDialog.details.length > 0}
-				<ul class="modal-details">
-					{#each $confirmDialog.details as detail}
-						<li>{detail}</li>
-					{/each}
-				</ul>
-			{/if}
+				{#if $confirmDialog.details && $confirmDialog.details.length > 0}
+					<ul class="consequences">
+						{#each $confirmDialog.details as detail, i (i)}
+							<li>{detail}</li>
+						{/each}
+					</ul>
+				{/if}
 
-			<div class="modal-actions">
-				<Button onclick={handleCancel} disabled={loading}>
+				{#if $confirmDialog.changes && $confirmDialog.changes.length > 0}
+					<div class="table-wrap changes">
+						<table class="table compact">
+							<thead>
+								<tr>
+									<th scope="col">Setting</th>
+									<th scope="col">Current</th>
+									<th scope="col">New</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each $confirmDialog.changes as change, i (i)}
+									<tr>
+										<th scope="row">{change.label}</th>
+										<td>{orDash(change.current)}</td>
+										<td>{orDash(change.next)}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/if}
+			</div>
+
+			<div class="dialog-footer">
+				<Button variant="secondary" onclick={handleCancel} disabled={loading}>
 					{$confirmDialog.cancelText || 'Cancel'}
 				</Button>
 				<Button
@@ -111,48 +142,35 @@
 {/if}
 
 <style>
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background-color: rgba(0, 0, 0, 0.6);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: var(--z-modal);
+	.dialog-header h2 {
+		align-self: center;
 	}
 
-	.modal {
-		background-color: var(--color-bg-secondary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-xl);
-		padding: var(--space-6);
-		max-width: 400px;
-		width: 90%;
-	}
-
-	.modal-title {
-		font-size: 1.125rem;
-		font-weight: 600;
-		margin-bottom: var(--space-3);
-	}
-
-	.modal-message {
-		color: var(--color-text-secondary);
-		margin-bottom: var(--space-6);
-	}
-
-	.modal-details {
-		color: var(--color-text-secondary);
-		margin: 0 0 var(--space-6);
-		padding-left: var(--space-5);
+	.consequences {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
+		gap: var(--space-1);
+		padding-left: var(--space-5);
 	}
 
-	.modal-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-3);
+	.changes {
+		border: 1px solid var(--color-border-muted);
+		border-radius: var(--radius-md);
+	}
+
+	.changes tbody th {
+		position: static;
+		height: auto;
+		background: none;
+		color: var(--color-text-primary);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+		letter-spacing: normal;
+		text-transform: none;
+		border-bottom: 1px solid var(--color-border-muted);
+	}
+
+	.changes tbody tr:last-child th {
+		border-bottom: 0;
 	}
 </style>

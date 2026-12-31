@@ -1,6 +1,5 @@
 /**
- * Tests for UpdatesControls (phase-6.0-revamp.md § 5, § 7 WP8, family 11:
- * "Apply update").
+ * Tests for UpdatesControls ("Apply update").
  *
  * Coverage:
  * - hidden entirely when no update is available
@@ -70,6 +69,20 @@ describe('UpdatesControls', () => {
 		render(UpdatesControls, { props: { networkId: 'network-123' } });
 
 		expect(screen.queryByRole('button', { name: /apply update/i })).not.toBeInTheDocument();
+		expect(screen.queryByText('Restarts network')).not.toBeInTheDocument();
+	});
+
+	it('tags the Apply update button "Restarts network"', async () => {
+		mockUpdateAvailable(true);
+		mockEntitlements(true);
+		await securityWanStore.fetch('network-123');
+		await entitlementsStore.fetch('network-123');
+
+		render(UpdatesControls, { props: { networkId: 'network-123' } });
+
+		const button = screen.getByRole('button', { name: /apply update/i });
+		expect(button.parentElement!.textContent).toContain('Restarts network');
+		expect(screen.getAllByText('Restarts network')).toHaveLength(1);
 	});
 
 	it('hides the button when the experimental-writes gate is off, even with an update available', async () => {

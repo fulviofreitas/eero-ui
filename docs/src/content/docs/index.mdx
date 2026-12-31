@@ -1,0 +1,48 @@
+---
+title: Self-hosted dashboard for Eero networks
+description: eero-ui is an unofficial, self-hosted web dashboard for Eero mesh Wi-Fi networks. Run one Docker container, sign in with a one-time code, monitor devices and eeros, change network settings, and keep your own metrics history.
+template: splash
+hero:
+  title: Run your Eero network from <span class="ea-grad">your own dashboard</span>
+  tagline: eero-ui is an unofficial web dashboard for Eero mesh Wi-Fi networks that you host yourself in one Docker container. Sign in with a one-time code, monitor devices and eeros, change network settings, and keep the metrics history on your own disk.
+  actions:
+    - text: Quick start
+      link: /getting-started/quick-start/
+      icon: right-arrow
+    - text: Introduction
+      link: /getting-started/introduction/
+      variant: secondary
+    - text: View on GitHub
+      link: https://github.com/fulviofreitas/eero-ui
+      icon: github
+      variant: minimal
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import InstallStrip from '../../components/InstallStrip.astro';
+import FeatureGrid from '../../components/FeatureGrid.astro';
+
+## Install
+
+<InstallStrip />
+
+Then open `http://localhost:8000` and sign in with your eero account. For volumes, upgrades, and running without Docker, see [Installation](/installation/).
+
+## What you get
+
+<FeatureGrid />
+
+## Explore the docs
+
+<CardGrid>
+	<LinkCard title="Quick start" href="/getting-started/quick-start/" description="Start the container, sign in with a one-time code, and find your way around the dashboard." />
+	<LinkCard title="Environment variables" href="/configuration/environment-variables/" description="Every EERO_DASHBOARD_* setting, with its default and what it changes." />
+	<LinkCard title="Network settings" href="/guides/network-settings/" description="Change Wi-Fi, internet, LAN, and DNS settings, and learn why DNS and DHCP writes restart every eero." />
+	<LinkCard title="REST API" href="/reference/api/overview/" description="Every /api endpoint with its auth, write gates, rate limits, and status codes." />
+</CardGrid>
+
+<aside class="ea-disclaimer" aria-label="Disclaimer">
+	<p>
+		<strong>Unofficial project.</strong> eero-ui is not affiliated with or endorsed by Eero. One eero-ui sign-in gives full control of the eero account behind it, so never expose the dashboard to the internet without protection in front of it; see <a href="/reference/security/">Security</a>.
+	</p>
+</aside>

@@ -2,21 +2,20 @@
  * Backup Internet Store
  *
  * Backup-internet (cellular failover) status, cellular usage/events and
- * configured backup Wi-Fi access points for a network (phase-6.0-revamp.md §
- * 7 WP6, deliverable 11: `GET /networks/{id}/backup-internet` and
- * `/backup-access-points`). Single per-network store (Advanced tab only
- * mounts one at a time), same pattern as `events.ts`.
+ * configured backup Wi-Fi access points for a network (`GET /networks/{id}/backup-internet` and
+ * `/backup-access-points`). Single per-network store (only one network's settings
+ * are mounted at a time), same pattern as `events.ts`.
  *
  * Plus-gated: a 402 from either call is recorded as `premiumRequired` rather
  * than `error`, matching `dataUsage.ts`/`insights.ts`.
  *
- * The enable/disable toggle (phase-6.0-revamp.md § 7 WP7, family 11) is an
- * unverified, non-settings write (plan § 5): pessimistic, gated on
+ * The enable/disable toggle is an
+ * unverified, non-settings write: pessimistic, gated on
  * `EERO_DASHBOARD_EXPERIMENTAL_WRITES` server-side, never retried
  * (`client.ts` passes `retries: 0`), re-fetches this store on success.
  *
  * The backup access point add/edit/delete/reorder/discover/check controls
- * (phase-6.0-revamp.md § 7 WP7, family 5) follow the same policy: pessimistic,
+ * follow the same policy: pessimistic,
  * gated, `retries: 0`, re-fetch on success for add/edit/delete/reorder.
  * `discover`/`check` are read-only round trips against the eero cloud (they
  * do not change configured state) and store their own result rather than

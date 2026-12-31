@@ -1,17 +1,17 @@
 <!--
   DeviceTypePicker
 
-  Device detail "Type" card (phase-6.0-revamp.md § 7 WP6, deliverable 4). A dropdown built on
+  Device detail "Type" card. A dropdown built on
   the shared Dropdown primitive, offering the union of device types currently present across the
   device list (from devicesStore) plus a small static catalogue (eero-api ships no device-type
   catalogue of its own - backend/app/routes/devices.py validates against
   `^[a-z0-9_]{1,40}$` rather than a fixed enum), plus a free-text "Custom…" entry validated by
-  that same pattern. Presentational only - the optimistic write-with-rollback (Verified, plan
-  § 5) lives in the parent route, matching DeviceProfileSelector's split.
+  that same pattern. Presentational only - the optimistic write-with-rollback (a verified
+  write) lives in the parent route, matching DeviceProfileSelector's split.
 -->
 <script lang="ts">
+	import { deviceTypeLabel } from './device-type';
 	import { devicesStore } from '$stores';
-	import Icon from '$components/common/Icon.svelte';
 	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
 	import Button from '$components/common/Button.svelte';
 
@@ -51,12 +51,7 @@
 		return Array.from(new Set([...STATIC_TYPES, ...fromList])).sort();
 	});
 
-	function label(type: string): string {
-		return type
-			.split('_')
-			.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-			.join(' ');
-	}
+	const label = deviceTypeLabel;
 
 	let items = $derived<DropdownItem[]>([
 		...knownTypes.map((type) => ({
@@ -86,15 +81,15 @@
 	}
 </script>
 
-<section class="device-type-card card">
-	<div class="device-type-header">
-		<h2><Icon name="folder" size={18} /> Device Type</h2>
+<div class="field">
+	<span class="field-label">Device type</span>
+	<div class="device-type-control">
 		{#if !customOpen}
 			<Dropdown
 				label={changing ? 'Updating…' : deviceType ? label(deviceType) : 'Not set'}
 				{items}
 				disabled={changing}
-				align="right"
+				align="left"
 			/>
 		{/if}
 	</div>
@@ -104,6 +99,7 @@
 			<label for="device-type-custom-input" class="sr-only">Custom device type</label>
 			<input
 				id="device-type-custom-input"
+				class="input"
 				type="text"
 				bind:value={customValue}
 				placeholder="e.g. smart_speaker"
@@ -112,46 +108,30 @@
 			<Button type="button" variant="primary" onclick={submitCustom} disabled={changing}>
 				Save
 			</Button>
-			<Button type="button" onclick={() => (customOpen = false)} disabled={changing}>Cancel</Button>
+			<Button
+				type="button"
+				variant="secondary"
+				onclick={() => (customOpen = false)}
+				disabled={changing}
+			>
+				Cancel
+			</Button>
 		</div>
 		{#if customError}
-			<p class="device-type-error" role="alert">{customError}</p>
+			<p class="field-error" role="alert">{customError}</p>
 		{/if}
 	{/if}
-</section>
+	<span class="field-help">Sets the icon in lists and topology</span>
+</div>
 
 <style>
-	.device-type-card {
-		padding: var(--space-4);
-	}
-
-	.device-type-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-4);
-	}
-
-	.device-type-header h2 {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 600;
-	}
-
 	.device-type-custom {
 		display: flex;
 		gap: var(--space-2);
-		margin-top: var(--space-3);
 	}
 
 	.device-type-custom input {
 		flex: 1;
 		min-width: 0;
-	}
-
-	.device-type-error {
-		margin-top: var(--space-2);
-		color: var(--color-danger);
-		font-size: 0.875rem;
 	}
 </style>

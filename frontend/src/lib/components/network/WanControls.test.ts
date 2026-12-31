@@ -1,14 +1,17 @@
 /**
- * Tests for WanControls (phase-6.0-revamp.md § 5, § 7 WP8, family 10:
- * multistaticip form + bulk secondary-WAN deny table).
+ * Tests for WanControls (multistaticip form + bulk secondary-WAN deny table).
  *
  * Coverage:
- * - gate-off hides every control
+ * - gate-off: the multi-static-IP switch is disabled with "Disabled by operator", no Save,
+ *   and the secondary-WAN list is replaced by the operator note
+ * - the multi-static-IP card shows its Discard / Save footer only once the form changes;
+ *   Save stays disabled with the reason beside it until the fields are valid, and carries
+ *   the one "Restarts network" tag; Discard resets the form
  * - gate-on: saving multi-static-IP goes through ConfirmDialog naming the
- *   mesh reboot and own disconnection
+ *   mesh reboot, own disconnection and the "not verified" note
  * - a backend changed:false shows an info toast, not a success toast
  * - adding a device MAC and applying secondary-WAN access sends the bulk
- *   payload through its own ConfirmDialog
+ *   payload through its own ConfirmDialog; its Apply button carries the restart tag
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -44,14 +47,45 @@ describe('WanControls', () => {
 		await securityWanStore.fetch('network-123');
 	});
 
-	it('hides every control when the experimental-writes gate is off', async () => {
+	it('disables every control when the experimental-writes gate is off', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 
 		render(WanControls, { props: { networkId: 'network-123' } });
 
-		expect(screen.queryByRole('button', { name: /save multi-static-ip/i })).not.toBeInTheDocument();
+		const toggle = screen.getByRole('switch', { name: 'Multi-static IP' });
+		expect(toggle).toBeDisabled();
+		expect(toggle).toHaveAccessibleDescription(/Disabled by operator/);
+		expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 		expect(screen.getByText(/EERO_DASHBOARD_EXPERIMENTAL_WRITES/i)).toBeInTheDocument();
+	});
+
+	it('shows the Discard / Save footer only for a changed form, with Save disabled until valid', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		render(WanControls, { props: { networkId: 'network-123', part: 'multistaticip' } });
+
+		// Clean form: no footer, no tag, no stray hint.
+		expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Discard changes' })).not.toBeInTheDocument();
+		expect(screen.queryByText('Restarts network')).not.toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('switch', { name: 'Multi-static IP' }));
+		const save = screen.getByRole('button', { name: 'Save' });
+		expect(save).toBeDisabled();
+		expect(save).toHaveAccessibleDescription('Enter the router IP, subnet IP and subnet mask');
+		expect(screen.getAllByText('Restarts network')).toHaveLength(1);
+		// Empty required fields are explained by the Save reason, not flagged one by one.
+		expect(screen.queryAllByRole('alert')).toHaveLength(0);
+
+		await fireEvent.input(screen.getByLabelText('Router IP'), { target: { value: '203.0.113' } });
+		expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid IPv4 address');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+		expect(screen.getByRole('switch', { name: 'Multi-static IP' })).not.toBeChecked();
+		expect(screen.queryByLabelText('Router IP')).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 	});
 
 	it('gate-on: saving multi-static-IP goes through ConfirmDialog naming the reboot and own disconnection', async () => {
@@ -60,14 +94,14 @@ describe('WanControls', () => {
 
 		render(WanControls, { props: { networkId: 'network-123' } });
 
-		await fireEvent.click(screen.getByLabelText('Enabled'));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Multi-static IP' }));
 		await fireEvent.input(screen.getByLabelText('Router IP'), {
 			target: { value: '203.0.113.1' }
 		});
 		await fireEvent.input(screen.getByLabelText('Subnet IP'), {
 			target: { value: '203.0.113.0' }
 		});
-		await fireEvent.input(screen.getByLabelText('Subnet Mask'), {
+		await fireEvent.input(screen.getByLabelText('Subnet mask'), {
 			target: { value: '255.255.255.248' }
 		});
 
@@ -84,13 +118,16 @@ describe('WanControls', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: /save multi-static-ip/i }));
+		const save = screen.getByRole('button', { name: 'Save' });
+		expect(save).toBeEnabled();
+		await fireEvent.click(save);
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
 		expect(dialog!.danger).toBe(true);
 		expect(dialog!.details?.some((d) => /restart|reboot/i.test(d))).toBe(true);
 		expect(dialog!.details?.some((d) => /lose your own connection/i.test(d))).toBe(true);
+		expect(dialog!.details?.some((d) => /not verified end-to-end/i.test(d))).toBe(true);
 		expect(receivedBody).toBeNull();
 
 		await dialog!.onConfirm();
@@ -115,7 +152,17 @@ describe('WanControls', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: /save multi-static-ip/i }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Multi-static IP' }));
+		await fireEvent.input(screen.getByLabelText('Router IP'), {
+			target: { value: '203.0.113.1' }
+		});
+		await fireEvent.input(screen.getByLabelText('Subnet IP'), {
+			target: { value: '203.0.113.0' }
+		});
+		await fireEvent.input(screen.getByLabelText('Subnet mask'), {
+			target: { value: '255.255.255.248' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		const dialog = get(confirmDialog);
 		const infoSpy = vi.spyOn(uiStore, 'info');
 		const successSpy = vi.spyOn(uiStore, 'success');
@@ -152,7 +199,9 @@ describe('WanControls', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: /apply secondary wan access/i }));
+		const apply = screen.getByRole('button', { name: /apply secondary wan access/i });
+		expect(apply.parentElement!.textContent).toContain('Restarts network');
+		await fireEvent.click(apply);
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();

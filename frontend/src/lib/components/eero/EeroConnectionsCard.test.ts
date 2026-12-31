@@ -1,17 +1,19 @@
 /**
- * Tests for EeroConnectionsCard (phase-6.0-revamp.md § 7 WP6, deliverable 5).
+ * Tests for EeroConnectionsCard.
  *
  * Coverage:
  * - loading -> Skeleton, then renders connections as rows with wireless/wired counts
  * - a client connection links to /devices/{id}, an eero connection links to /eeros/{id}
- * - a wired connection shows its port + "Upstream" badge when applicable
+ * - rows render in the shared DataTable (stable id, Device / Connection / Band or port / Link)
+ * - a wired connection shows its port, "upstream" and a humanised port speed as plain text,
+ *   with no coloured badge for the connection type
  * - empty connections list -> EmptyState
  * - error -> ErrorState with a working retry
  * - a 409 feature_unavailable response renders an inline note, not an error
  */
 
 import { describe, it, expect } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
 import { http, HttpResponse } from 'msw';
 import EeroConnectionsCard from './EeroConnectionsCard.svelte';
 import { server } from '../../../../tests/mocks/server';
@@ -39,7 +41,7 @@ describe('EeroConnectionsCard', () => {
 							entity_type: 'eero',
 							port: '1',
 							is_upstream: true,
-							negotiated_speed: '1000BASE-T'
+							negotiated_speed: 'P1000'
 						}
 					]
 				})
@@ -91,7 +93,37 @@ describe('EeroConnectionsCard', () => {
 		expect(link).toHaveAttribute('href', '/eeros/eero-2');
 	});
 
-	it('shows the port and an Upstream badge for a wired upstream connection', async () => {
+	it('renders connections in the shared table with sortable columns', async () => {
+		server.use(
+			http.get('/api/eeros/:eeroId/connections', () =>
+				HttpResponse.json({
+					connections: [
+						{ id: 'd1', display_name: 'Zeta Phone', kind: 'wireless', band: '5GHz' },
+						{ id: 'd2', display_name: 'Alpha TV', kind: 'wireless', band: '2.4GHz' }
+					]
+				})
+			)
+		);
+
+		render(EeroConnectionsCard, { props: { eeroId: 'eero-1' } });
+
+		const table = await screen.findByRole('table', { name: 'Connections' });
+		for (const name of ['Device', 'Connection', 'Band or port', 'Link']) {
+			expect(
+				within(table).getByRole('columnheader', { name: new RegExp(`^${name}`) })
+			).toBeTruthy();
+		}
+		expect(within(table).getByText('5 GHz')).toBeInTheDocument();
+
+		const deviceHeader = within(table).getByRole('columnheader', { name: /^Device/ });
+		await fireEvent.click(within(deviceHeader).getByRole('button'));
+		const names = Array.from(table.querySelectorAll('tbody tr')).map((row) =>
+			row.querySelector('a')?.textContent?.trim()
+		);
+		expect(names).toEqual(['Alpha TV', 'Zeta Phone']);
+	});
+
+	it('shows port, upstream and a humanised port speed as plain text, not badges', async () => {
 		server.use(
 			http.get('/api/eeros/:eeroId/connections', () =>
 				HttpResponse.json({
@@ -102,17 +134,23 @@ describe('EeroConnectionsCard', () => {
 							kind: 'wired',
 							entity_type: 'eero',
 							port: '1',
-							is_upstream: true
-						}
+							is_upstream: true,
+							negotiated_speed: 'P1000'
+						},
+						{ id: 'd1', display_name: 'Phone', kind: 'wireless', entity_type: 'client' }
 					]
 				})
 			)
 		);
 
-		render(EeroConnectionsCard, { props: { eeroId: 'eero-1' } });
+		const { container } = render(EeroConnectionsCard, { props: { eeroId: 'eero-1' } });
 
-		await waitFor(() => expect(screen.getByText(/Port 1/)).toBeInTheDocument());
-		expect(screen.getByText('Upstream')).toBeInTheDocument();
+		await waitFor(() => expect(screen.getByText('Port 1')).toBeInTheDocument());
+		expect(screen.getByText('Wired · upstream')).toBeInTheDocument();
+		expect(screen.getByText('Wireless')).toBeInTheDocument();
+		expect(screen.getByText('1 Gbps')).toBeInTheDocument();
+		expect(screen.queryByText('P1000')).not.toBeInTheDocument();
+		expect(container.querySelector('.badge')).toBeNull();
 	});
 
 	it('names an eero entry by its location when the API sends no display name', async () => {

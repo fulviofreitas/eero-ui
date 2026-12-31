@@ -1,6 +1,6 @@
 /**
  * Formatting helpers for the eero detail page, extracted from
- * routes/eeros/[id]/+page.svelte (WP5 decomposition) so the several cards that share them
+ * routes/eeros/[id]/+page.svelte so the several cards that share them
  * (Status, Clients, Network, Performance, History, Radios) don't each redefine their own copy.
  */
 
@@ -64,17 +64,21 @@ export function getUniqueBands(bands: string[] | null): string[] {
 	return formatted;
 }
 
-export function formatPortSpeed(speed: string | null): string {
+export function formatPortSpeed(speed: string | null | undefined): string {
 	if (!speed) return '';
-	// Handle formats like "P10000" (10 Gbps), "P1000" (1 Gbps), "P100" (100 Mbps)
-	const match = speed.match(/P(\d+)/);
-	if (match) {
-		const mbps = parseInt(match[1], 10);
-		if (mbps >= 10000) return `${mbps / 1000} Gbps`;
+	// eero port codes "P10000" (10 Gbps), "P2500" (2.5 Gbps), "P1000" (1 Gbps), "P100" (100 Mbps),
+	// and Ethernet media names such as "1000BASE-T" or "2.5GBASE-T".
+	const code = speed.match(/^P(\d+)$/i);
+	const media = speed.match(/^(\d+(?:\.\d+)?)(G?)BASE/i);
+	// Already a rate ("1Gbps", "100 Mbps"): normalise the spacing so every rate reads "1 Gbps".
+	const rate = speed.match(/^(\d+(?:\.\d+)?)\s*([GM])bps$/i);
+	let mbps: number | null = null;
+	if (code) mbps = parseInt(code[1], 10);
+	else if (media) mbps = parseFloat(media[1]) * (media[2] ? 1000 : 1);
+	else if (rate) mbps = parseFloat(rate[1]) * (rate[2].toUpperCase() === 'G' ? 1000 : 1);
+	if (mbps !== null) {
 		if (mbps >= 1000) return `${mbps / 1000} Gbps`;
 		return `${mbps} Mbps`;
 	}
-	// Handle other formats
-	if (speed.includes('Gbps') || speed.includes('Mbps')) return speed;
 	return speed;
 }

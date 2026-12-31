@@ -37,15 +37,18 @@ directly (TEST-SME investigation, 2026-09-24).
 """
 
 from app.deps import require_auth, validate_request_path_ids
+from app.plugins.nas import routes as nas
+from app.plugins.virtualization import routes as virtualization
+from app.plugins.vpn import routes as vpn
 from app.routes import (
     account,
     auth,
     devices,
     eeros,
     metrics,
+    mqtt,
     networks,
     profiles,
-    virtualization,
 )
 
 _ROUTER_PREFIXES = {
@@ -57,6 +60,9 @@ _ROUTER_PREFIXES = {
     "metrics": ("/api/metrics", metrics.router),
     "account": ("/api/account", account.router),
     "virtualization": ("/api/networks", virtualization.router),
+    "mqtt": ("/api/mqtt", mqtt.router),
+    "nas": ("/api/nas", nas.router),
+    "vpn": ("/api/vpn", vpn.router),
 }
 # Mirrors app/main.py's app.include_router(...) calls; keep in sync if a
 # router or prefix changes there (this module cannot import app.routes

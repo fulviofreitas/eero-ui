@@ -1,17 +1,20 @@
 <!--
-  Profiles Page
-  
-  Manage user profiles and parental controls.
+  Profiles
+
+  Profiles in the shared DataTable (id `profiles`), whose Detailed / Compact / List views are
+  the page's only view control, the same as Eeros. Device and online counts are unique devices
+  (`profile-devices.ts`), so a profile never reports more devices than the network has. Pause or
+  Resume internet on each row (verified write: optimistic with rollback, the same as the
+  profile page), and New profile as the page's primary action.
 -->
 <script lang="ts">
+	import { shellInventory } from '#lib/components/shell/inventory.js';
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { api } from '$api/client';
 	import type { ProfileSummary } from '$api/types';
 	import { uiStore, selectedNetworkId } from '$stores';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import ExportMenu from '$components/common/ExportMenu.svelte';
-	import Icon from '$components/common/Icon.svelte';
 	import DataTable, {
 		type DataTableColumn,
 		type SortDirection
@@ -21,11 +24,17 @@
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import Modal from '$components/common/Modal.svelte';
 	import Button from '$components/common/Button.svelte';
+	import PageHeader from '$components/common/PageHeader.svelte';
+	import {
+		profileDeviceCount,
+		profileOnlineCount
+	} from '#lib/components/profile/profile-devices.js';
 
 	let profiles: ProfileSummary[] = $state([]);
 	let loading = $state(true);
 	let error: string | null = $state(null);
-	let viewMode: 'blocks' | 'list' = $state('blocks');
+	let updatedAt = $state<Date | null>(null);
+	let pausing = $state<string | null>(null);
 	let lastNetworkId: string | null = $state(null);
 	let showCreateModal = $state(false);
 	let newProfileName = $state('');
@@ -39,10 +48,6 @@
 	function handleSort(key: string | null, direction: SortDirection) {
 		sortBy = key;
 		sortDirection = direction;
-	}
-
-	function goToProfile(profile: ProfileSummary) {
-		if (profile.id) goto(`/profiles/${profile.id}`);
 	}
 
 	onMount(async () => {
@@ -70,12 +75,48 @@
 			profiles = [];
 		} finally {
 			loading = false;
+			updatedAt = new Date();
 		}
 	}
 
-	function getProfileKey(profile: ProfileSummary, index: number): string {
-		return profile.id || `profile-${index}`;
+	/** Same write class as the profile page: optimistic, rolled back on failure, no confirm. */
+	async function togglePause(profile: ProfileSummary) {
+		if (!profile.id || pausing) return;
+		const id = profile.id;
+		const action = profile.paused ? 'unpause' : 'pause';
+		const setPaused = (paused: boolean) =>
+			(profiles = profiles.map((p) => (p.id === id ? { ...p, paused } : p)));
+		pausing = id;
+		setPaused(!profile.paused);
+		try {
+			const result =
+				action === 'pause' ? await api.profiles.pause(id) : await api.profiles.unpause(id);
+			if (result.success) uiStore.success(result.message || `Profile ${action}d successfully`);
+		} catch (err) {
+			console.error(`Failed to ${action} profile:`, err);
+			setPaused(profile.paused);
+			uiStore.error(`Failed to ${action} profile`);
+		} finally {
+			pausing = null;
+		}
 	}
+
+	function initial(name: string | null | undefined): string {
+		return (name || '?').trim().charAt(0).toUpperCase();
+	}
+
+	let pausedCount = $derived(profiles.filter((p) => p.paused).length);
+	let headerMeta = $derived(
+		[
+			`${profiles.length} ${profiles.length === 1 ? 'profile' : 'profiles'}`,
+			`${pausedCount} paused`,
+			updatedAt
+				? `updated ${updatedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+				: null
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
 
 	async function handleCreateProfile() {
 		const name = newProfileName.trim();
@@ -83,6 +124,7 @@
 		creating = true;
 		try {
 			await api.profiles.create(name);
+			void shellInventory.refresh();
 			uiStore.success(`Profile "${name}" created`);
 			showCreateModal = false;
 			newProfileName = '';
@@ -102,154 +144,169 @@
 	});
 </script>
 
+{#snippet avatar(profile: ProfileSummary)}
+	<span class="avatar" aria-hidden="true">{initial(profile.name)}</span>
+{/snippet}
+
+{#snippet pauseButton(profile: ProfileSummary)}
+	<Button
+		size="sm"
+		variant="secondary"
+		icon={profile.paused ? 'play' : 'pause'}
+		onclick={() => togglePause(profile)}
+		loading={pausing === profile.id}
+		disabled={!!pausing && pausing !== profile.id}
+		aria-label="{profile.paused ? 'Resume' : 'Pause'} internet for {profile.name}"
+	>
+		{profile.paused ? 'Resume internet' : 'Pause internet'}
+	</Button>
+{/snippet}
+
 {#snippet profileCell(profile: ProfileSummary)}
-	<div class="profile-name-cell">
-		<span class="profile-icon-sm"><Icon name="person" size={14} /></span>
-		<span class="profile-name">{profile.name || 'Unknown Profile'}</span>
-	</div>
+	<span class="row nowrap">
+		{@render avatar(profile)}
+		<a href="/profiles/{profile.id}">{profile.name || 'Unknown profile'}</a>
+	</span>
 {/snippet}
 
 {#snippet devicesCell(profile: ProfileSummary)}
-	<span class="text-sm">{profile.device_count ?? 0}</span>
+	{profileDeviceCount(profile)}
+{/snippet}
+
+{#snippet onlineCell(profile: ProfileSummary)}
+	{profileOnlineCount(profile)}
 {/snippet}
 
 {#snippet statusCell(profile: ProfileSummary)}
-	{#if profile.paused}
-		<span class="badge badge-warning">⏸ Paused</span>
-	{:else}
-		<span class="badge badge-success"><Icon name="check" size={12} /> Active</span>
-	{/if}
+	<StatusBadge
+		variant="status"
+		status={profile.paused ? 'paused' : 'active'}
+		label={profile.paused ? 'Paused' : 'Active'}
+	/>
+{/snippet}
+
+{#snippet actionsCell(profile: ProfileSummary)}
+	{@render pauseButton(profile)}
 {/snippet}
 
 <svelte:head>
 	<title>Profiles | Eero Dashboard</title>
 </svelte:head>
 
-<div class="profiles-page">
-	<header class="page-header">
-		<div class="header-left">
-			<h1>Profiles</h1>
-			<p class="text-muted">Manage device groups and parental controls</p>
-		</div>
-		<div class="header-right">
-			<div class="view-toggle">
-				<button
-					class="toggle-btn"
-					class:active={viewMode === 'blocks'}
-					onclick={() => (viewMode = 'blocks')}
-					title="Block view"
-				>
-					▦
-				</button>
-				<button
-					class="toggle-btn"
-					class:active={viewMode === 'list'}
-					onclick={() => (viewMode = 'list')}
-					title="List view"
-				>
-					<Icon name="menu" size={14} />
-				</button>
-			</div>
-			<ExportMenu data={profiles} filename="profiles" disabled={loading} />
-			<Button icon="refresh" onclick={() => fetchProfiles(true)} {loading}>Refresh</Button>
-			<Button variant="primary" onclick={() => (showCreateModal = true)}>+ New profile</Button>
-		</div>
-	</header>
+<PageHeader title="Profiles" meta={profiles.length > 0 ? headerMeta : undefined}>
+	{#snippet actions()}
+		<ExportMenu data={profiles} filename="profiles" disabled={loading} />
+		<Button variant="secondary" icon="refresh" onclick={() => fetchProfiles(true)} {loading}>
+			Refresh
+		</Button>
+		<Button variant="primary" icon="profiles" onclick={() => (showCreateModal = true)}>
+			New profile
+		</Button>
+	{/snippet}
+</PageHeader>
 
-	{#if loading && profiles.length === 0}
-		<Skeleton variant="table-rows" rows={4} columns={3} />
-	{:else if error}
-		<ErrorState message={error} onRetry={() => fetchProfiles(true)} />
-	{:else if profiles.length === 0}
-		<EmptyState
-			icon="person"
-			title="No profiles found."
-			description="Profiles are created in the Eero app and can be used to group devices for parental controls."
+{#if loading && profiles.length === 0}
+	<Skeleton variant="table-rows" rows={4} columns={3} />
+{:else if error}
+	<ErrorState title="Could not load profiles" message={error} onRetry={() => fetchProfiles(true)} />
+{:else if profiles.length === 0}
+	<EmptyState
+		icon="profiles"
+		title="No profiles found."
+		description="Group devices into a profile to pause them together or set schedules."
+	>
+		{#snippet action()}
+			<Button variant="primary" onclick={() => (showCreateModal = true)}>New profile</Button>
+		{/snippet}
+	</EmptyState>
+{:else}
+	<section class="card list-card" aria-label="Profiles">
+		<DataTable
+			id="profiles"
+			label="Profiles"
+			columns={[
+				{
+					key: 'name',
+					header: 'Profile',
+					required: true,
+					primary: true,
+					sortable: true,
+					accessor: (p) => (p.name || '').toLowerCase(),
+					render: profileCell
+				},
+				{
+					key: 'devices',
+					header: 'Devices',
+					sortable: true,
+					align: 'right',
+					accessor: (p) => profileDeviceCount(p),
+					render: devicesCell
+				},
+				{
+					key: 'online',
+					header: 'Online',
+					sortable: true,
+					align: 'right',
+					accessor: (p) => profileOnlineCount(p),
+					render: onlineCell
+				},
+				{
+					key: 'status',
+					header: 'Status',
+					sortable: true,
+					accessor: (p) => (p.paused ? 'paused' : 'active'),
+					render: statusCell
+				},
+				{
+					key: 'actions',
+					header: 'Actions',
+					required: true,
+					actions: true,
+					align: 'right',
+					render: actionsCell
+				}
+			] as DataTableColumn<ProfileSummary>[]}
+			rows={profiles}
+			getRowId={(p) => p.id || p.name || ''}
+			emptyTitle="No profiles found."
+			{sortBy}
+			{sortDirection}
+			onSort={handleSort}
 		/>
-	{:else if viewMode === 'blocks'}
-		<!-- Block/Card View -->
-		<div class="profiles-grid">
-			{#each profiles as profile, index (getProfileKey(profile, index))}
-				<a href="/profiles/{profile.id}" class="card profile-card" class:paused={profile.paused}>
-					<div class="profile-header">
-						<div class="profile-icon"><Icon name="person" size={20} /></div>
-						<div class="profile-info">
-							<h3>{profile.name || 'Unknown Profile'}</h3>
-							<span class="text-sm text-muted">{profile.device_count ?? 0} devices</span>
-						</div>
-						<StatusBadge status={profile.paused ? 'paused' : 'online'} showDot={false} />
-					</div>
+	</section>
+{/if}
 
-					{#if profile.paused}
-						<div class="profile-status">
-							<div class="pause-indicator">
-								<span class="pause-icon">⏸</span>
-								<span>Internet access is paused</span>
-							</div>
-						</div>
-					{/if}
-				</a>
-			{/each}
-		</div>
-	{:else}
-		<!-- List View -->
-		<div class="card profiles-list">
-			<DataTable
-				id="profiles"
-				columns={[
-					{
-						key: 'name',
-						header: 'Profile',
-						required: true,
-						sortable: true,
-						accessor: (p) => (p.name || '').toLowerCase(),
-						render: profileCell
-					},
-					{
-						key: 'devices',
-						header: 'Devices',
-						sortable: true,
-						accessor: (p) => p.device_count ?? 0,
-						render: devicesCell
-					},
-					{
-						key: 'status',
-						header: 'Status',
-						sortable: true,
-						accessor: (p) => (p.paused ? 'paused' : 'active'),
-						render: statusCell
-					}
-				] as DataTableColumn<ProfileSummary>[]}
-				rows={profiles}
-				getRowId={(p) => p.id || p.name || ''}
-				emptyTitle="No profiles found."
-				{sortBy}
-				{sortDirection}
-				onSort={handleSort}
-				onRowClick={goToProfile}
-				rowClass={(p) => (p.paused ? 'profile-row paused' : 'profile-row')}
-			/>
-		</div>
-	{/if}
-
-	<Modal open={showCreateModal} title="New Profile" onClose={() => (showCreateModal = false)}>
-		<form
-			onsubmit={(e) => {
-				e.preventDefault();
-				handleCreateProfile();
-			}}
-		>
-			<label class="modal-label" for="new-profile-name">Profile name</label>
+<Modal open={showCreateModal} title="New Profile" onClose={() => (showCreateModal = false)}>
+	<form
+		class="stack"
+		onsubmit={(e) => {
+			e.preventDefault();
+			handleCreateProfile();
+		}}
+	>
+		<div class="field">
+			<label class="field-label" for="new-profile-name">Profile name</label>
 			<input
 				id="new-profile-name"
-				class="modal-input"
+				class="input"
 				type="text"
 				bind:value={newProfileName}
 				placeholder="e.g. Kids"
 				disabled={creating}
+				aria-describedby="new-profile-help"
 			/>
-			<div class="modal-actions">
-				<Button type="button" onclick={() => (showCreateModal = false)} disabled={creating}>
+			<span class="field-help" id="new-profile-help">
+				Add devices from the profile page or from the device list.
+			</span>
+		</div>
+		<div class="row form-actions">
+			<div class="row">
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={() => (showCreateModal = false)}
+					disabled={creating}
+				>
 					Cancel
 				</Button>
 				<Button
@@ -258,212 +315,32 @@
 					disabled={!newProfileName.trim()}
 					loading={creating}
 				>
-					Create
+					Create profile
 				</Button>
 			</div>
-		</form>
-	</Modal>
-</div>
+		</div>
+	</form>
+</Modal>
 
 <style>
-	.profiles-page {
-		max-width: 1000px;
+	.nowrap {
+		flex-wrap: nowrap;
 	}
 
-	.page-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		margin-bottom: var(--space-6);
+	.form-actions {
+		justify-content: flex-end;
 	}
 
-	.header-left h1 {
-		margin-bottom: var(--space-1);
-	}
-
-	.profiles-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-		gap: var(--space-4);
-	}
-
-	.profile-card {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-		text-decoration: none;
-		color: inherit;
-		transition:
-			transform 0.15s ease,
-			box-shadow 0.15s ease,
-			border-color 0.15s ease;
-		cursor: pointer;
-	}
-
-	.profile-card:hover {
-		transform: translateY(-2px);
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-		border-color: var(--color-accent);
-	}
-
-	.profile-card.paused {
-		opacity: 0.8;
-		border-color: var(--color-warning);
-	}
-
-	.profile-card.paused:hover {
-		border-color: var(--color-accent);
-	}
-
-	.profile-header {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-	}
-
-	.profile-icon {
-		font-size: 2rem;
-		width: 48px;
-		height: 48px;
-		display: flex;
+	.avatar {
+		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		background-color: var(--color-bg-tertiary);
-		border-radius: var(--radius-lg);
-	}
-
-	.profile-info {
-		flex: 1;
-	}
-
-	.profile-info h3 {
-		margin: 0;
-		font-size: 1rem;
-	}
-
-	.profile-status {
-		padding: var(--space-3);
-		background-color: var(--color-bg-primary);
-		border-radius: var(--radius-md);
-	}
-
-	.pause-indicator {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.875rem;
-		color: var(--color-warning);
-	}
-
-	.pause-icon {
-		font-size: 1rem;
-	}
-
-	.header-right {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-	}
-
-	.view-toggle {
-		display: flex;
-		gap: var(--space-1);
-		background: var(--color-bg-tertiary);
-		padding: var(--space-1);
-		border-radius: var(--radius-md);
-	}
-
-	.toggle-btn {
-		padding: var(--space-1) var(--space-2);
-		border: none;
-		background: transparent;
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		font-size: 1rem;
-		color: var(--color-text-secondary);
-		transition:
-			background-color 0.15s ease,
-			border-color 0.15s ease,
-			color 0.15s ease;
-	}
-
-	.toggle-btn:hover {
-		color: var(--color-text-primary);
-	}
-
-	.toggle-btn.active {
-		background: var(--color-bg-secondary);
-		color: var(--color-accent);
-		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-	}
-
-	/* List View Styles */
-	.profiles-list {
-		overflow-x: auto;
-	}
-
-	/* `<tr class="profile-row paused">` is DataTable's own element (rowClass hook), so it needs
-	   :global() — the cell content below is rendered via `render` snippets declared in this
-	   file and is scoped normally. */
-	:global(.profile-row.paused) {
-		opacity: 0.8;
-	}
-
-	.profile-name-cell {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.profile-icon-sm {
-		font-size: 1.25rem;
-	}
-
-	.profile-name {
-		font-weight: 500;
-	}
-
-	.badge-success {
-		background-color: var(--color-success);
-		color: white;
-	}
-
-	.badge-warning {
-		background-color: var(--color-warning);
-		color: var(--color-bg-primary);
-	}
-
-	/* Backdrop/card chrome now lives in the Modal primitive (R4, WP5); this file only styles the
-	   form content rendered inside it. */
-	.modal-label {
-		display: block;
-		font-size: 0.875rem;
-		color: var(--color-text-secondary);
-		margin-bottom: var(--space-2);
-	}
-
-	.modal-input {
-		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-		box-sizing: border-box;
-	}
-
-	.modal-input:focus {
-		border-color: var(--color-accent);
-	}
-
-	.modal-input:focus-visible {
-		box-shadow: var(--focus-ring);
-	}
-
-	.modal-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-3);
+		flex: none;
+		width: 32px;
+		height: 32px;
+		border-radius: var(--radius-full);
+		background: var(--color-bg-muted);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-semibold);
 	}
 </style>

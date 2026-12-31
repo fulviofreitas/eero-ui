@@ -1,0 +1,327 @@
+---
+/*
+ * Hero override: dark-first developer-tool hero with a window-style panel
+ * that shows the dashboard. Renders the panel only on the home page; other
+ * splash pages (for example, 404) get the same typography without it.
+ * The panel holds one screenshot per theme; CSS shows the one that matches
+ * the active theme (the hidden one is display:none, so screen readers skip it).
+ * The dark capture (the default theme) loads eagerly with high priority; the
+ * light one is lazy, so dark-theme visitors never download it (a lazy image
+ * with display:none is not fetched) and light-theme visitors get it at once
+ * because it is above the fold.
+ * Zero client-side JavaScript.
+ */
+import { Image } from 'astro:assets';
+import { LinkButton } from '@astrojs/starlight/components';
+import dashboardDark from '../../screenshots/readme/dashboard--dark--1440.png';
+import dashboardLight from '../../screenshots/readme/dashboard--light--1440.png';
+
+// Starlight's page-title anchor id (used by the "Overview" TOC link).
+const PAGE_TITLE_ID = '_top';
+
+const route = Astro.locals.starlightRoute;
+const { data } = route.entry;
+const { title = data.title, tagline, actions = [] } = data.hero || {};
+const isHome = route.id === '' || route.id === 'index';
+
+// The panel is at most ~40rem wide on desktop and full width on phones.
+const shotWidths = [480, 720, 960, 1280];
+const shotSizes = '(min-width: 72rem) 40rem, (min-width: 64rem) 52vw, calc(100vw - 2rem)';
+const shotAlt =
+	'The eero-ui dashboard: sidebar navigation, internet status, device, eero and profile counts, a speed test result, and a connected-clients chart.';
+---
+
+<section class:list={['ea-hero', 'not-content', { 'ea-hero--home': isHome }]}>
+	<div class="ea-hero__bg" aria-hidden="true"></div>
+	<div class="ea-hero__copy">
+		{isHome && (
+			<p class="ea-hero__eyebrow">
+				<span class="ea-hero__dot" aria-hidden="true"></span>
+				Docker <span aria-hidden="true">·</span> FastAPI <span aria-hidden="true">·</span> SvelteKit <span aria-hidden="true">·</span> self-hosted
+			</p>
+		)}
+		<h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
+		{tagline && <p class="ea-hero__tagline" set:html={tagline} />}
+		{actions.length > 0 && (
+			<div class="ea-hero__actions">
+				{actions.map(({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
+					<LinkButton {href} {variant} icon={icon?.name} class:list={[className]} {...attrs}>
+						{text}
+						{icon?.html && <Fragment set:html={icon.html} />}
+					</LinkButton>
+				))}
+			</div>
+		)}
+	</div>
+	{isHome && (
+		<figure class="ea-term ea-term--shot">
+			<div class="ea-term__bar" aria-hidden="true">
+				<span class="ea-term__lights"><i></i><i></i><i></i></span>
+				<span class="ea-term__title">http://localhost:8000</span>
+			</div>
+			<div class="ea-term__shot">
+				<Image
+					class="ea-shot ea-shot--dark"
+					src={dashboardDark}
+					alt={shotAlt}
+					widths={shotWidths}
+					sizes={shotSizes}
+					loading="eager"
+					decoding="async"
+					fetchpriority="high"
+				/>
+				<Image
+					class="ea-shot ea-shot--light"
+					src={dashboardLight}
+					alt={shotAlt}
+					widths={shotWidths}
+					sizes={shotSizes}
+					loading="lazy"
+					decoding="async"
+				/>
+			</div>
+			<figcaption class="ea-term__out">
+				<span class="ea-term__prompt" aria-hidden="true">&gt;</span>
+				<span>The dashboard home page, shown with synthetic data.</span>
+			</figcaption>
+		</figure>
+	)}
+</section>
+
+<style>
+	.ea-hero {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2.5rem;
+		align-items: center;
+		padding-block: 2.5rem 1.5rem;
+		isolation: isolate;
+	}
+
+	.ea-hero__bg {
+		position: absolute;
+		inset: -6rem calc(50% - 50vw) 0;
+		z-index: -1;
+		pointer-events: none;
+		background:
+			radial-gradient(40rem 22rem at 28% 18%, var(--ea-glow), transparent 70%),
+			radial-gradient(30rem 20rem at 78% 40%, color-mix(in srgb, var(--ea-accent-2) 12%, transparent), transparent 70%);
+		mask-image: linear-gradient(to bottom, #000 55%, transparent);
+	}
+
+	.ea-hero__bg::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background-image:
+			linear-gradient(to right, var(--ea-border) 1px, transparent 1px),
+			linear-gradient(to bottom, var(--ea-border) 1px, transparent 1px);
+		background-size: 44px 44px;
+		opacity: 0.55;
+		mask-image: radial-gradient(ellipse 60% 70% at 40% 30%, #000 20%, transparent 75%);
+	}
+
+	.ea-hero__copy {
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+		min-width: 0;
+	}
+
+	.ea-hero__eyebrow {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		align-self: flex-start;
+		margin: 0;
+		padding: 0.3rem 0.8rem;
+		border: 1px solid var(--ea-border-strong);
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--ea-surface) 80%, transparent);
+		font-family: var(--__sl-font-mono);
+		font-size: 0.75rem;
+		color: var(--sl-color-gray-2);
+		/* On narrow screens the items wrap whole (never mid-word). */
+		flex-wrap: wrap;
+		row-gap: 0.15rem;
+	}
+
+	@media (max-width: 30rem) {
+		.ea-hero__eyebrow {
+			gap: 0.4rem;
+			border-radius: 0.9rem;
+			font-size: 0.6875rem;
+		}
+	}
+
+	.ea-hero__dot {
+		width: 0.45rem;
+		height: 0.45rem;
+		border-radius: 50%;
+		background: var(--sl-color-accent);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--sl-color-accent) 25%, transparent);
+	}
+
+	h1 {
+		margin: 0;
+		font-family: var(--ea-font-display);
+		font-size: clamp(2.25rem, 1.2rem + 3.6vw, 3.6rem);
+		font-weight: 700;
+		line-height: 1.05;
+		letter-spacing: -0.035em;
+		color: var(--sl-color-white);
+		text-wrap: balance;
+	}
+
+	h1 :global(.ea-grad) {
+		background: var(--ea-gradient);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+
+	.ea-hero__tagline {
+		margin: 0;
+		max-width: 38rem;
+		font-size: clamp(1rem, 0.95rem + 0.3vw, 1.125rem);
+		line-height: 1.65;
+		color: var(--sl-color-gray-2);
+		text-wrap: pretty;
+	}
+
+	.ea-hero__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		margin-top: 0.5rem;
+	}
+
+	.ea-hero__actions :global(.sl-link-button) {
+		margin: 0;
+		padding: 0.65rem 1.15rem;
+		font-size: 0.9375rem;
+	}
+
+	.ea-hero__actions :global(.sl-link-button.secondary) {
+		border-color: var(--ea-border-strong);
+		background: color-mix(in srgb, var(--ea-surface) 85%, transparent);
+		color: var(--sl-color-white);
+	}
+
+	.ea-hero__actions :global(.sl-link-button.secondary:hover) {
+		border-color: var(--sl-color-accent);
+	}
+
+	.ea-hero__actions :global(.sl-link-button.minimal) {
+		padding-inline: 0.5rem;
+		color: var(--sl-color-gray-2);
+	}
+
+	.ea-hero__actions :global(.sl-link-button.minimal:hover) {
+		color: var(--sl-color-white);
+	}
+
+	/* ------------------------------------------------------ terminal */
+	.ea-term {
+		margin: 0;
+		min-width: 0;
+		border: 1px solid var(--ea-border-strong);
+		border-radius: 0.9rem;
+		background: var(--ea-surface-2);
+		overflow: hidden;
+		box-shadow:
+			0 0 0 1px color-mix(in srgb, var(--sl-color-accent) 8%, transparent),
+			0 24px 60px -24px rgba(0, 0, 0, 0.55),
+			0 0 80px -30px var(--ea-glow);
+	}
+
+	:global(:root[data-theme='light']) .ea-term {
+		box-shadow: 0 24px 50px -28px rgba(15, 23, 42, 0.28);
+	}
+
+	.ea-term__bar {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.6rem 0.9rem;
+		border-bottom: 1px solid var(--ea-border);
+		background: color-mix(in srgb, var(--sl-color-gray-6) 70%, var(--ea-surface-2));
+	}
+
+	.ea-term__lights {
+		display: inline-flex;
+		gap: 0.4rem;
+	}
+
+	.ea-term__lights i {
+		width: 0.65rem;
+		height: 0.65rem;
+		border-radius: 50%;
+		background: var(--sl-color-gray-5);
+	}
+
+	.ea-term__title {
+		font-family: var(--__sl-font-mono);
+		font-size: 0.75rem;
+		color: var(--sl-color-gray-3);
+	}
+
+	/* Screenshot panel: show the top of the dashboard at a fixed 16:10 ratio
+	   so the tall capture never makes the hero taller than the viewport. */
+	.ea-term__shot {
+		aspect-ratio: 16 / 10;
+		overflow: hidden;
+		background: var(--sl-color-black);
+	}
+
+	.ea-term__shot :global(.ea-shot) {
+		display: block;
+		width: 100%;
+		max-width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: top left;
+	}
+
+	.ea-term__shot :global(.ea-shot--light) {
+		display: none;
+	}
+
+	:global(:root[data-theme='light']) .ea-term__shot :global(.ea-shot--dark) {
+		display: none;
+	}
+
+	:global(:root[data-theme='light']) .ea-term__shot :global(.ea-shot--light) {
+		display: block;
+	}
+
+	.ea-term__out {
+		display: flex;
+		gap: 0.6rem;
+		padding: 0.6rem 1rem;
+		border-top: 1px dashed var(--ea-border);
+		font-family: var(--__sl-font-mono);
+		font-size: 0.75rem;
+		color: var(--sl-color-gray-3);
+	}
+
+	.ea-term__prompt {
+		color: var(--sl-color-accent);
+		font-weight: 700;
+	}
+
+	@media (min-width: 64rem) {
+		.ea-hero--home {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+			gap: 3rem;
+			padding-block: 4.5rem 3rem;
+		}
+	}
+
+	@media (min-width: 50rem) and (max-width: 63.99rem) {
+		.ea-hero {
+			padding-block: 3.5rem 2rem;
+		}
+	}
+</style>

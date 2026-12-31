@@ -1,0 +1,127 @@
+---
+/*
+ * Even feature grid for the home page. Each feature has a short monospace
+ * "key" that names the concrete mechanism, so the card does not depend on
+ * an icon to carry meaning.
+ */
+interface Feature {
+	key: string;
+	title: string;
+	body: string; // trusted, authored HTML
+}
+
+const features: Feature[] = [
+	{
+		key: '127.0.0.1:8428',
+		title: 'One container',
+		body: 'The image runs the FastAPI backend, which serves the app and collects metrics, and an embedded VictoriaMetrics store bound to loopback. Only port 8000 is exposed.',
+	},
+	{
+		key: '/api/*',
+		title: 'Server-side proxy',
+		body: 'The browser only calls <code>/api</code> on its own origin and never talks to the eero cloud. The eero session stays in a credential file on the server.',
+	},
+	{
+		key: 'EERO_DASHBOARD_*_WRITES',
+		title: 'Write gates',
+		body: 'Writes not verified against a live network stay disabled, marked “Disabled by operator”, until you set <code>EERO_DASHBOARD_EXPERIMENTAL_WRITES=true</code>.',
+	},
+	{
+		key: 'every 60 s · 1y',
+		title: 'Your own metrics history',
+		body: 'A built-in collector reads every network each <code>EERO_DASHBOARD_COLLECTION_INTERVAL</code> seconds and keeps the samples for <code>EERO_DASHBOARD_METRICS_RETENTION</code>. Nothing scrapes it.',
+	},
+	{
+		key: '⌘K · Detailed / Compact / List',
+		title: 'Tables and search',
+		body: 'Every table offers Detailed, Compact, and List views, remembered per table. Global search opens with <code>⌘K</code> or <code>/</code>, and device filters live in the URL.',
+	},
+	{
+		key: '/llms.txt',
+		title: 'AI-agent ready',
+		body: 'Agents can read the whole site as plain text from <a href="/llms.txt"><code>/llms.txt</code></a> and <a href="/llms-full.txt"><code>/llms-full.txt</code></a>. See <a href="/project/ai-agents/">Use with AI agents</a>.',
+	},
+];
+---
+
+<ul class="ea-features not-content">
+	{features.map(({ key, title, body }) => (
+		<li class="ea-feature">
+			<span class="ea-feature__key" aria-hidden="true">{key}</span>
+			<h3 class="ea-feature__title">{title}</h3>
+			<p class="ea-feature__body" set:html={body} />
+		</li>
+	))}
+</ul>
+
+<style>
+	.ea-features {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+		gap: 1rem;
+		margin: 1.25rem 0 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.ea-feature {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		margin: 0;
+		padding: 1.25rem 1.25rem 1.35rem;
+		border: 1px solid var(--ea-border-strong);
+		border-radius: 0.8rem;
+		background:
+			linear-gradient(180deg, color-mix(in srgb, var(--sl-color-accent) 4%, transparent), transparent 60%),
+			var(--ea-surface);
+		transition: border-color 0.15s ease;
+	}
+
+	.ea-feature:hover {
+		border-color: color-mix(in srgb, var(--sl-color-accent) 55%, var(--ea-border-strong));
+	}
+
+	.ea-feature__key {
+		align-self: flex-start;
+		padding: 0.15rem 0.5rem;
+		border-radius: 0.35rem;
+		background: var(--sl-color-accent-low);
+		color: var(--sl-color-accent-high);
+		font-family: var(--__sl-font-mono);
+		font-size: 0.75rem;
+		font-weight: 600;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	.ea-feature__title {
+		margin: 0.15rem 0 0;
+		font-family: var(--ea-font-display);
+		font-size: 1.125rem;
+		font-weight: 650;
+		letter-spacing: -0.015em;
+		color: var(--sl-color-white);
+	}
+
+	.ea-feature__body {
+		margin: 0;
+		font-size: 0.9375rem;
+		line-height: 1.6;
+		color: var(--sl-color-gray-2);
+	}
+
+	.ea-feature__body :global(code) {
+		font-family: var(--__sl-font-mono);
+		font-size: 0.82em;
+		padding: 0.05em 0.3em;
+		border-radius: 0.25rem;
+		background: var(--sl-color-bg-inline-code);
+		color: var(--sl-color-gray-1);
+	}
+
+	.ea-feature__body :global(a) {
+		color: var(--ea-link);
+		text-underline-offset: 0.2em;
+	}
+</style>

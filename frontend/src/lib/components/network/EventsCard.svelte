@@ -1,7 +1,7 @@
 <!--
   EventsCard
 
-  Network Diagnostics tab card (phase-6.0-revamp.md § 7 WP6, deliverable 8):
+  Network Diagnostics tab card:
   the network's app events (`GET /networks/{id}/events`), most recent first.
   A Verified read whose entry shape is unfixtured upstream - rendered
   defensively via the shared EventsTable, with a "load older" action using
@@ -16,6 +16,7 @@
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import EventsTable from '$components/common/EventsTable.svelte';
 	import Button from '$components/common/Button.svelte';
+	import EmptyState from '$components/common/EmptyState.svelte';
 
 	interface Props {
 		networkId: string;
@@ -40,7 +41,7 @@
 	{#if cardState.loading && cardState.events.length === 0}
 		<Skeleton variant="table-rows" rows={5} columns={3} />
 	{:else if cardState.unavailable}
-		<p class="text-muted text-sm">Events are not available on this network right now.</p>
+		<EmptyState compact title="Events are not available on this network right now" />
 	{:else if cardState.error && cardState.events.length === 0}
 		<ErrorState message={cardState.error} onRetry={load} />
 	{:else}
@@ -58,8 +59,15 @@
 				retryLabel="Try loading older again"
 			/>
 		{:else if cardState.hasMore && cardState.events.length > 0}
-			<div class="load-more">
-				<Button type="button" onclick={loadMore} loading={cardState.loadingMore}>Load older</Button>
+			<div class="row load-more">
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={loadMore}
+					loading={cardState.loadingMore}
+				>
+					Load older
+				</Button>
 			</div>
 		{/if}
 	{/if}
@@ -68,7 +76,6 @@
 <style>
 	.load-more {
 		margin-top: var(--space-4);
-		display: flex;
 		justify-content: center;
 	}
 </style>

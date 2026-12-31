@@ -1,14 +1,14 @@
 /**
  * Forwards & Reservations Store
  *
- * A network's configured port forwards and DHCP reservations
- * (phase-6.0-revamp.md § 7 WP7, family 8): `GET/POST/PUT/DELETE
+ * A network's configured port forwards and DHCP reservations:
+ * `GET/POST/PUT/DELETE
  * /networks/{id}/forwards[/{id}]` and `/reservations[/{id}]`. Single
- * per-network store (Advanced tab only mounts one at a time), same pattern
+ * per-network store (only one network's settings are mounted at a time), same pattern
  * as `backupInternet.ts`.
  *
  * The list reads are verified; every write (create/update/delete, either
- * resource) is an unverified, non-settings write (plan § 5): pessimistic
+ * resource) is an unverified, non-settings write: pessimistic
  * (no optimistic row insert/update/removal - the tables only reflect the
  * server's read-back), gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`
  * server-side, never retried (`client.ts` passes `retries: 0`), re-fetches

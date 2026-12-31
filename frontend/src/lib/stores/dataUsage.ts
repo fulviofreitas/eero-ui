@@ -1,8 +1,8 @@
 /**
  * Data Usage Store
  *
- * Network/device/eero/profile data usage (phase-6.0-revamp.md § 7 WP6,
- * deliverable 7: `GET /networks/{id}/data-usage[...]`). One store keyed by a
+ * Network/device/eero/profile data usage (`GET /networks/{id}/data-usage[...]`). One store keyed
+ * by a
  * caller-chosen slot name (`'network'`, `'breakdown'`, `'devices'`,
  * `device:<mac>`, `eero:<id>`, `profile:<id>`) so the network Overview card
  * and any number of per-entity detail-page cards can each track their own

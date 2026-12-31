@@ -1,12 +1,12 @@
 /**
- * Tests for ConfirmDialog.svelte (plan § 8.2, WP5 A5).
+ * Tests for ConfirmDialog.svelte.
  *
  * `details[]` rendering, Escape-to-cancel, and focus trap/restore (via the shared
  * `trapFocus` action - see focusTrap.ts) are all covered as real assertions.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import ConfirmDialog from './ConfirmDialog.svelte';
 import { uiStore } from '$stores';
@@ -39,6 +39,37 @@ describe('ConfirmDialog', () => {
 		expect(items).toHaveLength(2);
 		expect(items[0]).toHaveTextContent('This is not verified end-to-end.');
 		expect(items[1]).toHaveTextContent('Confirm the device shows as blocked.');
+	});
+
+	it('renders a current/new table for settings-class reviews, with a dash for empty values', async () => {
+		render(ConfirmDialog);
+
+		uiStore.confirm({
+			title: 'Save DNS settings',
+			message: 'Your network restarts for a short time.',
+			changes: [
+				{ label: 'Mode', current: 'Automatic', next: 'Custom' },
+				{ label: 'Primary server', current: '', next: '1.1.1.1' }
+			],
+			confirmText: 'Save and restart',
+			danger: true,
+			onConfirm: async () => {}
+		});
+
+		await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+		const table = screen.getByRole('table');
+		expect(
+			within(table)
+				.getAllByRole('columnheader')
+				.map((h) => h.textContent)
+		).toEqual(['Setting', 'Current', 'New']);
+		const primary = within(table).getByRole('rowheader', { name: 'Primary server' }).closest('tr')!;
+		expect(
+			within(primary)
+				.getAllByRole('cell')
+				.map((c) => c.textContent)
+		).toEqual(['—', '1.1.1.1']);
+		expect(screen.getByRole('button', { name: 'Save and restart' })).toHaveClass('btn-danger');
 	});
 
 	it('renders no details list when details is omitted', async () => {
@@ -116,6 +147,34 @@ describe('ConfirmDialog', () => {
 
 		await waitFor(() => expect(get(uiStore).confirmDialog).toBeNull());
 		expect(confirmed).toBe(true);
+	});
+
+	it('ignores Escape and backdrop clicks while the confirmed action is in flight', async () => {
+		const { container } = render(ConfirmDialog);
+		let cancelled = 0;
+		let finish!: () => void;
+
+		uiStore.confirm({
+			title: 'Reboot eero',
+			message: 'This will disconnect every device briefly.',
+			confirmText: 'Reboot',
+			onCancel: () => {
+				cancelled++;
+			},
+			onConfirm: () => new Promise<void>((resolve) => (finish = resolve))
+		});
+
+		await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+		await fireEvent.click(screen.getByRole('button', { name: 'Reboot' }));
+
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		await fireEvent.click(container.querySelector('.modal-backdrop')!);
+		expect(get(uiStore).confirmDialog).not.toBeNull();
+		expect(cancelled).toBe(0);
+
+		finish();
+		await waitFor(() => expect(get(uiStore).confirmDialog).toBeNull());
+		expect(cancelled).toBe(0);
 	});
 
 	it('focus moves into the dialog when it opens', async () => {

@@ -11,7 +11,7 @@
   `copyable` still copies the original value's string form.
 -->
 <script lang="ts">
-	import Icon from './Icon.svelte';
+	import Button from './Button.svelte';
 	import NestedValue from './NestedValue.svelte';
 
 	interface Props {
@@ -47,19 +47,18 @@
 			{#if isNested}
 				<NestedValue {value} />
 			{:else}
-				{value === null || value === undefined || value === '' ? '–' : value}
+				{value === null || value === undefined || value === '' ? '—' : value}
 			{/if}
 		</span>
 		{#if copyable}
-			<button
-				type="button"
-				class="copy-btn"
-				onclick={copy}
-				aria-label={copied ? `${label} copied` : `Copy ${label}`}
+			<Button
+				variant="ghost"
+				size="sm"
+				icon={copied ? 'check' : 'copy'}
+				label={copied ? `${label} copied` : `Copy ${label}`}
 				title={copied ? 'Copied' : 'Copy'}
-			>
-				<Icon name={copied ? 'check' : 'copy'} size={14} />
-			</button>
+				onclick={copy}
+			/>
 		{/if}
 	</span>
 </div>
@@ -70,7 +69,8 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-3);
-		padding: var(--space-2) 0;
+		min-height: var(--row-height-compact);
+		padding: var(--space-1) 0;
 		border-bottom: 1px solid var(--color-border-muted);
 	}
 
@@ -91,33 +91,8 @@
 	}
 
 	.info-value {
-		font-size: var(--text-sm);
-		color: var(--color-text-primary);
 		text-align: right;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-
-	.info-value.mono {
-		font-family: var(--font-mono);
-	}
-
-	.copy-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 22px;
-		height: 22px;
-		background: none;
-		border: none;
-		border-radius: var(--radius-sm);
-		color: var(--color-text-muted);
-		cursor: pointer;
-		flex-shrink: 0;
-	}
-
-	.copy-btn:hover {
-		background-color: var(--color-bg-tertiary);
-		color: var(--color-text-primary);
 	}
 </style>

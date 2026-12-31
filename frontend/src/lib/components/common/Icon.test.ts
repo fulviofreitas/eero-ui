@@ -51,6 +51,15 @@ describe('Icon', () => {
 		expect(svg?.getAttribute('height')).toBe('24');
 	});
 
+	it('has a "columns" icon for the DataTable Columns button', () => {
+		expect(ICON_PATHS.columns).toMatch(/^M/);
+		const { container } = render(IconSprite);
+		expect(
+			container.querySelector('symbol#icon-columns path')?.getAttribute('d') ??
+				document.querySelector('symbol#icon-columns path')?.getAttribute('d')
+		).toBe(ICON_PATHS.columns);
+	});
+
 	describe('sidebar icons (bug-fix follow-up: "network" and "eeros" read as odd shapes)', () => {
 		afterEach(() => {
 			document.documentElement.removeAttribute('data-theme');

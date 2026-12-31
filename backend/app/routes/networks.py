@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .._coercion import coerce_bool
+from .._schedule_days import DAYS_BY_ABBREVIATION, DAYS_BY_LOWER, capitalise_days
 from ..config import settings
 from ..deps import (
     require_auth,
@@ -953,7 +954,6 @@ async def rename_network(
 
 _SETTINGS_WRITES_LIMIT = "2/minute"
 
-_SQM_GATE = require_experimental_writes
 _DHCP_GATE = require_experimental_writes
 _CONNECTION_MODE_GATE = require_experimental_writes
 _NAT_PORT_RANDOMIZATION_GATE = require_experimental_writes
@@ -964,7 +964,6 @@ _FAST_TRANSITION_GATE = require_experimental_writes
 _PASSPOINT_GATE = require_experimental_writes
 _PROXIED_NODES_GATE = require_experimental_writes
 _POWER_SAVING_GATE = require_experimental_writes
-_POWER_SAVING_SCHEDULES_GATE = require_experimental_writes
 _SUBNETS_GATE = require_experimental_writes
 _WAN_GATE = require_experimental_writes
 _UPDATES_GATE = require_experimental_writes
@@ -989,7 +988,6 @@ class SqmUpdateResponse(BaseModel):
 @router.put(
     "/{network_id}/sqm",
     response_model=SqmUpdateResponse,
-    dependencies=[Depends(_SQM_GATE)],
 )
 @limiter.shared_limit(_SETTINGS_WRITES_LIMIT, scope="settings_writes")
 async def update_sqm(
@@ -1000,9 +998,11 @@ async def update_sqm(
 ) -> SqmUpdateResponse:
     """Enable or disable SQM (Smart Queue Management).
 
-    Settings-class write (sdk-surface-map-v8.0.3.md WP8: ``set_sqm`` PUTs
-    the network's ``settings`` link with no body, just a query param).
-    Gated behind ``_SQM_GATE``.
+    Not gated: ``set_sqm`` PUTs a flat JSON body ``{"sqm": bool}`` and is
+    live-verified upstream (eero-api 8.4.3, #212). Still read-first with a
+    no-op guard, limited to 2/minute, and ``reboot_expected`` stays ``True``
+    conservatively - no node reboot was observed upstream, but only on one
+    network, which is not a guarantee.
     """
     raw = await client.get_sqm_settings(network_id)
     current_enabled = coerce_bool(extract_data(raw).get("sqm"), field_name="sqm")
@@ -1876,35 +1876,53 @@ async def update_power_saving(
     )
 
 
-# Power-saving schedules are NOT settings-class (own sub-resource, no
-# documented reboot behaviour, per the coordinator's spec for this family):
-# gated behind ``require_experimental_writes`` at the shared 10/minute
-# ``experimental_writes`` scope, exactly like every other WP7 unverified
-# write, rather than at ``_POWER_SAVING_SCHEDULES_GATE``'s own settings
-# scope/rate.
+# Power-saving schedules are a separate sub-resource (no documented reboot
+# behaviour). create / update (partial) / delete are live-verified upstream
+# (eero-api 8.5.3, 2026-12-03, with read-back, no node rebooted), so they are
+# NOT behind ``require_experimental_writes``; they keep the shared 10/minute
+# ``experimental_writes`` rate-limit scope.
+#
+# The API only accepts capitalised FULL weekday names (``Monday``): it refuses
+# ``mon`` and ``monday``. Callers may send any case, and - for backward
+# compatibility - the 3-letter abbreviations; everything is normalised to the
+# canonical names (``eero.api.schedule.ALL_DAYS``) before it reaches the SDK.
 
-_POWER_SAVING_SCHEDULE_DAYS = frozenset(
-    {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
-)
 _SCHEDULE_TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
 
-def _validate_schedule_days_field(days: list[str]) -> None:
-    """Reject a malformed ``days`` list before any SDK call.
+def _validate_schedule_days_field(days: list[str]) -> list[str]:
+    """Validate ``days`` and normalise it to capitalised full names.
+
+    Accepts full names or 3-letter abbreviations in any case (surrounding
+    whitespace ignored); preserves input order.
 
     Raises:
         HTTPException: 422, static detail.
     """
-    if not days or len(days) > 7:
+    if not days:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="days must be a non-empty list of at most 7 day names.",
         )
-    if any(d.lower() not in _POWER_SAVING_SCHEDULE_DAYS for d in days):
+    canonical: list[str] = []
+    for day in days:
+        key = day.strip().lower() if isinstance(day, str) else ""
+        mapped = DAYS_BY_LOWER.get(key) or DAYS_BY_ABBREVIATION.get(key)
+        if mapped is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "days must be day names (Monday..Sunday, any case; "
+                    "mon..sun also accepted)."
+                ),
+            )
+        canonical.append(mapped)
+    if len(set(canonical)) != len(canonical):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="days must be one of mon/tue/wed/thu/fri/sat/sun.",
+            detail="days must not contain duplicates.",
         )
+    return canonical
 
 
 def _validate_schedule_time_field(value: str, field: str) -> None:
@@ -1957,13 +1975,23 @@ class PowerSavingScheduleActionResponse(BaseModel):
     schedule: dict[str, Any] | None = None
 
 
+def _normalise_schedule_days(schedule: Any) -> Any:
+    """Return ``schedule`` with ``days`` as capitalised full weekday names."""
+    if isinstance(schedule, dict) and "days" in schedule:
+        return {**schedule, "days": capitalise_days(schedule["days"])}
+    return schedule
+
+
 @router.get(
     "/{network_id}/power-saving/schedules", response_model=PowerSavingSchedulesResponse
 )
 async def list_power_saving_schedules(
     network_id: str, client: EeroClient = Depends(require_auth)
 ) -> PowerSavingSchedulesResponse:
-    """List power-saving schedules for a network. Verified read, not gated."""
+    """List power-saving schedules for a network. Verified read, not gated.
+
+    ``days`` on every schedule is normalised to capitalised full names.
+    """
     raw = await client.get_power_saving_schedules(network_id)
     data = extract_data(raw)
     schedules = (
@@ -1972,14 +2000,13 @@ async def list_power_saving_schedules(
         else extract_list(raw)
     )
     return PowerSavingSchedulesResponse(
-        schedules=[strip_sensitive_keys(s) for s in schedules]
+        schedules=[_normalise_schedule_days(strip_sensitive_keys(s)) for s in schedules]
     )
 
 
 @router.post(
     "/{network_id}/power-saving/schedules",
     response_model=PowerSavingScheduleActionResponse,
-    dependencies=[Depends(_POWER_SAVING_SCHEDULES_GATE)],
 )
 @limiter.shared_limit("10/minute", scope="experimental_writes")
 async def create_power_saving_schedule(
@@ -1988,35 +2015,38 @@ async def create_power_saving_schedule(
     body: PowerSavingScheduleCreateRequest,
     client: EeroClient = Depends(require_auth),
 ) -> PowerSavingScheduleActionResponse:
-    """Create a power-saving schedule. Unverified, non-settings write."""
+    """Create a power-saving schedule (live-verified, not gated)."""
     name = body.name.strip()
     if not name or is_unsafe_short_text(name, max_bytes=64):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="name must be 1-64 bytes, no control characters.",
         )
-    _validate_schedule_days_field(body.days)
+    days = _validate_schedule_days_field(body.days)
     _validate_schedule_time_field(body.start_time, "start_time")
     _validate_schedule_time_field(body.end_time, "end_time")
 
     raw_result = await client.create_power_saving_schedule(
         network_id,
         name=name,
-        days=body.days,
+        days=days,
         start_time=body.start_time,
         end_time=body.end_time,
         enabled=body.enabled,
     )
     success = check_success(raw_result)
     return PowerSavingScheduleActionResponse(
-        success=success, schedule=strip_sensitive_keys(extract_data(raw_result)) or None
+        success=success,
+        schedule=_normalise_schedule_days(
+            strip_sensitive_keys(extract_data(raw_result))
+        )
+        or None,
     )
 
 
 @router.put(
     "/{network_id}/power-saving/schedules/{schedule_id}",
     response_model=PowerSavingScheduleActionResponse,
-    dependencies=[Depends(_POWER_SAVING_SCHEDULES_GATE)],
 )
 @limiter.shared_limit("10/minute", scope="experimental_writes")
 async def update_power_saving_schedule(
@@ -2026,7 +2056,7 @@ async def update_power_saving_schedule(
     body: PowerSavingScheduleUpdateRequest,
     client: EeroClient = Depends(require_auth),
 ) -> PowerSavingScheduleActionResponse:
-    """Update a power-saving schedule. Unverified, non-settings write."""
+    """Update a power-saving schedule (live-verified partial update, not gated)."""
     try:
         validate_path_id(schedule_id)
     except InvalidIdentifierError as exc:
@@ -2053,8 +2083,9 @@ async def update_power_saving_schedule(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="name must be 1-64 bytes, no control characters.",
             )
+    days = None
     if body.days is not None:
-        _validate_schedule_days_field(body.days)
+        days = _validate_schedule_days_field(body.days)
     if body.start_time is not None:
         _validate_schedule_time_field(body.start_time, "start_time")
     if body.end_time is not None:
@@ -2064,21 +2095,24 @@ async def update_power_saving_schedule(
         schedule_id,
         network_id=network_id,
         name=name,
-        days=body.days,
+        days=days,
         start_time=body.start_time,
         end_time=body.end_time,
         enabled=body.enabled,
     )
     success = check_success(raw_result)
     return PowerSavingScheduleActionResponse(
-        success=success, schedule=strip_sensitive_keys(extract_data(raw_result)) or None
+        success=success,
+        schedule=_normalise_schedule_days(
+            strip_sensitive_keys(extract_data(raw_result))
+        )
+        or None,
     )
 
 
 @router.delete(
     "/{network_id}/power-saving/schedules/{schedule_id}",
     response_model=PowerSavingScheduleActionResponse,
-    dependencies=[Depends(_POWER_SAVING_SCHEDULES_GATE)],
 )
 @limiter.shared_limit("10/minute", scope="experimental_writes")
 async def delete_power_saving_schedule(
@@ -2087,7 +2121,7 @@ async def delete_power_saving_schedule(
     schedule_id: str,
     client: EeroClient = Depends(require_auth),
 ) -> PowerSavingScheduleActionResponse:
-    """Delete a power-saving schedule. Unverified, non-settings write."""
+    """Delete a power-saving schedule (live-verified, not gated)."""
     try:
         validate_path_id(schedule_id)
     except InvalidIdentifierError as exc:

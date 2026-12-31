@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import math
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from importlib.metadata import version as pkg_version
 from pathlib import Path
 
@@ -22,6 +22,8 @@ from eero.exceptions import (
     EeroValidationException,
 )
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,19 +39,22 @@ from .deps import (
     get_eero_client,
     shutdown_client,
 )
+from .plugins import install_plugins, load_plugins, plugin_lifespan, stop_task
 from .routes import (
     account,
     auth,
     devices,
+    discovery,
     eeros,
     metrics,
+    mqtt,
     networks,
     profiles,
-    virtualization,
+    switches,
 )
 from .services.collector import MetricsCollector
+from .services.mqtt import MQTTService
 from .services.victoria import victoria_client
-from .services.virtualization import VirtualizationService
 
 
 def get_eero_client_version() -> str:
@@ -93,44 +98,54 @@ _DEFAULT_RETRY_AFTER_SECONDS = 60
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan manager.
-
-    Starts the metrics collector task (see ``services/collector.py``,
-    phase-6.0-revamp.md § 2.2) after the app is up, and tears it down
-    before the shared EeroClient and VictoriaMetrics client are closed.
-    """
+    """Start core services, then plugins; unwind safely in reverse order."""
     _LOGGER.info("Starting Eero Dashboard Backend")
     _remove_legacy_exporter_session_file()
-    collector = MetricsCollector(
-        get_eero_client,
-        victoria_client,
-        interval_seconds=settings.collection_interval,
-    )
-    app.state.metrics_collector = collector
-    collector_task = asyncio.create_task(collector.run_forever())
-    inventory = VirtualizationService(
-        Path(settings.cookie_file).parent / "virtualization", get_eero_client
-    )
-    inventory.load()
-    app.state.virtualization = inventory
-    inventory_task = asyncio.create_task(inventory.run_forever())
+    async with AsyncExitStack() as stack:
+        stack.push_async_callback(victoria_client.aclose)
+        stack.push_async_callback(shutdown_client)
+        mqtt_path = (
+            Path(settings.mqtt_file)
+            if settings.mqtt_file
+            else Path(settings.cookie_file).parent / "mqtt.json"
+        )
+        app.state.mqtt_service = None
+        try:
+            mqtt_service = await asyncio.to_thread(
+                MQTTService, mqtt_path, settings.collection_interval
+            )
+            app.state.mqtt_service = mqtt_service
+            await asyncio.to_thread(mqtt_service.start)
+        except (OSError, ValueError):
+            if app.state.mqtt_service:
+                await app.state.mqtt_service.close()
+                app.state.mqtt_service = None
+            _LOGGER.warning("MQTT settings could not be loaded; MQTT is disabled")
 
-    yield
+        async def close_mqtt():
+            if app.state.mqtt_service:
+                await app.state.mqtt_service.close()
+                app.state.mqtt_service = None
 
-    _LOGGER.info("Shutting down Eero Dashboard Backend")
-    inventory_task.cancel()
-    try:
-        await inventory_task
-    except asyncio.CancelledError:
-        pass
-    await inventory.aclose()
-    collector_task.cancel()
-    try:
-        await collector_task
-    except asyncio.CancelledError:
-        pass
-    await shutdown_client()
-    await victoria_client.aclose()
+        stack.push_async_callback(close_mqtt)
+        collector = MetricsCollector(
+            get_eero_client,
+            victoria_client,
+            interval_seconds=settings.collection_interval,
+            publish_samples=(
+                app.state.mqtt_service.publish_samples
+                if app.state.mqtt_service
+                else None
+            ),
+            wan_enabled=lambda: settings.wan_live_usage
+            or bool(app.state.mqtt_service and app.state.mqtt_service.config.enabled),
+        )
+        app.state.metrics_collector = collector
+        stack.push_async_callback(
+            stop_task, asyncio.create_task(collector.run_forever())
+        )
+        await stack.enter_async_context(plugin_lifespan(app))
+        yield
 
 
 # Create FastAPI application
@@ -194,6 +209,27 @@ app.add_middleware(BaseHTTPMiddleware, dispatch=_csrf_guard_middleware)
 
 
 # Global exception handler
+@app.exception_handler(RequestValidationError)
+async def request_validation_error_handler(
+    request: Request, exc: RequestValidationError
+):
+    if (
+        request.url.path in {"/api/mqtt", "/api/switches/settings"}
+        or request.scope.get("endpoint") in app.state.plugin_endpoints
+    ):
+        # FastAPI normally echoes invalid inputs, which can contain secrets.
+        return JSONResponse(
+            status_code=422,
+            content={
+                "detail": [
+                    {key: error[key] for key in ("loc", "msg", "type") if key in error}
+                    for error in exc.errors()
+                ]
+            },
+        )
+    return await request_validation_exception_handler(request, exc)
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request, exc):
     """Handle uncaught exceptions."""
@@ -206,7 +242,7 @@ async def global_exception_handler(request, exc):
 
 
 # ---------------------------------------------------------------------------
-# eero-api exception -> HTTP mapping (phase-6.0-revamp.md § 3.4)
+# eero-api exception -> HTTP mapping (phase-6.0-revamp.md Ã‚Â§ 3.4)
 #
 # Registered by subclass before base so a caller instantiating a subclass
 # always gets the most specific mapping; Starlette's own dispatch walks
@@ -276,7 +312,7 @@ async def experimental_write_disabled_exception_handler(
     request: Request, exc: ExperimentalWriteDisabledError
 ) -> JSONResponse:
     """The write is gated behind ``EERO_DASHBOARD_EXPERIMENTAL_WRITES``
-    (phase-6.0-revamp.md § 5, decision 6a; WP7)."""
+    (phase-6.0-revamp.md Ã‚Â§ 5, decision 6a; WP7)."""
     return JSONResponse(
         status_code=403,
         content={
@@ -430,14 +466,15 @@ async def eero_base_exception_handler(
 # Include API routers
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(networks.router, prefix="/api/networks", tags=["Networks"])
-app.include_router(
-    virtualization.router, prefix="/api/networks", tags=["Virtualization"]
-)
 app.include_router(devices.router, prefix="/api/devices", tags=["Devices"])
 app.include_router(eeros.router, prefix="/api/eeros", tags=["Eeros"])
 app.include_router(profiles.router, prefix="/api/profiles", tags=["Profiles"])
 app.include_router(metrics.router, prefix="/api/metrics", tags=["Metrics"])
 app.include_router(account.router, prefix="/api/account", tags=["Account"])
+app.include_router(switches.router, prefix="/api/switches", tags=["Switches"])
+app.include_router(discovery.router, prefix="/api/discovery", tags=["LAN discovery"])
+app.include_router(mqtt.router, prefix="/api/mqtt", tags=["MQTT"])
+install_plugins(app, load_plugins(settings.plugins))
 
 
 # Health check
@@ -473,7 +510,7 @@ if frontend_dist.exists():
     async def serve_spa(full_path: str):
         """Serve the SPA for all non-API routes.
 
-        `/metrics` has no replacement endpoint (see phase-6.0-revamp.md § 2.4)
+        `/metrics` has no replacement endpoint (see phase-6.0-revamp.md Ã‚Â§ 2.4)
         and any `/api/*` path that no router claimed is a genuine 404 --
         neither should ever fall through to index.html.
         """

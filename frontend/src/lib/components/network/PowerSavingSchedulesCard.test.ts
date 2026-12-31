@@ -1,14 +1,12 @@
 /**
- * Tests for PowerSavingSchedulesCard (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 8). NOT settings-class - own sub-resource, no documented reboot
+ * Tests for PowerSavingSchedulesCard. NOT settings-class - own sub-resource, no documented reboot
  * behaviour.
  *
  * Coverage:
  * - the list renders once loaded
- * - gate-off hides every write control (Add Schedule and each row's
- *   Edit/Delete), showing the muted operator note instead
- * - gate-on: Delete goes through ConfirmDialog naming "not verified
- *   end-to-end" before any DELETE fires
+ * - write controls (Add Schedule; Edit and Delete in the row menu) are shown with the flag off
+ * - Delete goes through ConfirmDialog (no not-verified line) before any
+ *   DELETE fires
  * - a successful delete confirmation re-fetches the (now empty) list
  * - a failed write surfaces an error toast, not a thrown crash
  */
@@ -36,10 +34,15 @@ function mockEntitlements(experimentalWrites: boolean) {
 	);
 }
 
+async function chooseRowAction(name: RegExp) {
+	await fireEvent.click(screen.getByRole('button', { name: 'Actions for Overnight' }));
+	await fireEvent.click(screen.getByRole('menuitem', { name }));
+}
+
 const SCHEDULE = {
 	id: 'schedule-1',
 	name: 'Overnight',
-	days: ['mon', 'tue'],
+	days: ['Monday', 'Tuesday'],
 	start_time: '01:00',
 	end_time: '06:00',
 	enabled: true
@@ -62,10 +65,10 @@ describe('PowerSavingSchedulesCard', () => {
 		render(PowerSavingSchedulesCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() => expect(screen.getByText('Overnight')).toBeInTheDocument());
-		expect(screen.getByText('mon, tue')).toBeInTheDocument();
+		expect(screen.getByText('Monday, Tuesday')).toBeInTheDocument();
 	});
 
-	it('hides every write control when the experimental-writes gate is off', async () => {
+	it('shows every write control with the experimental-writes flag off, with no note', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 		server.use(
@@ -78,14 +81,27 @@ describe('PowerSavingSchedulesCard', () => {
 
 		await waitFor(() => expect(screen.getByText('Overnight')).toBeInTheDocument());
 
-		expect(screen.queryByRole('button', { name: 'Add Schedule' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
-		expect(screen.getAllByRole('note').length).toBeGreaterThan(0);
+		expect(screen.getByRole('button', { name: 'Add schedule' })).toBeInTheDocument();
+		// Edit and Delete sit in the row's kebab menu.
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Overnight' }));
+		expect(screen.getByRole('menuitem', { name: /Edit/ })).toBeInTheDocument();
+		expect(screen.getByRole('menuitem', { name: /Delete/ })).toBeInTheDocument();
+		expect(screen.queryByRole('note')).not.toBeInTheDocument();
 	});
 
-	it('gate-on: Delete goes through ConfirmDialog naming "not verified end-to-end" before any DELETE fires', async () => {
-		mockEntitlements(true);
+	it('legacy lowercase days from the API are shown as capitalised full names', async () => {
+		server.use(
+			http.get('/api/networks/:networkId/power-saving/schedules', () =>
+				HttpResponse.json({ schedules: [{ ...SCHEDULE, days: ['mon', 'tue'] }] })
+			)
+		);
+
+		render(PowerSavingSchedulesCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Monday, Tuesday')).toBeInTheDocument());
+	});
+
+	it('Delete goes through a ConfirmDialog without a not-verified line before any DELETE fires', async () => {
+		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
 		server.use(
 			http.get('/api/networks/:networkId/power-saving/schedules', () =>
@@ -104,13 +120,12 @@ describe('PowerSavingSchedulesCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await chooseRowAction(/Delete/);
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
-		expect(dialog!.details).toContain(
-			'This action is not verified end-to-end against the eero cloud.'
-		);
+		expect(dialog!.danger).toBe(true);
+		expect((dialog!.details ?? []).join(' ')).not.toMatch(/not verified/i);
 		expect(deleteCalls).toBe(0);
 	});
 
@@ -135,7 +150,7 @@ describe('PowerSavingSchedulesCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await chooseRowAction(/Delete/);
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
@@ -160,7 +175,7 @@ describe('PowerSavingSchedulesCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await chooseRowAction(/Delete/);
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 

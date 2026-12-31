@@ -1,92 +1,83 @@
 <!--
   DeviceIdentificationCard
 
-  Device detail "Identification" and "Network" sections. Extracted from
-  routes/devices/[id]/+page.svelte (WP5 decomposition). Uses the shared InfoRow primitive in
-  place of the bespoke `dt`/`dd` `.info-row` markup duplicated across this file,
-  network/[id] and profiles/[id].
+  Device detail "Identification" and "Network" facts, as two `.kv` cards that sit in the page's
+  12-column grid (`class` sets their span). Each fact shows once: the display name is the page
+  title, so this card lists the nickname (the name Rename sets), and the IPv4 address only gets
+  its own row when it differs from the IP address.
 -->
 <script lang="ts">
 	import type { DeviceDetail } from '$api/types';
-	import Icon from '$components/common/Icon.svelte';
-	import InfoRow from '$components/common/InfoRow.svelte';
-	import { getDeviceTypeIcon } from '#lib/deviceIcons.js';
+	import Card from '$components/common/Card.svelte';
+	import DeviceReservationAction from './DeviceReservationAction.svelte';
+	import { deviceTypeLabel } from './device-type';
 
 	interface Props {
 		device: DeviceDetail;
+		class?: string;
 	}
 
-	let { device }: Props = $props();
+	let { device, class: className = 'span-4' }: Props = $props();
+
+	const SUBNETS: Record<string, string> = { main: 'Main network', guest: 'Guest network' };
+	let ipAddress = $derived(device.ip || device.ipv4 || null);
+	let separateIpv4 = $derived(!!device.ipv4 && device.ipv4 !== ipAddress);
+	let subnet = $derived(
+		device.subnet_kind ? (SUBNETS[device.subnet_kind.toLowerCase()] ?? device.subnet_kind) : '—'
+	);
 </script>
 
-<section class="card info-card">
-	<h2>Identification</h2>
-	<div class="info-list">
-		<InfoRow label="Display Name" value={device.display_name || '—'} />
-		<InfoRow label="Nickname" value={device.nickname || '—'} />
-		<InfoRow label="Hostname" value={device.hostname || '—'} mono />
-		<InfoRow label="Manufacturer" value={device.manufacturer || '—'} />
-		<InfoRow label="Model" value={device.model_name || '—'} />
-		<div class="badge-row">
-			<span class="badge-row-label">Device Type</span>
-			<span class="badge-row-value">
-				{#if device.device_type}
-					<span class="device-type-badge">
-						<Icon name={getDeviceTypeIcon(device.device_type, device.wireless)} size={14} />
-						{device.device_type}
-					</span>
-				{:else}
-					—
-				{/if}
-			</span>
+<Card title="Identification" level={3} class={className}>
+	<dl class="kv">
+		<div>
+			<dt>Nickname</dt>
+			<dd>{device.nickname || '—'}</dd>
 		</div>
-	</div>
-</section>
+		<div>
+			<dt>Hostname</dt>
+			<dd class="mono">{device.hostname || '—'}</dd>
+		</div>
+		<div>
+			<dt>Manufacturer</dt>
+			<dd>{device.manufacturer || '—'}</dd>
+		</div>
+		<div>
+			<dt>Model</dt>
+			<dd>{device.model_name || '—'}</dd>
+		</div>
+		<div>
+			<dt>Device type</dt>
+			<dd>{deviceTypeLabel(device.device_type)}</dd>
+		</div>
+	</dl>
+</Card>
 
-<section class="card info-card">
-	<h2>Network</h2>
-	<div class="info-list">
-		<InfoRow label="IP Address" value={device.ip || '—'} mono />
-		<InfoRow label="IPv4" value={device.ipv4 || '—'} mono />
-		{#if device.ips && device.ips.length > 1}
-			<InfoRow label="All IPs" value={device.ips.join(', ')} mono />
+<Card title="Network" level={3} class={className}>
+	<dl class="kv">
+		<div>
+			<dt>IP address</dt>
+			<dd class="mono">{ipAddress ?? '—'}</dd>
+		</div>
+		{#if separateIpv4}
+			<div>
+				<dt>IPv4</dt>
+				<dd class="mono">{device.ipv4}</dd>
+			</div>
 		{/if}
-		<InfoRow label="MAC Address" value={device.mac || '—'} mono />
-		<InfoRow label="Subnet" value={device.subnet_kind || '—'} />
-	</div>
-</section>
-
-<style>
-	.info-card h2 {
-		font-size: 0.875rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.info-list {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.badge-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		padding: var(--space-2) 0;
-	}
-
-	.badge-row-label {
-		color: var(--color-text-secondary);
-		font-size: 0.875rem;
-	}
-
-	.device-type-badge {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-</style>
+		{#if device.ips && device.ips.length > 1}
+			<div>
+				<dt>All IPs</dt>
+				<dd class="mono">{device.ips.join(', ')}</dd>
+			</div>
+		{/if}
+		<div>
+			<dt>MAC address</dt>
+			<dd class="mono">{device.mac || '—'}</dd>
+		</div>
+		<div>
+			<dt>Subnet</dt>
+			<dd>{subnet}</dd>
+		</div>
+	</dl>
+	<DeviceReservationAction {device} />
+</Card>

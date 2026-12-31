@@ -1,0 +1,137 @@
+---
+/*
+ * The three supported ways to start eero-ui, each with Expressive Code's copy
+ * button. Commands are multi-line, so every method is a full-width row with a
+ * label bar on top; long lines scroll inside their own code box, never the page.
+ */
+import { Code } from '@astrojs/starlight/components';
+
+interface Method {
+	tool: string;
+	note: string; // trusted, authored HTML
+	code: string;
+}
+
+const methods: Method[] = [
+	{
+		tool: 'docker run',
+		note: 'Pulls the published image from GHCR. Metrics and the credential file live in the <code>eero-data</code> volume.',
+		code: `docker run -d --name eero-ui -p 8000:8000 \\
+  -v eero-data:/data \\
+  -e EERO_DASHBOARD_SESSION_SECRET=$(openssl rand -hex 32) \\
+  ghcr.io/fulviofreitas/eero-ui:latest`,
+	},
+	{
+		tool: 'docker compose',
+		note: 'Builds the image from a clone. Compose refuses to start until <code>EERO_DASHBOARD_SESSION_SECRET</code> is set.',
+		code: `git clone https://github.com/fulviofreitas/eero-ui.git && cd eero-ui
+EERO_DASHBOARD_SESSION_SECRET=$(openssl rand -hex 32) docker compose up -d`,
+	},
+	{
+		tool: 'start.sh',
+		note: 'From a clone: generates a session secret on first run and saves it to <code>.env</code>, runs <code>docker compose up -d</code>, and waits for <code>/api/health</code>. Add <code>--rebuild</code> to rebuild the image.',
+		code: `git clone https://github.com/fulviofreitas/eero-ui.git && cd eero-ui
+./start.sh`,
+	},
+];
+---
+
+<div class="ea-install not-content" role="group" aria-label="Install commands">
+	{methods.map(({ tool, note, code }) => (
+		<div class="ea-install__item">
+			<div class="ea-install__head">
+				<span class="ea-install__tool">{tool}</span>
+				<p class="ea-install__note" set:html={note} />
+			</div>
+			<Code code={code} lang="sh" frame="code" />
+		</div>
+	))}
+</div>
+
+<style>
+	.ea-install {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.75rem;
+		margin-block: 1rem 0.5rem;
+	}
+
+	.ea-install__item {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		border: 1px solid var(--ea-border-strong);
+		border-radius: 0.7rem;
+		background: var(--ea-surface-2);
+		overflow: hidden;
+	}
+
+	.ea-install__head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.35rem 0.85rem;
+		padding: 0.55rem 0.85rem;
+		border-bottom: 1px solid var(--ea-border);
+		background: var(--ea-surface);
+	}
+
+	.ea-install__tool {
+		flex: none;
+		font-family: var(--__sl-font-mono);
+		font-size: 0.6875rem;
+		font-weight: 650;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--sl-color-accent-high);
+	}
+
+	:global(:root[data-theme='light']) .ea-install__tool {
+		color: var(--sl-color-accent);
+	}
+
+	.ea-install__note {
+		flex: 1 1 18rem;
+		min-width: 0;
+		margin: 0;
+		font-size: 0.8125rem;
+		line-height: 1.5;
+		color: var(--sl-color-gray-3);
+	}
+
+	.ea-install__note :global(code) {
+		font-family: var(--__sl-font-mono);
+		font-size: 0.85em;
+		padding: 0.05em 0.3em;
+		border-radius: 0.25rem;
+		background: var(--sl-color-bg-inline-code);
+		color: var(--sl-color-gray-2);
+		overflow-wrap: anywhere;
+	}
+
+	.ea-install__item :global(.expressive-code) {
+		min-width: 0;
+		margin: 0;
+	}
+
+	.ea-install__item :global(.expressive-code .frame) {
+		box-shadow: none;
+	}
+
+	.ea-install__item :global(.expressive-code pre) {
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+	}
+
+	/* Room for the copy button at the end of the longest line, so a line
+	   scrolled to its end is never hidden under the button. */
+	.ea-install__item :global(.expressive-code .ec-line .code) {
+		padding-inline-end: 3rem;
+	}
+
+	/* Keep the copy button visible: the command is the point of the box. */
+	.ea-install__item :global(.expressive-code .copy button) {
+		opacity: 0.75;
+	}
+</style>

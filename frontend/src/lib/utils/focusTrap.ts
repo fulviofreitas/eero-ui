@@ -3,7 +3,7 @@
  * mounts (first focusable descendant, else `node` itself - callers must give `node` a
  * `tabindex="-1"` for that fallback to be focusable).
  *
- * Used by Modal.svelte and ConfirmDialog.svelte (WP5 A11Y fix A5) instead of duplicating this
+ * Used by Modal.svelte and ConfirmDialog.svelte instead of duplicating this
  * logic in both components.
  *
  * Deliberately does NOT restore focus to the opener on destroy: both callers unmount this node

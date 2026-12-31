@@ -2,10 +2,9 @@
  * Security & WAN Store
  *
  * Combined security settings, subnets, multi-static-IP WAN config and
- * DHCP/connection-mode/power-saving/DDNS for a network (phase-6.0-revamp.md
- * § 7 WP6, deliverable 12: `GET /networks/{id}/{security,subnets,
- * multistaticip,advanced}`). Single per-network store (Advanced tab only
- * mounts one at a time), same pattern as `events.ts`.
+ * DHCP/connection-mode/power-saving/DDNS for a network (`GET /networks/{id}/{security,subnets,
+ * multistaticip,advanced}`). Single per-network store (only one network's settings
+ * are mounted at a time), same pattern as `events.ts`.
  *
  * `security` itself is fail-soft per-field server-side (each of its sources
  * is fetched independently and defaults to `null` on its own error), and
@@ -13,15 +12,15 @@
  * so a genuine `error` here means a transport/auth failure, not "some field
  * is unavailable".
  *
- * The DDNS toggle (phase-6.0-revamp.md § 7 WP7, family 4) is an unverified,
- * non-settings write (plan § 5): pessimistic, gated on
+ * The DDNS toggle is an unverified,
+ * non-settings write: pessimistic, gated on
  * `EERO_DASHBOARD_EXPERIMENTAL_WRITES` server-side, never retried
  * (`client.ts` passes `retries: 0`), re-fetches this whole store on success
  * (there is no dedicated DDNS getter - it lives on the `advanced.ddns`
  * envelope field).
  *
  * The Thread enable/disable and regenerate-credentials controls
- * (phase-6.0-revamp.md § 7 WP7, family 7) follow the same policy: pessimistic,
+ * follow the same policy: pessimistic,
  * gated, `retries: 0`. Both re-fetch this whole store on success so the
  * `security.thread` read-back stays in sync (there is no dedicated Thread
  * getter of its own on the frontend).
@@ -162,7 +161,7 @@ function createSecurityWanStore() {
 		},
 
 		// ------------------------------------------------------------
-		// WP8: settings-class write controls (plan § 5, § 7 WP8).
+		// Settings-class write controls.
 		//
 		// Every action below is PESSIMISTIC (deliberate deviation from
 		// the optimistic-update house rule, same rationale as
@@ -170,7 +169,7 @@ function createSecurityWanStore() {
 		// mesh. Each runs under the shared per-network `withSettingsLock`
 		// (settingsLock.ts) so it can never race a DNS write, a network
 		// rename, or another settings-class write on the same network -
-		// "never two settings writes in one Save" (plan § 5). On a
+		// "never two settings writes in one Save". On a
 		// genuine change (`changed: true`) the whole store is re-fetched
 		// so every read-back field (`security`, `advanced`) stays in
 		// sync; on `changed: false` the caller is expected to show an
@@ -403,8 +402,7 @@ function createSecurityWanStore() {
 		},
 
 		// ------------------------------------------------------------
-		// WP8 part 2: power saving, subnets, WAN, firmware (plan § 5,
-		// § 7 WP8 part 2). Same policy as the block above - pessimistic,
+		// Power saving, subnets, WAN, firmware. Same policy as the block above - pessimistic,
 		// shared per-network `withSettingsLock`, re-fetch on `changed: true`.
 		// ------------------------------------------------------------
 

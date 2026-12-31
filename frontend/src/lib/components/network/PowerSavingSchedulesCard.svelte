@@ -1,18 +1,16 @@
 <!--
   PowerSavingSchedulesCard
 
-  A network's power-saving schedules (phase-6.0-revamp.md § 5, § 7 WP8,
-  family 8): list, create, edit, delete. Sibling card next to
+  A network's power-saving schedules: list, create, edit, delete. Sibling card next to
   SecurityWanCard - NOT settings-class (own sub-resource, no documented
   reboot behaviour), unlike the power-saving enable/schedule_enabled toggle
   itself (`PowerSavingControls.svelte`, attached to the `powerThreadControls`
   seam under `withSettingsLock`).
 
-  The list itself is a verified read, always shown. Every write is an
-  unverified, non-settings write (plan § 5) - wrapped in `ExperimentalGate`
-  so the controls are simply absent when `EERO_DASHBOARD_EXPERIMENTAL_WRITES`
-  is off, and every write goes through a `ConfirmDialog` stating it is not
-  verified end-to-end. Pessimistic - no optimistic row insert/update/removal;
+  Schedule create/update/delete are live-verified (eero-api 8.5.3), so the
+  controls are always shown and are not gated; delete keeps a confirm dialog
+  since it is destructive. The power-saving on/off toggle stays gated in
+  `PowerSavingControls.svelte`. Pessimistic - no optimistic row insert/update/removal;
   the table only reflects the server's read-back. Mirrors
   `ProfileSchedulesCard.svelte`.
 -->
@@ -24,8 +22,11 @@
 	import EmptyState from '$components/common/EmptyState.svelte';
 	import ErrorState from '$components/common/ErrorState.svelte';
 	import Skeleton from '$components/common/Skeleton.svelte';
-	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import DataTable, { type DataTableColumn } from '$components/common/DataTable.svelte';
+	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
+	import Icon from '$components/common/Icon.svelte';
+	import { normalizeScheduleDays } from '#lib/utils/schedule-days.js';
 	import PowerSavingScheduleModal from './PowerSavingScheduleModal.svelte';
 
 	interface Props {
@@ -39,14 +40,14 @@
 	let showFormModal = $state(false);
 	let editingSchedule = $state<PowerSavingSchedule | null>(null);
 
-	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
-
 	function scheduleLabel(schedule: PowerSavingSchedule): string {
 		return typeof schedule.name === 'string' && schedule.name ? schedule.name : 'Unnamed schedule';
 	}
 
 	function scheduleDays(schedule: PowerSavingSchedule): string {
-		return Array.isArray(schedule.days) ? schedule.days.join(', ') : '—';
+		return Array.isArray(schedule.days)
+			? normalizeScheduleDays(schedule.days as string[]).join(', ')
+			: '—';
 	}
 
 	function scheduleTime(schedule: PowerSavingSchedule): string {
@@ -101,14 +102,26 @@
 		}
 	}
 
+	const columns: DataTableColumn<PowerSavingSchedule>[] = [
+		{ key: 'name', header: 'Name', required: true, primary: true, accessor: scheduleLabel },
+		{ key: 'days', header: 'Days', accessor: scheduleDays },
+		{ key: 'time', header: 'Time', accessor: scheduleTime },
+		{ key: 'enabled', header: 'Enabled', accessor: (row) => (row.enabled ? 'Yes' : 'No') },
+		{ key: 'actions', header: 'Actions', actions: true, render: scheduleActions }
+	];
+
+	function scheduleRowId(row: PowerSavingSchedule): string {
+		return getRowId(row, scheduleState.schedules.indexOf(row));
+	}
+
 	function requestDelete(schedule: PowerSavingSchedule) {
 		if (typeof schedule.id !== 'string') return;
 		const scheduleId = schedule.id;
 		const label = scheduleLabel(schedule);
 		uiStore.confirm({
-			title: 'Delete Power-Saving Schedule',
+			title: 'Delete power-saving schedule',
 			message: `Delete "${label}"?`,
-			details: [NOT_VERIFIED_DETAIL, 'This power-saving schedule will stop applying immediately.'],
+			details: ['This power-saving schedule will stop applying immediately.'],
 			confirmText: 'Delete',
 			danger: true,
 			onConfirm: async () => {
@@ -121,15 +134,48 @@
 			}
 		});
 	}
+
+	function scheduleMenu(schedule: PowerSavingSchedule): DropdownItem[] {
+		return [
+			{ id: 'edit', label: 'Edit…', icon: 'edit', onSelect: () => openEditModal(schedule) },
+			{
+				id: 'delete',
+				label: 'Delete…',
+				icon: 'trash',
+				danger: true,
+				onSelect: () => requestDelete(schedule)
+			}
+		];
+	}
 </script>
 
-<Card title="Power-Saving Schedules">
+{#snippet scheduleActions(schedule: PowerSavingSchedule)}
+	<Dropdown
+		label="Actions for {scheduleLabel(schedule)}"
+		items={scheduleMenu(schedule)}
+		disabled={scheduleState.applying}
+		triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
+	>
+		{#snippet trigger()}
+			<Icon name="more-vertical" />
+		{/snippet}
+	</Dropdown>
+{/snippet}
+
+<Card
+	title="Power-saving schedules"
+	meta="When eeros lower their power use"
+	flush={scheduleState.schedules.length > 0}
+>
 	{#snippet actions()}
-		<ExperimentalGate>
-			<Button variant="primary" onclick={openCreateModal} disabled={scheduleState.applying}>
-				Add Schedule
-			</Button>
-		</ExperimentalGate>
+		<Button
+			variant="secondary"
+			size="sm"
+			onclick={openCreateModal}
+			disabled={scheduleState.applying}
+		>
+			Add schedule
+		</Button>
 	{/snippet}
 
 	{#if scheduleState.loading && scheduleState.schedules.length === 0}
@@ -137,50 +183,21 @@
 	{:else if scheduleState.error}
 		<ErrorState message={scheduleState.error} onRetry={load} />
 	{:else if scheduleState.schedules.length === 0}
-		<EmptyState title="No schedules" description="This network has no power-saving schedules." />
+		<EmptyState
+			compact
+			title="No schedules"
+			description="This network has no power-saving schedules."
+		/>
 	{:else}
-		<table class="table">
-			<thead>
-				<tr>
-					<th>Name</th>
-					<th>Days</th>
-					<th>Time</th>
-					<th>Enabled</th>
-					<th class="actions-header">Actions</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each scheduleState.schedules as schedule, index (getRowId(schedule, index))}
-					<tr>
-						<td>{scheduleLabel(schedule)}</td>
-						<td>{scheduleDays(schedule)}</td>
-						<td>{scheduleTime(schedule)}</td>
-						<td>{schedule.enabled ? 'Yes' : 'No'}</td>
-						<td>
-							<ExperimentalGate>
-								<div class="row-actions">
-									<Button
-										size="sm"
-										onclick={() => openEditModal(schedule)}
-										disabled={scheduleState.applying}
-									>
-										Edit
-									</Button>
-									<Button
-										size="sm"
-										variant="danger"
-										onclick={() => requestDelete(schedule)}
-										disabled={scheduleState.applying}
-									>
-										Delete
-									</Button>
-								</div>
-							</ExperimentalGate>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+		<DataTable
+			id="power-saving-schedules"
+			label="Power-saving schedules"
+			{columns}
+			rows={scheduleState.schedules}
+			getRowId={scheduleRowId}
+			showColumnToggle={false}
+			emptyTitle="No schedules"
+		/>
 	{/if}
 </Card>
 
@@ -191,15 +208,3 @@
 	onClose={closeFormModal}
 	onSubmit={handleFormSubmit}
 />
-
-<style>
-	.actions-header {
-		text-align: right;
-	}
-
-	.row-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-2);
-	}
-</style>

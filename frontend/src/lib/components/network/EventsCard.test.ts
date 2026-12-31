@@ -1,5 +1,5 @@
 /**
- * Tests for EventsCard (phase-6.0-revamp.md § 7 WP6, deliverable 8).
+ * Tests for EventsCard.
  *
  * Coverage:
  * - loads and renders events on mount
@@ -31,7 +31,7 @@ describe('EventsCard', () => {
 
 		render(EventsCard, { props: { networkId: 'network-123' } });
 
-		await waitFor(() => expect(screen.getByText('device_connected')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Device connected')).toBeInTheDocument());
 	});
 
 	it('renders the unavailable note — not an error — on a 409 feature_unavailable', async () => {
@@ -45,7 +45,7 @@ describe('EventsCard', () => {
 
 		await waitFor(() =>
 			expect(
-				screen.getByText('Events are not available on this network right now.')
+				screen.getByText('Events are not available on this network right now')
 			).toBeInTheDocument()
 		);
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -69,7 +69,7 @@ describe('EventsCard', () => {
 		);
 		await fireEvent.click(screen.getByRole('button', { name: /retry/i }));
 
-		await waitFor(() => expect(screen.getByText('recovered')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Recovered')).toBeInTheDocument());
 	});
 
 	it('"Load older" pages using the last event timestamp as cursor', async () => {
@@ -93,11 +93,11 @@ describe('EventsCard', () => {
 		);
 
 		render(EventsCard, { props: { networkId: 'network-123' } });
-		await waitFor(() => expect(screen.getByText('newer')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Newer')).toBeInTheDocument());
 
 		await fireEvent.click(screen.getByRole('button', { name: /load older/i }));
 
-		await waitFor(() => expect(screen.getByText('oldest')).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText('Oldest')).toBeInTheDocument());
 		expect(seenTimestamp).toBe('2026-01-01T00:00:00Z');
 	});
 });

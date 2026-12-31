@@ -1,6 +1,5 @@
 /**
- * Tests for the Forwards & Reservations client-side validation helpers
- * (phase-6.0-revamp.md § 7 WP7, family 8).
+ * Tests for the Forwards & Reservations client-side validation helpers.
  */
 
 import { describe, it, expect } from 'vitest';

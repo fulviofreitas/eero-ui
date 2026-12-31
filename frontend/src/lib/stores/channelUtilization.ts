@@ -1,8 +1,7 @@
 /**
  * Channel Utilisation Store
  *
- * Wi-Fi channel utilisation series for a network (phase-6.0-revamp.md § 7
- * WP6, deliverable 8: `GET /networks/{id}/channel-utilization`). Single
+ * Wi-Fi channel utilisation series for a network (`GET /networks/{id}/channel-utilization`). Single
  * per-network store (Diagnostics tab only mounts one at a time) tracking the
  * selected band/eero/time-range alongside the raw (shape-undocumented)
  * result - rendered defensively by `ChannelUtilizationCard`.

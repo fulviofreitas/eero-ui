@@ -1,123 +1,86 @@
 <!--
   OverviewCard
 
-  Network detail "Overview" and "Connection" sections. Extracted from
-  routes/network/[id]/+page.svelte (WP5 decomposition). Uses the shared InfoRow primitive in
-  place of the bespoke `dt`/`dd` `.info-row` markup that was duplicated across this file,
-  devices/[id] and profiles/[id]. The "Technical" section that used to live here moved to the
-  shared TechnicalCard (consistency pass), rendered as the last block on the page.
+  Network Overview: the network's own facts, then its internet connection, as one `.kv` list
+  (no eyebrow sub-headings, like every other key/value card). Read-only; settings live in their
+  sections.
 -->
 <script lang="ts">
 	import type { NetworkDetail } from '$api/types';
+	import Card from '$components/common/Card.svelte';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
-	import InfoRow from '$components/common/InfoRow.svelte';
+	import { formatDay, humanize } from './overview-format.js';
 
 	interface Props {
 		network: NetworkDetail;
 	}
 
 	let { network }: Props = $props();
-
-	function formatDate(dateStr: string | null): string {
-		if (!dateStr) return '—';
-		return new Date(dateStr).toLocaleString();
-	}
-
-	function formatSimpleValue(value: string): string {
-		if (!value) return '—';
-		const lower = value.toLowerCase();
-		const knownValues: Record<string, string> = {
-			dnsfilter: 'DNSFilter',
-			cloudflare: 'Cloudflare',
-			opendns: 'OpenDNS',
-			nextdns: 'NextDNS',
-			automatic: 'Automatic',
-			manual: 'Manual',
-			custom: 'Custom',
-			disabled: 'Disabled',
-			enabled: 'Enabled'
-		};
-		if (knownValues[lower]) return knownValues[lower];
-		return value.charAt(0).toUpperCase() + value.slice(1);
-	}
 </script>
 
-<section class="card info-card">
-	<h2>Overview</h2>
-	<div class="info-list">
-		<InfoRow label="Name" value={network.name} />
-		<div class="badge-row">
-			<span class="badge-row-label">Status</span>
-			<StatusBadge status={network.status === 'online' ? 'connected' : 'disconnected'} />
+<Card title="Overview" meta="Network and internet connection" class="span-6">
+	<dl class="kv">
+		<div>
+			<dt>Name</dt>
+			<dd>{network.name}</dd>
 		</div>
-		<InfoRow label="Owner" value={network.owner || '—'} />
+		<div>
+			<dt>Status</dt>
+			<dd>
+				<StatusBadge
+					variant="status"
+					status={network.status === 'online' ? 'connected' : 'disconnected'}
+				/>
+			</dd>
+		</div>
+		<div>
+			<dt>Owner</dt>
+			<dd>{network.owner || '—'}</dd>
+		</div>
 		{#if network.network_customer_type}
-			<InfoRow label="Type" value={network.network_customer_type} />
-		{/if}
-		{#if network.premium_status}
-			<div class="badge-row">
-				<span class="badge-row-label">Premium Status</span>
-				<span class="badge badge-success">{network.premium_status}</span>
+			<div>
+				<dt>Type</dt>
+				<dd>{humanize(network.network_customer_type)}</dd>
 			</div>
 		{/if}
 		{#if network.created_at}
-			<InfoRow label="Created" value={formatDate(network.created_at)} />
-		{/if}
-	</div>
-</section>
-
-<section class="card info-card">
-	<h2>Connection</h2>
-	<div class="info-list">
-		<InfoRow label="Public IP" value={network.public_ip || '—'} mono />
-		<InfoRow label="Gateway IP" value={network.gateway_ip || '—'} mono />
-		<InfoRow label="WAN Type" value={network.wan_type || '—'} />
-		<InfoRow label="Gateway" value={formatSimpleValue(network.gateway || '')} />
-		{#if network.ip_settings}
-			<div class="badge-row">
-				<span class="badge-row-label">Double NAT</span>
-				<span class="badge {network.ip_settings.double_nat ? 'badge-warning' : 'badge-success'}">
-					{network.ip_settings.double_nat ? 'Detected' : 'No'}
-				</span>
+			<div>
+				<dt>Created</dt>
+				<dd>{formatDay(network.created_at)}</dd>
 			</div>
 		{/if}
-		<InfoRow label="ISP" value={network.isp_name || '—'} />
-	</div>
-</section>
-
-<style>
-	.info-card {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.info-card h2 {
-		font-size: 1rem;
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.info-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.badge-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		padding: var(--space-2) 0;
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.badge-row:last-child {
-		border-bottom: none;
-	}
-
-	.badge-row-label {
-		color: var(--color-text-secondary);
-		font-size: 0.875rem;
-	}
-</style>
+		<div>
+			<dt>Public IP</dt>
+			<dd class="mono">{network.public_ip || '—'}</dd>
+		</div>
+		<div>
+			<dt>Gateway IP</dt>
+			<dd class="mono">{network.gateway_ip || '—'}</dd>
+		</div>
+		<div>
+			<dt>WAN type</dt>
+			<dd>{humanize(network.wan_type)}</dd>
+		</div>
+		<div>
+			<dt>Gateway eero</dt>
+			<dd class="mono">{network.gateway || '—'}</dd>
+		</div>
+		{#if network.ip_settings}
+			<div>
+				<dt>Double NAT</dt>
+				<dd>
+					<StatusBadge
+						variant="status"
+						status={network.ip_settings.double_nat ? 'warning' : 'online'}
+						tone={network.ip_settings.double_nat ? 'warning' : 'success'}
+						label={network.ip_settings.double_nat ? 'Detected' : 'Not detected'}
+					/>
+				</dd>
+			</div>
+		{/if}
+		<div>
+			<dt>ISP</dt>
+			<dd>{network.isp_name || '—'}</dd>
+		</div>
+	</dl>
+</Card>

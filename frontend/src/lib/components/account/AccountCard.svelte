@@ -1,12 +1,12 @@
 <!--
   AccountCard
 
-  Account page (phase-6.0-revamp.md § 7 WP7, family 9): the current account's
+  Account page: the current account's
   name/email/phone/role (read from `authStore`, which already carries them
   from `GET /auth/status`), plus the account-profile write controls:
 
-  - Name and marketing-email consent: unverified, non-settings writes (plan
-    § 5), gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES` via `ExperimentalGate`.
+  - Name and marketing-email consent: unverified, non-settings writes, gated on
+  `EERO_DASHBOARD_EXPERIMENTAL_WRITES` via `ExperimentalGate`.
   - E-mail and phone changes: gated the same way AND, independently
     server-side, on `EERO_DASHBOARD_ACCOUNT_IDENTITY_WRITES` - the frontend
     has no entitlement flag for the second gate (there isn't one; one
@@ -15,15 +15,20 @@
     note naming the env var, rather than a generic error toast. Two-step UI:
     request the change, then enter the verification code.
 
-  Every write goes through a `ConfirmDialog` naming "not verified end-to-end".
+  Every write goes through a `ConfirmDialog` naming "not verified end-to-end", and each write row
+  carries the "Not verified" tag. The Profile and Session cards leave out facts eero did not
+  report (no "—" rows, no "None" role badge); the role is plain text.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { accountStore, authStore, uiStore } from '$stores';
+	import { accountStore, authStore, networksStore, uiStore } from '$stores';
 	import { ApiClientError } from '$api/client';
 	import Card from '$components/common/Card.svelte';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import SettingRow from '$components/common/SettingRow.svelte';
+	import { statusLabel } from '$components/common/StatusBadge.svelte';
+	import { experimentalWrites } from '#lib/stores/entitlements.js';
 
 	let account = $derived($authStore);
 	let writeState = $derived($accountStore);
@@ -44,6 +49,53 @@
 		'Disabled by operator — set EERO_DASHBOARD_ACCOUNT_IDENTITY_WRITES=true to enable, in addition to EERO_DASHBOARD_EXPERIMENTAL_WRITES. One eero-ui session is the whole eero account.';
 
 	let identityDisabledNote = $state<string | null>(null);
+
+	/** eero reports no role as "none"/"unknown" (or nothing): treat those as unknown, not a role. */
+	const UNKNOWN_VALUES = new Set(['', 'none', 'null', 'unknown', 'n/a']);
+	function known(value: string | null | undefined): string | null {
+		const text = value?.trim() ?? '';
+		return UNKNOWN_VALUES.has(text.toLowerCase()) ? null : text;
+	}
+
+	// Profile and Session facts: a row whose value is unknown is left out rather than shown as "—".
+	let profileFacts = $derived(
+		[
+			{ label: 'Name', value: known(account.userName), mono: false },
+			{ label: 'E-mail', value: known(account.userEmail), mono: false },
+			{ label: 'Phone', value: known(account.userPhone), mono: false },
+			{
+				label: 'Role',
+				value: known(account.userRole) ? statusLabel(account.userRole!) : null,
+				mono: false
+			}
+		].filter((fact) => fact.value !== null)
+	);
+	let networksFact = $derived.by(() => {
+		const networks = $networksStore.networks;
+		if (networks.length === 0) return null;
+		return networks.length === 1 && networks[0].name
+			? `${networks.length} · ${networks[0].name}`
+			: String(networks.length);
+	});
+	let sessionFacts = $derived(
+		[
+			{
+				label: 'Session',
+				value: 'Kept on the server; this browser holds only a secure cookie',
+				mono: false
+			},
+			{ label: 'Networks', value: networksFact, mono: false },
+			{ label: 'Account ID', value: known(account.accountId), mono: true }
+		].filter((fact) => fact.value !== null)
+	);
+
+	let consentLabel = $derived(
+		account.marketingEmailsConsent === null
+			? 'Unknown'
+			: account.marketingEmailsConsent
+				? 'Opted in'
+				: 'Opted out'
+	);
 
 	// `authStore.checkStatus()` may still be in flight when this component mounts (e.g. a direct
 	// navigation to /account), so the Name input is re-seeded whenever `userName` resolves/changes,
@@ -190,248 +242,247 @@
 	}
 </script>
 
-<Card title="Account">
-	<section class="account-section">
-		<h4>Profile</h4>
-		<dl class="info-list">
-			<div class="info-row">
-				<dt>Name</dt>
-				<dd>{account.userName ?? '—'}</dd>
+<!--
+  Two cards: Profile (read-only facts) and Account details (the write rows). Write controls
+  render only when the experimental-writes gate is open; otherwise one operator note explains why.
+-->
+{#snippet facts(list: { label: string; value: string | null; mono: boolean }[])}
+	<dl class="kv">
+		{#each list as fact (fact.label)}
+			<div>
+				<dt>{fact.label}</dt>
+				<dd class:mono={fact.mono}>{fact.value}</dd>
 			</div>
-			<div class="info-row">
-				<dt>E-mail</dt>
-				<dd>{account.userEmail ?? '—'}</dd>
-			</div>
-			<div class="info-row">
-				<dt>Phone</dt>
-				<dd>{account.userPhone ?? '—'}</dd>
-			</div>
-			{#if account.userRole}
-				<div class="info-row">
-					<dt>Role</dt>
-					<dd>{account.userRole}</dd>
-				</div>
-			{/if}
-		</dl>
-	</section>
+		{/each}
+	</dl>
+{/snippet}
 
-	<section class="account-section">
-		<h4>Name</h4>
-		<ExperimentalGate>
-			<form class="inline-form" onsubmit={(e) => (e.preventDefault(), requestSetName())}>
-				<input
-					class="text-input"
-					type="text"
-					bind:value={nameValue}
-					oninput={() => (nameTouched = true)}
-					disabled={writeState.applying}
-					placeholder="Display name"
-					aria-label="Display name"
-					maxlength={64}
-				/>
-				<Button type="submit" variant="primary" disabled={writeState.applying || !nameValue.trim()}>
-					Save
-				</Button>
-			</form>
-		</ExperimentalGate>
-	</section>
+<div class="grid">
+	<Card title="Profile" class="span-6">
+		{#if profileFacts.length > 0}
+			{@render facts(profileFacts)}
+		{:else}
+			<p class="t-meta">eero has not shared your profile details yet.</p>
+		{/if}
+	</Card>
 
-	<section class="account-section">
-		<h4>Marketing Consent</h4>
-		<ExperimentalGate>
-			<div class="badge-row-actions">
-				<span class="badge {account.marketingEmailsConsent ? 'badge-success' : 'badge-neutral'}">
-					{account.marketingEmailsConsent === null
-						? 'Unknown'
-						: account.marketingEmailsConsent
-							? 'Opted in'
-							: 'Opted out'}
-				</span>
-				<Button onclick={requestToggleConsent}>
-					{account.marketingEmailsConsent ? 'Opt Out' : 'Opt In'}
-				</Button>
-			</div>
-		</ExperimentalGate>
-	</section>
+	<Card title="Session" class="span-6">
+		{@render facts(sessionFacts)}
+	</Card>
 
-	<section class="account-section">
-		<h4>E-mail</h4>
-		<ExperimentalGate>
-			{#if identityDisabledNote}
-				<p class="identity-note text-muted text-sm" role="note">{identityDisabledNote}</p>
-			{/if}
-			{#if writeState.emailChangePending}
-				<form class="inline-form" onsubmit={(e) => (e.preventDefault(), submitEmailCode())}>
-					<input
-						class="text-input"
-						type="text"
-						bind:value={emailCode}
-						disabled={writeState.applying}
-						placeholder="Verification code"
-					/>
-					<Button
-						type="submit"
-						variant="primary"
-						disabled={writeState.applying || !emailCode.trim()}
-					>
-						Verify
-					</Button>
-					<Button type="button" onclick={() => accountStore.cancelEmailChange()}>Cancel</Button>
-				</form>
-			{:else}
-				<form class="inline-form" onsubmit={(e) => (e.preventDefault(), requestEmailChange())}>
-					<input
-						class="text-input"
-						type="email"
-						bind:value={emailValue}
-						disabled={writeState.applying}
-						placeholder="New e-mail address"
-						aria-label="New e-mail address"
-					/>
-					<Button
-						type="submit"
-						variant="primary"
-						disabled={writeState.applying || !emailValue.trim()}
-						label="Change e-mail"
-					>
-						Change
-					</Button>
-				</form>
-			{/if}
-		</ExperimentalGate>
-	</section>
-
-	<section class="account-section">
-		<h4>Phone</h4>
-		<ExperimentalGate>
-			{#if identityDisabledNote}
-				<p class="identity-note text-muted text-sm" role="note">{identityDisabledNote}</p>
-			{/if}
-			{#if writeState.phoneChangePending}
-				<form class="inline-form" onsubmit={(e) => (e.preventDefault(), submitPhoneCode())}>
-					<input
-						class="text-input"
-						type="text"
-						bind:value={phoneCode}
-						disabled={writeState.applying}
-						placeholder="Verification code"
-					/>
-					<Button
-						type="submit"
-						variant="primary"
-						disabled={writeState.applying || !phoneCode.trim()}
-					>
-						Verify
-					</Button>
-					<Button type="button" onclick={() => accountStore.cancelPhoneChange()}>Cancel</Button>
-				</form>
-			{:else}
-				<form class="inline-form" onsubmit={(e) => (e.preventDefault(), requestPhoneChange())}>
-					{#if writeState.smsCountries.length > 0}
-						<select
-							class="text-input"
-							bind:value={selectedDialCode}
-							onchange={applyDialCode}
-							disabled={writeState.applying}
-							aria-label="Country"
+	<Card title="Account details" meta="Changes are sent to eero" flush class="span-12">
+		<div class="setting-list">
+			<SettingRow
+				label="Name"
+				help="Shown to other members of your networks."
+				safety={['unverified']}
+			>
+				{#snippet control()}
+					{#if $experimentalWrites}
+						<form
+							class="input-group form-col"
+							onsubmit={(e) => (e.preventDefault(), requestSetName())}
 						>
-							<option value="">Country…</option>
-							{#each writeState.smsCountries as country, i (i)}
-								<option value={countryDialCode(country)}>
-									{countryLabel(country)} ({countryDialCode(country)})
-								</option>
-							{/each}
-						</select>
+							<input
+								class="input"
+								type="text"
+								bind:value={nameValue}
+								oninput={() => (nameTouched = true)}
+								disabled={writeState.applying}
+								placeholder="Display name"
+								aria-label="Display name"
+								maxlength={64}
+							/>
+							<Button
+								type="submit"
+								variant="secondary"
+								disabled={writeState.applying || !nameValue.trim()}
+							>
+								Save
+							</Button>
+						</form>
 					{/if}
-					<input
-						class="text-input"
-						type="text"
-						bind:value={phoneValue}
-						disabled={writeState.applying}
-						placeholder="New phone number"
-						aria-label="New phone number"
-					/>
-					<Button
-						type="submit"
-						variant="primary"
-						disabled={writeState.applying || !phoneValue.trim()}
-						label="Change phone number"
-					>
-						Change
-					</Button>
-				</form>
-			{/if}
-		</ExperimentalGate>
-	</section>
-</Card>
+				{/snippet}
+			</SettingRow>
+
+			<SettingRow
+				label="Marketing e-mails"
+				help={`Product news and offers from eero. Currently ${consentLabel.toLowerCase()}.`}
+				value={consentLabel}
+				safety={['unverified']}
+			>
+				{#snippet control()}
+					{#if $experimentalWrites}
+						<Button variant="secondary" onclick={requestToggleConsent}>
+							{account.marketingEmailsConsent ? 'Opt out' : 'Opt in'}
+						</Button>
+					{/if}
+				{/snippet}
+			</SettingRow>
+
+			<SettingRow
+				label="Change e-mail"
+				help="A code is sent to the new address to confirm the change."
+				safety={['unverified']}
+			>
+				{#snippet control()}
+					{#if $experimentalWrites}
+						{#if writeState.emailChangePending}
+							<form
+								class="input-group form-col"
+								onsubmit={(e) => (e.preventDefault(), submitEmailCode())}
+							>
+								<input
+									class="input"
+									type="text"
+									bind:value={emailCode}
+									disabled={writeState.applying}
+									placeholder="Verification code"
+									aria-label="E-mail verification code"
+								/>
+								<Button
+									type="submit"
+									variant="secondary"
+									disabled={writeState.applying || !emailCode.trim()}
+								>
+									Verify
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									onclick={() => accountStore.cancelEmailChange()}
+								>
+									Cancel
+								</Button>
+							</form>
+						{:else}
+							<form
+								class="input-group form-col"
+								onsubmit={(e) => (e.preventDefault(), requestEmailChange())}
+							>
+								<input
+									class="input"
+									type="email"
+									bind:value={emailValue}
+									disabled={writeState.applying}
+									placeholder="New e-mail address"
+									aria-label="New e-mail address"
+								/>
+								<Button
+									type="submit"
+									variant="secondary"
+									disabled={writeState.applying || !emailValue.trim()}
+									label="Change e-mail"
+								>
+									Change
+								</Button>
+							</form>
+						{/if}
+					{/if}
+				{/snippet}
+			</SettingRow>
+
+			<SettingRow
+				label="Change phone"
+				help="A code is sent by SMS to confirm the change."
+				safety={['unverified']}
+			>
+				{#snippet control()}
+					{#if $experimentalWrites}
+						{#if writeState.phoneChangePending}
+							<form
+								class="input-group form-col"
+								onsubmit={(e) => (e.preventDefault(), submitPhoneCode())}
+							>
+								<input
+									class="input"
+									type="text"
+									bind:value={phoneCode}
+									disabled={writeState.applying}
+									placeholder="Verification code"
+									aria-label="Phone verification code"
+								/>
+								<Button
+									type="submit"
+									variant="secondary"
+									disabled={writeState.applying || !phoneCode.trim()}
+								>
+									Verify
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									onclick={() => accountStore.cancelPhoneChange()}
+								>
+									Cancel
+								</Button>
+							</form>
+						{:else}
+							<form
+								class="input-group form-col"
+								onsubmit={(e) => (e.preventDefault(), requestPhoneChange())}
+							>
+								{#if writeState.smsCountries.length > 0}
+									<select
+										class="select select-auto"
+										bind:value={selectedDialCode}
+										onchange={applyDialCode}
+										disabled={writeState.applying}
+										aria-label="Country"
+									>
+										<option value="">Country…</option>
+										{#each writeState.smsCountries as country, i (i)}
+											<option value={countryDialCode(country)}>
+												{countryLabel(country)} ({countryDialCode(country)})
+											</option>
+										{/each}
+									</select>
+								{/if}
+								<input
+									class="input"
+									type="text"
+									bind:value={phoneValue}
+									disabled={writeState.applying}
+									placeholder="New phone number"
+									aria-label="New phone number"
+								/>
+								<Button
+									type="submit"
+									variant="secondary"
+									disabled={writeState.applying || !phoneValue.trim()}
+									label="Change phone number"
+								>
+									Change
+								</Button>
+							</form>
+						{/if}
+					{/if}
+				{/snippet}
+			</SettingRow>
+		</div>
+		{#if identityDisabledNote || !$experimentalWrites}
+			<div class="card-footer">
+				{#if identityDisabledNote}
+					<p class="callout callout-warning" role="note">{identityDisabledNote}</p>
+				{/if}
+				<ExperimentalGate />
+			</div>
+		{/if}
+	</Card>
+</div>
 
 <style>
-	.account-section {
-		margin-bottom: var(--space-6);
+	/* The narrow form column: write controls never stretch across a wide row. */
+	.form-col {
+		width: min(100%, 440px);
 	}
 
-	.account-section:last-child {
-		margin-bottom: 0;
-	}
-
-	.account-section h4 {
-		font-size: var(--text-sm);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin: 0 0 var(--space-2);
-	}
-
-	.info-list {
-		display: flex;
+	.card-footer {
 		flex-direction: column;
-		gap: var(--space-1);
+		align-items: stretch;
+	}
+
+	p.callout {
 		margin: 0;
-	}
-
-	.info-row {
-		display: flex;
-		justify-content: space-between;
-		padding: var(--space-2) 0;
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.info-row:last-child {
-		border-bottom: none;
-	}
-
-	.info-row dt {
-		color: var(--color-text-secondary);
-		font-size: var(--text-sm);
-	}
-
-	.info-row dd {
-		margin: 0;
-	}
-
-	.badge-row-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-	}
-
-	.inline-form {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		flex-wrap: wrap;
-	}
-
-	.text-input {
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-	}
-
-	.identity-note {
-		margin: 0 0 var(--space-2);
 	}
 </style>

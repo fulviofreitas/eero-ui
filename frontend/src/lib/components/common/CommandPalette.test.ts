@@ -1,12 +1,17 @@
 /**
- * Tests for the ⌘K command palette (WP9 § 6.2 Tier 3). Uses the default MSW fixtures
+ * Tests for the ⌘K command palette. Uses the default MSW fixtures
  * (tests/mocks/handlers.ts): devices iPhone/Laptop/Smart TV, eeros "Living Room"/second unit,
  * profiles Kids/Guests, network "Home Network".
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
-import { devicesStore, networksStore } from '$stores';
+import { get } from 'svelte/store';
+import { http, HttpResponse } from 'msw';
+import { devicesStore, networksStore, selectedNetworkId } from '$stores';
+import { api } from '$api/client';
+import { server } from '../../../../tests/mocks/server';
+import { shellInventory } from '#lib/components/shell/inventory.js';
 import CommandPalette from './CommandPalette.svelte';
 
 const gotoMock = vi.fn();
@@ -14,7 +19,7 @@ vi.mock('$app/navigation', () => ({
 	goto: (...args: unknown[]) => gotoMock(...args)
 }));
 
-// Eeros/profiles have no dedicated store yet (see CommandPalette.svelte's header comment) - it
+// Eeros/profiles have no app-wide store - the shell's inventory cache (shell/inventory.ts)
 // fetches them directly via the API client. Overriding just those two methods (keeping every
 // other export, incl. `devices`/`networks` that devicesStore/networksStore themselves import)
 // keeps this test deterministic and fast rather than depending on MSW's real fetch timing for an
@@ -79,12 +84,22 @@ async function renderOpen() {
 	await waitFor(() => expect(screen.getByRole('combobox')).toBeInTheDocument());
 	// Wait for the "Loading…" placeholder to clear - devices/eeros/profiles/networks are loaded.
 	await waitFor(() => expect(screen.queryByText(/loading/i)).toBeNull());
+	// The "Loading…" placeholder only covers the (mocked) eeros/profiles. The palette also kicks
+	// off devicesStore/networksStore fetches, and networksStore.fetch() chains a second request
+	// (setPreferred). If a test ends while that is in flight, it outlives MSW's afterAll
+	// server.close(), hits the real network, and its console.error lands during worker teardown
+	// (vitest "EnvironmentTeardownError: Closing rpc while onUserConsoleLog was pending").
+	await waitFor(() => {
+		expect(get(devicesStore).loading).toBe(false);
+		expect(get(networksStore).loading).toBe(false);
+	});
 }
 
 describe('CommandPalette', () => {
 	beforeEach(() => {
 		devicesStore.clear();
 		networksStore.clear();
+		shellInventory.clear();
 		localStorage.clear();
 		gotoMock.mockClear();
 	});
@@ -92,6 +107,19 @@ describe('CommandPalette', () => {
 	it('does not render the dialog when closed', () => {
 		render(CommandPalette, { props: { open: false } });
 		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('does not load eeros or profiles while no network is selected', async () => {
+		server.use(http.get('/api/networks', () => HttpResponse.json([])));
+		vi.mocked(api.eeros.list).mockClear();
+		vi.mocked(api.profiles.list).mockClear();
+
+		await renderOpen();
+
+		expect(get(selectedNetworkId)).toBeNull();
+		expect(api.eeros.list).not.toHaveBeenCalled();
+		expect(api.profiles.list).not.toHaveBeenCalled();
+		expect(get(shellInventory).networkId).toBeNull();
 	});
 
 	it('shows a hint when the query is empty and there are no recents', async () => {
@@ -119,6 +147,19 @@ describe('CommandPalette', () => {
 		// "home" matches the network name.
 		await fireEvent.input(input, { target: { value: 'home' } });
 		await waitFor(() => expect(screen.getByText('Networks')).toBeInTheDocument());
+	});
+
+	it('announces the result count in a polite status region', async () => {
+		await renderOpen();
+		const status = screen.getByRole('status');
+		expect(status).toHaveAttribute('aria-live', 'polite');
+		expect(status).toHaveTextContent('');
+
+		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'lap' } });
+		await waitFor(() => expect(status).toHaveTextContent(/^\d+ results?$/));
+
+		await fireEvent.input(screen.getByRole('combobox'), { target: { value: 'zzzzqqq' } });
+		await waitFor(() => expect(status).toHaveTextContent('No matches'));
 	});
 
 	it('supports ArrowDown/ArrowUp/Home/End navigation and Enter navigates via goto', async () => {
@@ -196,6 +237,65 @@ describe('CommandPalette', () => {
 			// The legacy id isn't in the live store either, so it's dropped like any other stale
 			// entry - proving the component never trusts the persisted href/label.
 			expect(screen.queryByText('Old Label')).toBeNull();
+		});
+	});
+
+	describe('Pages and Settings groups (navigation only)', () => {
+		it('lists every shell destination under Pages, including network sections', async () => {
+			await renderOpen();
+			const input = screen.getByRole('combobox');
+
+			await fireEvent.input(input, { target: { value: 'diagnostics' } });
+			await waitFor(() => expect(screen.getByText('Pages')).toBeInTheDocument());
+			await fireEvent.click(screen.getByText('Diagnostics'));
+			expect(gotoMock).toHaveBeenCalledWith('/network/network-123/diagnostics');
+		});
+
+		it('finds a network section page by its title', async () => {
+			await renderOpen();
+			const input = screen.getByRole('combobox');
+
+			await fireEvent.input(input, { target: { value: 'internet' } });
+			await waitFor(() =>
+				expect(screen.getByText('Network settings › Internet & WAN')).toBeInTheDocument()
+			);
+			await fireEvent.click(screen.getByText('Network settings › Internet & WAN'));
+			expect(gotoMock).toHaveBeenCalledWith('/network/network-123/internet');
+		});
+
+		it.each([
+			['WPA3', '/network/network-123/wifi'],
+			['UPnP', '/network/network-123/internet'],
+			['Port forwarding', '/network/network-123/lan'],
+			['Reservations', '/network/network-123/lan'],
+			['Firmware', '/network/network-123/system'],
+			['Notifications', '/network/network-123/access']
+		])('navigates the "%s" setting to its section', async (name, href) => {
+			await renderOpen();
+			const input = screen.getByRole('combobox');
+
+			await fireEvent.input(input, { target: { value: name } });
+			await waitFor(() => expect(screen.getByText('Settings')).toBeInTheDocument());
+			const option = screen
+				.getAllByRole('option')
+				.find((o) => o.querySelector('.cp-option-label')?.textContent === name);
+			expect(option).toBeDefined();
+			await fireEvent.click(option!);
+
+			expect(gotoMock).toHaveBeenCalledTimes(1);
+			expect(gotoMock).toHaveBeenCalledWith(href);
+		});
+
+		it('matches a setting by keyword and shows its section title', async () => {
+			await renderOpen();
+			const input = screen.getByRole('combobox');
+
+			await fireEvent.input(input, { target: { value: 'passphrase' } });
+			await waitFor(() => expect(screen.getByText('Wi-Fi password')).toBeInTheDocument());
+			expect(screen.getByText('Wi-Fi & security')).toBeInTheDocument();
+
+			await fireEvent.keyDown(input, { key: 'Enter' });
+			expect(gotoMock).toHaveBeenCalledWith('/network/network-123/wifi');
 		});
 	});
 });

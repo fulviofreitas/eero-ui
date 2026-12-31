@@ -1,14 +1,13 @@
 <!--
   VirtualBody
 
-  Virtualized `<tbody>` slotted into DataTable's `body` escape hatch (WP9 § 6.2 Tier 4 - see
-  DataTable.svelte's doc comment "this is the seam WP9 will use"). Only DeviceList uses this, and
+  Virtualized `<tbody>` slotted into DataTable's `body` escape hatch (see DataTable.svelte's
+  doc comment on `body`). Only DeviceList uses this, and
   only above its 60-row threshold - small tables keep DataTable's own `<tbody>` (with
   `animate:flip`), since recycled DOM nodes make a "move" flip animate the wrong row.
 
   Design notes:
-  - `@tanstack/svelte-virtual` (the one new runtime dependency allowed for the whole revamp, § 11
-    Q5 option B) is headless: it decides which row *indices* are in view, this component still
+  - `@tanstack/svelte-virtual` is headless: it decides which row *indices* are in view, this component still
     owns every `<tr>`/`<td>`. That's what lets a real `<table>` keep its native column widths
     instead of degrading to fixed pixel widths per cell.
   - Rows stay in normal table flow (no `position: absolute`/`transform`) - two padding `<tr>`s
@@ -32,7 +31,7 @@
 	import { get } from 'svelte/store';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { createVirtualizer, type VirtualItem } from '@tanstack/svelte-virtual';
-	import type { DataTableColumn } from './DataTable.svelte';
+	import { isActionsColumn, primaryColumnKey, type DataTableColumn } from './DataTable.svelte';
 
 	const DEFAULT_ROW_HEIGHT = 56;
 	const OVERSCAN = 8;
@@ -144,6 +143,8 @@
 		syncFromVirtualizer();
 	});
 
+	const primaryKey = $derived(primaryColumnKey(columns));
+
 	const paddingTop = $derived(virtualItems.length > 0 ? virtualItems[0].start : 0);
 	const paddingBottom = $derived(
 		virtualItems.length > 0 ? totalSize - virtualItems[virtualItems.length - 1].end : 0
@@ -222,7 +223,7 @@
 			onkeydown={onRowClick ? (e) => handleRowKeydown(e, row) : undefined}
 		>
 			{#if selectable}
-				<td class="select-col">
+				<td class="select-col is-check">
 					<input
 						type="checkbox"
 						checked={(selected ?? new Set()).has(getRowId(row))}
@@ -234,6 +235,9 @@
 			{#each columns as col (col.key)}
 				<td
 					data-col={col.key}
+					data-l={col.header}
+					class:is-primary={col.key === primaryKey}
+					class:actions={isActionsColumn(col)}
 					class:align-right={col.align === 'right'}
 					class:align-center={col.align === 'center'}
 				>
@@ -260,6 +264,12 @@
 		border: none;
 	}
 
+	/* List view turns rows into padded flex items; spacers must keep their exact height. */
+	:global(.table-wrap[data-view='list'] .table) tr.virtual-spacer {
+		padding: 0;
+		border: 0;
+	}
+
 	.select-col {
 		width: 40px;
 		text-align: center;
@@ -268,7 +278,6 @@
 	.select-col input {
 		width: 16px;
 		height: 16px;
-		accent-color: var(--color-accent);
 		cursor: pointer;
 	}
 

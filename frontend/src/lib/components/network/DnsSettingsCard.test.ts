@@ -6,16 +6,19 @@
  * the form; still only one PUT per submit.
  *
  * Coverage:
- * - Save is disabled when the form is clean, enabled when servers are dirty + valid, and
- *   disabled again when dirty but invalid.
+ * - A clean form shows no footer (no Discard, no Save, no "No changes" hint); once dirty the
+ *   footer shows Discard changes and Save, with the one "Restarts network" tag beside Save
+ *   (none on the card header or the caching row). Save is enabled when servers are
+ *   dirty + valid, and disabled again when dirty but invalid.
  * - Save is enabled by a caching-only change, even while an in-progress, not-yet-valid
  *   servers edit sits in the form.
  * - Saving requires going through `uiStore.confirm()` - no PUT fires until the confirmation
  *   is actually acknowledged.
  * - A caching-only change sends `{caching}` alone, with no `ipv4`/`ipv6` keys.
  * - A servers-only change sends `{ipv4, ipv6}`, with no `caching` key.
- * - When both changed, ONE request carries both, and the confirm dialog's details mention
- *   two separate DNS writes / more than one restart.
+ * - When both changed, Save is disabled with its reason (never two settings writes in one
+ *   Save), and "Discard changes" resets the form.
+ * - The review dialog receives one current -> new row per changed value.
  * - `changed: false` renders an informational message, not a success toast.
  * - A 422 response renders inline instead of only as a toast.
  */
@@ -27,6 +30,7 @@ import { http, HttpResponse } from 'msw';
 import DnsSettingsCard from './DnsSettingsCard.svelte';
 import { dnsStore, uiStore, confirmDialog } from '$stores';
 import { server } from '../../../../tests/mocks/server';
+import type { DnsSettings } from '$api/types';
 
 const automaticSettings = {
 	ipv4: { mode: 'automatic' as const, servers: [] },
@@ -36,10 +40,10 @@ const automaticSettings = {
 	providers: []
 };
 
-async function renderLoaded(settings: typeof automaticSettings = automaticSettings) {
+async function renderLoaded(settings: DnsSettings = automaticSettings) {
 	server.use(http.get('/api/networks/:networkId/dns', () => HttpResponse.json(settings)));
 	const utils = render(DnsSettingsCard, { props: { networkId: 'network-123' } });
-	await waitFor(() => expect(screen.getByText('ISP DNS (Default)')).toBeInTheDocument());
+	await waitFor(() => expect(screen.getByText('ISP DNS (default)')).toBeInTheDocument());
 	return utils;
 }
 
@@ -49,21 +53,54 @@ describe('DnsSettingsCard', () => {
 		uiStore.closeConfirm();
 	});
 
-	it('disables Save when the form is clean', async () => {
+	it('shows the upstream DNS in automatic mode', async () => {
 		await renderLoaded();
 
-		const saveButton = screen.getByRole('button', { name: /save/i });
-		expect(saveButton).toBeDisabled();
+		expect(screen.getByText('ISP upstream DNS')).toBeInTheDocument();
+		expect(screen.getByText('203.0.113.1')).toBeInTheDocument();
+	});
+
+	it('shows the upstream DNS while custom DNS is on', async () => {
+		await renderLoaded({
+			...automaticSettings,
+			ipv4: { mode: 'custom', servers: ['1.1.1.1', '1.0.0.1'] },
+			parent_ips: ['1.1.1.1', '1.0.0.1']
+		});
+
+		expect(screen.getByText('ISP upstream DNS')).toBeInTheDocument();
+	});
+
+	it('shows no footer while the form is clean', async () => {
+		await renderLoaded();
+
+		expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Discard changes' })).not.toBeInTheDocument();
+		expect(screen.queryByText('No changes')).not.toBeInTheDocument();
+		expect(screen.queryByText('Restarts network')).not.toBeInTheDocument();
+	});
+
+	it('tags only Save "Restarts network" once the form is dirty', async () => {
+		const { container } = await renderLoaded();
+
+		await fireEvent.click(screen.getByLabelText('DNS caching'));
+
+		const save = screen.getByRole('button', { name: 'Save' });
+		expect(screen.getAllByText('Restarts network')).toHaveLength(1);
+		expect(save.parentElement!.textContent).toContain('Restarts network');
+		expect(container.querySelector('.card-header .tag-safety')).toBeNull();
+		const cachingRow = screen.getByLabelText('DNS caching').closest('.setting-row')!;
+		expect(cachingRow.querySelector('.tag-safety')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Discard changes' })).toBeEnabled();
 	});
 
 	it('enables Save once the servers form is dirty and valid, and disables it again when invalid', async () => {
 		await renderLoaded();
 
 		await fireEvent.click(screen.getByLabelText('Custom DNS'));
-		const ipv4Primary = screen.getByLabelText('IPv4 Primary') as HTMLInputElement;
+		const ipv4Primary = screen.getByLabelText('IPv4 primary') as HTMLInputElement;
 		await fireEvent.input(ipv4Primary, { target: { value: '1.1.1.1' } });
 
-		const saveButton = screen.getByRole('button', { name: /save/i });
+		const saveButton = screen.getByRole('button', { name: 'Save' });
 		await waitFor(() => expect(saveButton).not.toBeDisabled());
 
 		await fireEvent.input(ipv4Primary, { target: { value: 'not-an-ip' } });
@@ -76,13 +113,13 @@ describe('DnsSettingsCard', () => {
 		// Start an in-progress, invalid servers edit - this alone must not enable Save, and
 		// must not block the caching-only save below either.
 		await fireEvent.click(screen.getByLabelText('Custom DNS'));
-		await fireEvent.input(screen.getByLabelText('IPv4 Primary'), {
+		await fireEvent.input(screen.getByLabelText('IPv4 primary'), {
 			target: { value: 'not-an-ip' }
 		});
-		const saveButton = screen.getByRole('button', { name: /save/i });
+		const saveButton = screen.getByRole('button', { name: 'Save' });
 		expect(saveButton).toBeDisabled();
 
-		await fireEvent.click(screen.getByLabelText('DNS Caching'));
+		await fireEvent.click(screen.getByLabelText('DNS caching'));
 		await waitFor(() => expect(saveButton).not.toBeDisabled());
 	});
 
@@ -98,11 +135,11 @@ describe('DnsSettingsCard', () => {
 		);
 
 		await fireEvent.click(screen.getByLabelText('Custom DNS'));
-		await fireEvent.input(screen.getByLabelText('IPv4 Primary'), {
+		await fireEvent.input(screen.getByLabelText('IPv4 primary'), {
 			target: { value: '1.1.1.1' }
 		});
 
-		const saveButton = screen.getByRole('button', { name: /save/i });
+		const saveButton = screen.getByRole('button', { name: 'Save' });
 		await waitFor(() => expect(saveButton).not.toBeDisabled());
 		await fireEvent.click(saveButton);
 
@@ -129,9 +166,9 @@ describe('DnsSettingsCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByLabelText('DNS Caching'));
+		await fireEvent.click(screen.getByLabelText('DNS caching'));
 
-		const saveButton = screen.getByRole('button', { name: /save/i });
+		const saveButton = screen.getByRole('button', { name: 'Save' });
 		await waitFor(() => expect(saveButton).not.toBeDisabled());
 		await fireEvent.click(saveButton);
 
@@ -158,11 +195,11 @@ describe('DnsSettingsCard', () => {
 		);
 
 		await fireEvent.click(screen.getByLabelText('Custom DNS'));
-		await fireEvent.input(screen.getByLabelText('IPv4 Primary'), {
+		await fireEvent.input(screen.getByLabelText('IPv4 primary'), {
 			target: { value: '1.1.1.1' }
 		});
 
-		const saveButton = screen.getByRole('button', { name: /save/i });
+		const saveButton = screen.getByRole('button', { name: 'Save' });
 		await waitFor(() => expect(saveButton).not.toBeDisabled());
 		await fireEvent.click(saveButton);
 
@@ -177,51 +214,66 @@ describe('DnsSettingsCard', () => {
 		});
 	});
 
-	it('sends one combined request and warns about two writes when both servers and caching changed', async () => {
+	it('disables Save with a reason when both servers and caching changed, and sends nothing', async () => {
 		await renderLoaded();
 
 		let putCalls = 0;
-		let requestBody: unknown = null;
 		server.use(
-			http.put('/api/networks/:networkId/dns', async ({ request }) => {
+			http.put('/api/networks/:networkId/dns', () => {
 				putCalls++;
-				requestBody = await request.json();
-				return HttpResponse.json({
-					success: true,
-					changed: true,
-					dns: {
-						...automaticSettings,
-						ipv4: { mode: 'custom' as const, servers: ['1.1.1.1'] },
-						caching: false
-					}
-				});
+				return HttpResponse.json({ success: true, changed: true, dns: automaticSettings });
 			})
 		);
 
 		await fireEvent.click(screen.getByLabelText('Custom DNS'));
-		await fireEvent.input(screen.getByLabelText('IPv4 Primary'), {
+		await fireEvent.input(screen.getByLabelText('IPv4 primary'), {
 			target: { value: '1.1.1.1' }
 		});
-		await fireEvent.click(screen.getByLabelText('DNS Caching'));
+		await fireEvent.click(screen.getByLabelText('DNS caching'));
 
-		const saveButton = screen.getByRole('button', { name: /save/i });
+		const saveButton = screen.getByRole('button', { name: 'Save' });
+		await waitFor(() => expect(saveButton).toBeDisabled());
+		expect(
+			screen.getByText('Servers and caching changed: save them one at a time')
+		).toBeInTheDocument();
+		await fireEvent.click(saveButton);
+		expect(get(confirmDialog)).toBeNull();
+		expect(putCalls).toBe(0);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+		expect((screen.getByLabelText('DNS caching') as HTMLInputElement).checked).toBe(true);
+		expect(screen.queryByLabelText('IPv4 primary')).not.toBeInTheDocument();
+	});
+
+	it('passes current -> new rows and the restart consequence to the review dialog', async () => {
+		await renderLoaded();
+
+		await fireEvent.click(screen.getByLabelText('Custom DNS'));
+		await fireEvent.input(screen.getByLabelText('IPv4 primary'), {
+			target: { value: '9.9.9.9' }
+		});
+		const saveButton = screen.getByRole('button', { name: 'Save' });
 		await waitFor(() => expect(saveButton).not.toBeDisabled());
 		await fireEvent.click(saveButton);
 
 		const dialog = get(confirmDialog);
-		expect(dialog).not.toBeNull();
-		expect(dialog?.details?.some((d) => /two separate/i.test(d))).toBe(true);
-		expect(dialog?.details?.some((d) => /more than once/i.test(d))).toBe(true);
+		expect(dialog?.changes).toEqual([
+			{ label: 'DNS mode', current: 'ISP DNS (default)', next: 'Custom DNS' },
+			{ label: 'IPv4 servers', current: 'From your provider', next: '9.9.9.9' },
+			{ label: 'IPv6 servers', current: 'From your provider', next: '' }
+		]);
+		expect(dialog?.details?.some((d) => /for a short time/.test(d))).toBe(true);
+	});
 
-		await dialog!.onConfirm();
+	it('reviews a caching-only change as one On -> Off row', async () => {
+		await renderLoaded();
 
-		// One PUT, carrying both halves.
-		expect(putCalls).toBe(1);
-		expect(requestBody).toEqual({
-			ipv4: { mode: 'custom', servers: ['1.1.1.1'] },
-			ipv6: { mode: 'custom', servers: [] },
-			caching: false
-		});
+		await fireEvent.click(screen.getByLabelText('DNS caching'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+		expect(get(confirmDialog)?.changes).toEqual([
+			{ label: 'DNS caching', current: 'On', next: 'Off' }
+		]);
 	});
 
 	it('fires the PUT only after the confirmation is accepted', async () => {
@@ -243,11 +295,11 @@ describe('DnsSettingsCard', () => {
 		);
 
 		await fireEvent.click(screen.getByLabelText('Custom DNS'));
-		await fireEvent.input(screen.getByLabelText('IPv4 Primary'), {
+		await fireEvent.input(screen.getByLabelText('IPv4 primary'), {
 			target: { value: '1.1.1.1' }
 		});
 
-		const saveButton = screen.getByRole('button', { name: /save/i });
+		const saveButton = screen.getByRole('button', { name: 'Save' });
 		await waitFor(() => expect(saveButton).not.toBeDisabled());
 		await fireEvent.click(saveButton);
 
@@ -273,11 +325,11 @@ describe('DnsSettingsCard', () => {
 		);
 
 		await fireEvent.click(screen.getByLabelText('Custom DNS'));
-		await fireEvent.input(screen.getByLabelText('IPv4 Primary'), {
+		await fireEvent.input(screen.getByLabelText('IPv4 primary'), {
 			target: { value: '1.1.1.1' }
 		});
 
-		const saveButton = screen.getByRole('button', { name: /save/i });
+		const saveButton = screen.getByRole('button', { name: 'Save' });
 		await waitFor(() => expect(saveButton).not.toBeDisabled());
 		await fireEvent.click(saveButton);
 
@@ -307,11 +359,11 @@ describe('DnsSettingsCard', () => {
 		);
 
 		await fireEvent.click(screen.getByLabelText('Custom DNS'));
-		await fireEvent.input(screen.getByLabelText('IPv4 Primary'), {
+		await fireEvent.input(screen.getByLabelText('IPv4 primary'), {
 			target: { value: '1.1.1.1' }
 		});
 
-		const saveButton = screen.getByRole('button', { name: /save/i });
+		const saveButton = screen.getByRole('button', { name: 'Save' });
 		await waitFor(() => expect(saveButton).not.toBeDisabled());
 		await fireEvent.click(saveButton);
 

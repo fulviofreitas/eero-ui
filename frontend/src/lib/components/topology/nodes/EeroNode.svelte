@@ -17,6 +17,8 @@
 			deviceCount?: number;
 			model?: string;
 			wired?: boolean;
+			backhaulType?: 'wired' | 'wireless' | 'unknown';
+			upstreamUnknown?: boolean;
 			ipAddress?: string;
 			detailLevel?: NodeDetailLevel;
 			layoutType?: LayoutType;
@@ -55,15 +57,21 @@
 		<div class="node-header">
 			<span class="node-icon"><Icon name="eeros" size={16} /></span>
 			<span class="node-label">{data.label}</span>
+			<!-- The status dot and border are visual only; name the status for screen readers. -->
+			<span class="sr-only">{statusClass === 'online' ? 'Online' : 'Offline'}</span>
 		</div>
 
 		{#if data.ipAddress}
 			<div class="node-ip">{data.ipAddress}</div>
 		{/if}
 
+		{#if data.upstreamUnknown}
+			<div class="node-upstream">Upstream unknown</div>
+		{/if}
+
 		{#if detailLevel !== 'minimal'}
 			<div class="node-info">
-				<span class="status-dot {statusClass}"></span>
+				<span class="status-dot {statusClass}" aria-hidden="true"></span>
 				<span class="model-text">{data.model || 'eero'}</span>
 			</div>
 
@@ -80,9 +88,14 @@
 						{getMeshQualityBars(data.meshQuality)}
 					</span>
 				{/if}
-				<span class="metric connection-type">
-					<Icon name={data.wired ? 'ethernet' : 'wifi'} size={12} />
-				</span>
+				{#if data.backhaulType === 'wired' || data.backhaulType === 'wireless'}
+					<span class="metric connection-type">
+						<Icon name={data.backhaulType === 'wired' ? 'ethernet' : 'wifi'} size={12} />
+						<span class="sr-only">
+							{data.backhaulType === 'wired' ? 'Wired' : 'Wireless'} backhaul
+						</span>
+					</span>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -126,9 +139,10 @@
 		border-color: var(--color-success);
 	}
 
+	/* Offline: dashed border as a cue that is not colour alone; no opacity on text. */
 	.eero-node.offline {
 		border-color: var(--color-danger);
-		opacity: 0.7;
+		border-style: dashed;
 	}
 
 	.node-content {
@@ -149,7 +163,7 @@
 	}
 
 	.node-label {
-		font-weight: 600;
+		font-weight: var(--weight-semibold);
 		color: var(--color-text-primary);
 		font-size: var(--text-xs);
 		white-space: nowrap;
@@ -183,7 +197,7 @@
 
 	.model-text {
 		font-size: var(--text-xs);
-		color: var(--color-text-muted);
+		color: var(--color-text-secondary);
 	}
 
 	.node-metrics {
@@ -218,13 +232,20 @@
 		color: var(--color-danger);
 	}
 	.mesh-quality.unknown {
-		color: var(--color-text-muted);
+		color: var(--color-text-secondary);
 	}
 
 	.node-ip {
 		font-size: var(--text-xs);
 		font-family: var(--font-mono);
-		color: var(--color-text-muted);
+		color: var(--color-text-secondary);
+		text-align: center;
+	}
+
+	.node-upstream {
+		margin-top: var(--space-1);
+		font-size: var(--text-xs);
+		color: var(--color-text-secondary);
 		text-align: center;
 	}
 

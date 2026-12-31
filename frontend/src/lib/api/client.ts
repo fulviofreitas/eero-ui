@@ -5,6 +5,8 @@
  */
 
 import type { ApiError, ApiErrorType } from './types';
+import { transformMetricsResponse } from './metrics';
+import { wanWindow } from '#lib/utils/wan-throughput.js';
 
 // Base URL for API requests (proxied in development)
 const API_BASE = '/api';
@@ -13,7 +15,7 @@ const API_BASE = '/api';
 const REQUEST_TIMEOUT = 30000;
 
 // Maximum retries for transient failures - GET requests only. Writes always
-// pass `retries: 0` explicitly (plan § 5: "no automatic retry" on any write
+// pass `retries: 0` explicitly ("no automatic retry" on any write
 // that is not in the SDK's verified-write allowlist, and retrying a verified
 // write blindly on a timeout is just as unsafe - a POST that succeeded but
 // timed out on the response must never be silently replayed).
@@ -103,10 +105,20 @@ interface RequestConfig {
 }
 
 /**
- * Build URL with query parameters
+ * Build a same-origin `/api/...` URL with query parameters.
+ *
+ * Paths are built from fixed templates plus ids, so they are never meant to leave the
+ * backend proxy. The resolved URL is still checked after normalisation (which folds `..`
+ * segments and would honour a scheme or `//host` prefix): anything that is not on this
+ * page's origin, under `/api/`, is refused before a request is made.
  */
-function buildUrl(path: string, params?: Record<string, string | number | boolean>): string {
-	const url = new URL(path, window.location.origin);
+export function buildUrl(path: string, params?: Record<string, string | number | boolean>): string {
+	const origin = window.location.origin;
+	const url = new URL(path, origin);
+
+	if (url.origin !== origin || !url.pathname.startsWith(`${API_BASE}/`)) {
+		throw new Error(`Refusing to request a URL outside ${API_BASE}: ${path}`);
+	}
 
 	if (params) {
 		Object.entries(params).forEach(([key, value]) => {
@@ -122,7 +134,7 @@ function buildUrl(path: string, params?: Record<string, string | number | boolea
 /**
  * Parse error response from API.
  *
- * The backend's error body is `{detail, type?, error_code?}` (plan § 3.4).
+ * The backend's error body is `{detail, type?, error_code?}`.
  * `type` distinguishes premium-gating (`premium_required`), a
  * network-right-now gap (`feature_unavailable`), and the experimental-writes
  * flag being off (`experimental_disabled`) from a plain failure, so the UI
@@ -162,7 +174,7 @@ async function parseError(response: Response): Promise<ApiError> {
 /**
  * Core fetch wrapper with error handling
  */
-async function fetchWithHandling<T>(path: string, config: RequestConfig = {}): Promise<T> {
+export async function fetchWithHandling<T>(path: string, config: RequestConfig = {}): Promise<T> {
 	const {
 		method = 'GET',
 		body,
@@ -170,7 +182,7 @@ async function fetchWithHandling<T>(path: string, config: RequestConfig = {}): P
 		headers = {},
 		timeout = REQUEST_TIMEOUT,
 		// Reads keep the existing 5xx retry; writes default to zero retries
-		// even if a caller forgets to pass `retries: 0` explicitly (plan § 5)
+		// even if a caller forgets to pass `retries: 0` explicitly
 		// - a POST/PUT/PATCH/DELETE that timed out on the *response* may have
 		// already applied, so blindly replaying it is unsafe regardless of
 		// whether the SDK call it maps to is on the verified-write allowlist.
@@ -265,37 +277,29 @@ async function fetchWithHandling<T>(path: string, config: RequestConfig = {}): P
 // ============================================
 
 export const api = {
-	virtualization: {
-		get: (networkId: string) =>
-			fetchWithHandling<import('./types').VirtualizationSnapshot>(
-				`/networks/${networkId}/virtualization`
-			),
-		connection: (networkId: string) =>
-			fetchWithHandling<import('./types').VirtualizationConnection>(
-				`/networks/${networkId}/virtualization/connection`
-			),
-		saveConnection: (
-			networkId: string,
-			connection: import('./types').VirtualizationConnectionUpdate
-		) =>
-			fetchWithHandling<import('./types').VirtualizationConnection>(
-				`/networks/${networkId}/virtualization/connection`,
-				{
-					method: 'PUT',
-					body: connection,
-					retries: 0
-				}
-			),
-		refresh: (networkId: string, force = true) =>
-			fetchWithHandling<import('./types').VirtualizationSnapshot>(
-				`/networks/${networkId}/virtualization/refresh`,
-				{
-					method: 'POST',
-					body: { force },
-					retries: 0,
-					timeout: 65000
-				}
-			)
+	plugins: { list: () => fetchWithHandling<{ id: string }[]>('/plugins', { retries: 0 }) },
+	mqtt: {
+		get: () => fetchWithHandling<import('./types').MQTTStatus>('/mqtt', { retries: 0 }),
+		update: (settings: import('./types').MQTTSettingsUpdate) =>
+			fetchWithHandling<import('./types').MQTTStatus>('/mqtt', {
+				method: 'PUT',
+				body: settings,
+				retries: 0
+			})
+	},
+	discovery: {
+		get: () => fetchWithHandling<import('./types').DiscoveryResponse>('/discovery', { retries: 0 })
+	},
+	switches: {
+		list: () => fetchWithHandling<import('./types').SwitchSnapshot[]>('/switches', { retries: 0 }),
+		getSettings: () =>
+			fetchWithHandling<import('./types').SwitchSettings>('/switches/settings', { retries: 0 }),
+		saveSettings: (networkId: string, body: import('./types').SwitchSettingsUpdate) =>
+			fetchWithHandling<import('./types').SwitchSettings>('/switches/settings', {
+				method: 'PUT',
+				params: { network_id: networkId },
+				body
+			})
 	},
 	// Health
 	health: () => fetchWithHandling<import('./types').HealthStatus>('/health'),
@@ -345,8 +349,8 @@ export const api = {
 
 		/**
 		 * Starts a speed test. Returns as soon as the eero cloud accepts the
-		 * request (202) - the result is not in this response (plan decision
-		 * 4). Poll `speedTestHistory` for the result.
+		 * request (202) - the result is not in this response. Poll `speedTestHistory` for the
+		 * result.
 		 */
 		speedTest: (networkId: string) =>
 			fetchWithHandling<import('./types').SpeedTestStartResponse>(
@@ -355,7 +359,7 @@ export const api = {
 			),
 
 		/**
-		 * Past speed-test results, newest first (plan § 7 WP6, deliverable 1).
+		 * Past speed-test results, newest first.
 		 * `limit` defaults to 1 to preserve `runSpeedTest`'s polling behaviour
 		 * (`stores/networks.ts`); the history card passes an explicit 10/25/50.
 		 */
@@ -383,7 +387,7 @@ export const api = {
 			fetchWithHandling<import('./types').GuestNetworkStatus>(`/networks/${networkId}/guest`),
 
 		/**
-		 * Set the guest network password (plan § 7 WP6, deliverable 2). Verified
+		 * Set the guest network password. Verified
 		 * write; disconnects guest clients while it takes effect. Never a
 		 * password ever appears in the response - only `has_password`.
 		 */
@@ -400,7 +404,7 @@ export const api = {
 				{ method: 'DELETE', retries: 0 }
 			),
 
-		/** Channel/neighbour scan result (plan § 7 WP6, deliverable 6). Verified read. */
+		/** Channel/neighbour scan result. Verified read. */
 		getScan: (networkId: string) =>
 			fetchWithHandling<import('./types').NetworkScanResponse>(`/networks/${networkId}/scan`),
 
@@ -424,7 +428,7 @@ export const api = {
 		/**
 		 * Per-network entitlements, premium status and the
 		 * `EERO_DASHBOARD_EXPERIMENTAL_WRITES` flag - one call gates every
-		 * premium and unverified-write control in the UI (plan § 7 WP6).
+		 * premium and unverified-write control in the UI.
 		 */
 		getEntitlements: (networkId: string) =>
 			fetchWithHandling<import('./types').NetworkEntitlements>(
@@ -432,7 +436,7 @@ export const api = {
 			),
 
 		/**
-		 * Network-level insights time series (plan § 7 WP6, deliverable 6).
+		 * Network-level insights time series.
 		 * Premium-gated - a 402 surfaces as `ApiClientError.type ===
 		 * 'premium_required'`.
 		 */
@@ -455,7 +459,7 @@ export const api = {
 			}),
 
 		/**
-		 * Network-level data usage (plan § 7 WP6, deliverable 7). Premium-gated.
+		 * Network-level data usage. Premium-gated.
 		 */
 		getDataUsage: (
 			networkId: string,
@@ -475,7 +479,7 @@ export const api = {
 				}
 			}),
 
-		/** Data-usage breakdown (plan § 7 WP6, deliverable 7). Premium-gated. */
+		/** Data-usage breakdown. Premium-gated. */
 		getDataUsageBreakdown: (
 			networkId: string,
 			params: {
@@ -499,7 +503,7 @@ export const api = {
 
 		/**
 		 * Per-device data usage across the whole network - top-N table on the
-		 * network Overview data-usage card (plan § 7 WP6, deliverable 7).
+		 * network Overview data-usage card.
 		 * Premium-gated.
 		 */
 		getDevicesDataUsage: (
@@ -617,8 +621,8 @@ export const api = {
 			),
 
 		/**
-		 * The network's app events, most recent first (plan § 7 WP6,
-		 * deliverable 8). Verified read - paginate older pages by passing the
+		 * The network's app events, most recent first. Verified read - paginate older pages by
+		 * passing the
 		 * last event's timestamp as the cursor.
 		 */
 		getEvents: (networkId: string, params: { pageSize?: number; timestamp?: string } = {}) =>
@@ -630,7 +634,7 @@ export const api = {
 			}),
 
 		/**
-		 * Wi-Fi channel utilisation series (plan § 7 WP6, deliverable 8).
+		 * Wi-Fi channel utilisation series.
 		 * Verified read; not cached server-side. `eeroId` is the eero's
 		 * numeric backend id (distinct from its opaque `id`/`url` string).
 		 */
@@ -658,24 +662,24 @@ export const api = {
 			),
 
 		/**
-		 * The current user's permissions and role on the network (plan § 7 WP6,
-		 * deliverable 10). Verified read; fails soft server-side to
+		 * The current user's permissions and role on the network. Verified read; fails soft
+		 * server-side to
 		 * `partial: true` on a 403.
 		 */
 		getPermissions: (networkId: string) =>
 			fetchWithHandling<import('./types').NetworkPermissions>(`/networks/${networkId}/permissions`),
 
-		/** The network's members (plan § 7 WP6, deliverable 10). Verified read; fails soft to `partial: true`. */
+		/** The network's members. Verified read; fails soft to `partial: true`. */
 		getMembers: (networkId: string) =>
 			fetchWithHandling<import('./types').NetworkMembersResponse>(`/networks/${networkId}/members`),
 
-		/** The network's pending invites (plan § 7 WP6, deliverable 10). Verified read; fails soft to `partial: true`. */
+		/** The network's pending invites. Verified read; fails soft to `partial: true`. */
 		getInvites: (networkId: string) =>
 			fetchWithHandling<import('./types').NetworkInvitesResponse>(`/networks/${networkId}/invites`),
 
 		/**
-		 * Backup-internet (cellular failover) status, usage and events (plan §
-		 * 7 WP6, deliverable 11). Plus-gated; each field fails soft to `null`
+		 * Backup-internet (cellular failover) status, usage and events. Plus-gated; each field
+		 * fails soft to `null`
 		 * server-side.
 		 */
 		getBackupInternet: (networkId: string) =>
@@ -683,7 +687,7 @@ export const api = {
 				`/networks/${networkId}/backup-internet`
 			),
 
-		/** Configured backup Wi-Fi access points (plan § 7 WP6, deliverable 11). Verified read. */
+		/** Configured backup Wi-Fi access points. Verified read. */
 		getBackupAccessPoints: (networkId: string) =>
 			fetchWithHandling<import('./types').BackupAccessPointsResponse>(
 				`/networks/${networkId}/backup-access-points`
@@ -691,8 +695,8 @@ export const api = {
 
 		/**
 		 * Combined security settings: WPA3, band steering, UPnP, IPv6,
-		 * per-band WPA3, fast transition, SQM, Thread and pending updates
-		 * (plan § 7 WP6, deliverable 12). Read-only; each field fails soft to
+		 * per-band WPA3, fast transition, SQM, Thread and pending updates.
+		 * Read-only; each field fails soft to
 		 * `null` server-side.
 		 */
 		getSecurity: (networkId: string) =>
@@ -700,12 +704,12 @@ export const api = {
 				`/networks/${networkId}/security`
 			),
 
-		/** Configured subnets (plan § 7 WP6, deliverable 12). Verified read. */
+		/** Configured subnets. Verified read. */
 		getSubnets: (networkId: string) =>
 			fetchWithHandling<import('./types').NetworkSubnetsResponse>(`/networks/${networkId}/subnets`),
 
 		/**
-		 * Multi-static-IP WAN configuration (plan § 7 WP6, deliverable 12).
+		 * Multi-static-IP WAN configuration.
 		 * `configured: false` means the feature is absent on this network, not
 		 * an error - the backend never propagates the underlying 404.
 		 */
@@ -715,8 +719,8 @@ export const api = {
 			),
 
 		/**
-		 * DHCP, connection mode, power saving and DDNS (plan § 7 WP6,
-		 * deliverable 12). Read from the network envelope server-side - no
+		 * DHCP, connection mode, power saving and DDNS. Read from the network envelope server-side
+		 * - no
 		 * dedicated SDK getter exists for this combination.
 		 */
 		getAdvanced: (networkId: string) =>
@@ -725,8 +729,8 @@ export const api = {
 			),
 
 		/**
-		 * Notification settings and the unread flag (plan § 7 WP6, deliverable
-		 * 13). Verified reads; each source fails soft server-side.
+		 * Notification settings and the unread flag. Verified reads; each source fails soft
+		 * server-side.
 		 */
 		getNotifications: (networkId: string) =>
 			fetchWithHandling<import('./types').NetworkNotificationsResponse>(
@@ -734,8 +738,8 @@ export const api = {
 			),
 
 		/**
-		 * Notification history, most recent first (plan § 7 WP6, deliverable
-		 * 13). Verified read; paginate older pages by passing the last
+		 * Notification history, most recent first. Verified read; paginate older pages by passing
+		 * the last
 		 * entry's own timestamp field as the cursor.
 		 */
 		getNotificationHistory: (networkId: string, params: { timestamp?: string } = {}) =>
@@ -749,8 +753,8 @@ export const api = {
 			),
 
 		/**
-		 * Update the network's notification settings (plan § 7 WP7, family
-		 * 3). Unverified write - gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`,
+		 * Update the network's notification settings. Unverified write - gated on
+		 * `EERO_DASHBOARD_EXPERIMENTAL_WRITES`,
 		 * 403 `experimental_disabled` when off. Never retried. The caller
 		 * always sends the full settings map, read-first from the store.
 		 */
@@ -760,7 +764,7 @@ export const api = {
 				{ method: 'PUT', body: { settings }, retries: 0 }
 			),
 
-		/** Mark the network's notifications read (plan § 7 WP7, family 3). Unverified write. */
+		/** Mark the network's notifications read. Unverified write. */
 		markNotificationsRead: (networkId: string) =>
 			fetchWithHandling<{ success: boolean }>(`/networks/${networkId}/notifications/mark-read`, {
 				method: 'POST',
@@ -768,7 +772,7 @@ export const api = {
 			}),
 
 		/**
-		 * Enable/disable dynamic DNS (plan § 7 WP7, family 4). Unverified
+		 * Enable/disable dynamic DNS. Unverified
 		 * write, read-first with a skip-when-unchanged no-op guard
 		 * server-side (`changed: false`). Never retried.
 		 */
@@ -780,8 +784,8 @@ export const api = {
 			}),
 
 		/**
-		 * Enable/disable backup internet (cellular failover) (plan § 7 WP7,
-		 * family 11). Unverified write, Plus-gated, read-first with a
+		 * Enable/disable backup internet (cellular failover). Unverified write, Plus-gated,
+		 * read-first with a
 		 * skip-when-unchanged no-op guard server-side. Never retried.
 		 */
 		updateBackupInternet: (networkId: string, enabled: boolean) =>
@@ -791,7 +795,7 @@ export const api = {
 			),
 
 		/**
-		 * Create an invite for the network (plan § 7 WP7, family 2).
+		 * Create an invite for the network.
 		 * Unverified write - the response deliberately carries no id or
 		 * join-credential URL; re-list `getInvites` to discover the new
 		 * invite. Never retried.
@@ -803,14 +807,14 @@ export const api = {
 				retries: 0
 			}),
 
-		/** Rename a pending invite (plan § 7 WP7, family 2). Unverified write. */
+		/** Rename a pending invite. Unverified write. */
 		updateInvite: (networkId: string, inviteId: string, nickname: string) =>
 			fetchWithHandling<import('./types').NetworkInvite>(
 				`/networks/${networkId}/invites/${inviteId}`,
 				{ method: 'PUT', body: { nickname }, retries: 0 }
 			),
 
-		/** Cancel a pending invite (plan § 7 WP7, family 2). Unverified write. */
+		/** Cancel a pending invite. Unverified write. */
 		deleteInvite: (networkId: string, inviteId: string) =>
 			fetchWithHandling<{ success: boolean }>(`/networks/${networkId}/invites/${inviteId}`, {
 				method: 'DELETE',
@@ -818,8 +822,8 @@ export const api = {
 			}),
 
 		/**
-		 * Cancel every pending admin-promotion invite for the network (plan
-		 * § 7 WP7, family 2). Unverified write; network-scoped, no member id
+		 * Cancel every pending admin-promotion invite for the network. Unverified write;
+		 * network-scoped, no member id
 		 * required. Never retried.
 		 */
 		cancelPendingAdmin: (networkId: string) =>
@@ -829,7 +833,7 @@ export const api = {
 			}),
 
 		/**
-		 * Add a backup Wi-Fi access point (plan § 7 WP7, family 5). Unverified
+		 * Add a backup Wi-Fi access point. Unverified
 		 * write - the password is never echoed back in the response. Never
 		 * retried.
 		 */
@@ -843,7 +847,7 @@ export const api = {
 			),
 
 		/**
-		 * Update a backup Wi-Fi access point (plan § 7 WP7, family 5).
+		 * Update a backup Wi-Fi access point.
 		 * Unverified write - the password is never echoed back. Never retried.
 		 */
 		updateBackupAccessPoint: (
@@ -856,7 +860,7 @@ export const api = {
 				{ method: 'PUT', body, retries: 0 }
 			),
 
-		/** Delete a backup Wi-Fi access point (plan § 7 WP7, family 5). Unverified write. */
+		/** Delete a backup Wi-Fi access point. Unverified write. */
 		deleteBackupAccessPoint: (networkId: string, apId: string) =>
 			fetchWithHandling<{ success: boolean }>(
 				`/networks/${networkId}/backup-access-points/${apId}`,
@@ -864,7 +868,7 @@ export const api = {
 			),
 
 		/**
-		 * Reorder backup Wi-Fi access points (plan § 7 WP7, family 5).
+		 * Reorder backup Wi-Fi access points.
 		 * Unverified write. `order` is the full list of access-point ids in
 		 * the desired priority order. Never retried.
 		 */
@@ -876,8 +880,7 @@ export const api = {
 			}),
 
 		/**
-		 * Start backup-SSID discovery and return the result (plan § 7 WP7,
-		 * family 5). Unverified write. Never retried.
+		 * Start backup-SSID discovery and return the result. Unverified write. Never retried.
 		 */
 		discoverBackupSsids: (networkId: string) =>
 			fetchWithHandling<import('./types').BackupSsidDiscoveryResponse>(
@@ -886,7 +889,7 @@ export const api = {
 			),
 
 		/**
-		 * Run a backup-connectivity check (plan § 7 WP7, family 5). Unverified
+		 * Run a backup-connectivity check. Unverified
 		 * write. Never retried.
 		 */
 		backupConnectivityCheck: (networkId: string) =>
@@ -896,8 +899,8 @@ export const api = {
 			),
 
 		/**
-		 * Enable/disable Thread, optionally toggling credential syncing (plan
-		 * § 7 WP7, family 7). Unverified write - the SDK's own docstring says
+		 * Enable/disable Thread, optionally toggling credential syncing. Unverified write - the
+		 * SDK's own docstring says
 		 * this "has not been confirmed against a live network". Read-first
 		 * with a skip-when-unchanged no-op guard server-side (`changed: false`).
 		 * Never retried.
@@ -915,8 +918,8 @@ export const api = {
 			}),
 
 		/**
-		 * Regenerate the network's Thread credentials (plan § 7 WP7, family
-		 * 7). Unverified write - no no-op guard is possible, regenerating is
+		 * Regenerate the network's Thread credentials. Unverified write - no no-op guard is
+		 * possible, regenerating is
 		 * inherently a change. The response never echoes the new Thread
 		 * key/dataset/PSKc. Never retried.
 		 */
@@ -926,11 +929,11 @@ export const api = {
 				retries: 0
 			}),
 
-		/** The network's configured port forwards (plan § 7 WP7, family 8). Verified read. */
+		/** The network's configured port forwards. Verified read. */
 		getForwards: (networkId: string) =>
 			fetchWithHandling<import('./types').ForwardsResponse>(`/networks/${networkId}/forwards`),
 
-		/** Create a port forward (plan § 7 WP7, family 8). Unverified write. Never retried. */
+		/** Create a port forward. Unverified write. Never retried. */
 		createForward: (networkId: string, body: import('./types').ForwardCreateRequest) =>
 			fetchWithHandling<import('./types').ForwardSummary>(`/networks/${networkId}/forwards`, {
 				method: 'POST',
@@ -938,7 +941,7 @@ export const api = {
 				retries: 0
 			}),
 
-		/** Update a port forward (plan § 7 WP7, family 8). Unverified write. Never retried. */
+		/** Update a port forward. Unverified write. Never retried. */
 		updateForward: (
 			networkId: string,
 			forwardId: string,
@@ -949,27 +952,27 @@ export const api = {
 				{ method: 'PUT', body, retries: 0 }
 			),
 
-		/** Delete a port forward (plan § 7 WP7, family 8). Unverified write. Never retried. */
+		/** Delete a port forward. Unverified write. Never retried. */
 		deleteForward: (networkId: string, forwardId: string) =>
 			fetchWithHandling<{ success: boolean }>(`/networks/${networkId}/forwards/${forwardId}`, {
 				method: 'DELETE',
 				retries: 0
 			}),
 
-		/** The network's configured DHCP reservations (plan § 7 WP7, family 8). Verified read. */
+		/** The network's configured DHCP reservations. Verified read. */
 		getReservations: (networkId: string) =>
 			fetchWithHandling<import('./types').ReservationsResponse>(
 				`/networks/${networkId}/reservations`
 			),
 
-		/** Create a DHCP reservation (plan § 7 WP7, family 8). Unverified write. Never retried. */
+		/** Create a DHCP reservation. Unverified write. Never retried. */
 		createReservation: (networkId: string, body: import('./types').ReservationCreateRequest) =>
 			fetchWithHandling<import('./types').ReservationSummary>(
 				`/networks/${networkId}/reservations`,
 				{ method: 'POST', body, retries: 0 }
 			),
 
-		/** Update a DHCP reservation (plan § 7 WP7, family 8). Unverified write. Never retried. */
+		/** Update a DHCP reservation. Unverified write. Never retried. */
 		updateReservation: (
 			networkId: string,
 			reservationId: string,
@@ -981,8 +984,8 @@ export const api = {
 			),
 
 		/**
-		 * Delete a DHCP reservation, optionally also deleting its forwards
-		 * (plan § 7 WP7, family 8). Unverified write. Never retried.
+		 * Delete a DHCP reservation, optionally also deleting its forwards.
+		 * Unverified write. Never retried.
 		 */
 		deleteReservation: (networkId: string, reservationId: string, deleteForwards?: boolean) =>
 			fetchWithHandling<{ success: boolean }>(
@@ -995,8 +998,8 @@ export const api = {
 			),
 
 		/**
-		 * The network's advanced content-filter allow/block lists (plan §
-		 * 7 WP7, family 10). Premium-gated (Plus/Secure); verified read.
+		 * The network's advanced content-filter allow/block lists. Premium-gated (Plus/Secure);
+		 * verified read.
 		 */
 		getContentFilter: (networkId: string) =>
 			fetchWithHandling<import('./types').ContentFilterResponse>(
@@ -1004,8 +1007,8 @@ export const api = {
 			),
 
 		/**
-		 * Add a domain to the network-wide allow list. Unverified write
-		 * (plan § 5), premium-gated. Never retried.
+		 * Add a domain to the network-wide allow list. Unverified write,
+		 * premium-gated. Never retried.
 		 */
 		allowDomain: (networkId: string, domain: string, addCname?: boolean) =>
 			fetchWithHandling<import('./types').ContentFilterResponse>(
@@ -1019,7 +1022,7 @@ export const api = {
 
 		/**
 		 * Remove a domain from the network-wide allow list. Unverified
-		 * write (plan § 5), premium-gated. Never retried.
+		 * write, premium-gated. Never retried.
 		 */
 		unallowDomain: (networkId: string, domain: string) =>
 			fetchWithHandling<import('./types').ContentFilterResponse>(
@@ -1028,8 +1031,8 @@ export const api = {
 			),
 
 		/**
-		 * Add a domain to the network-wide block list. Unverified write
-		 * (plan § 5), premium-gated. Never retried.
+		 * Add a domain to the network-wide block list. Unverified write,
+		 * premium-gated. Never retried.
 		 */
 		blockDomain: (networkId: string, domain: string) =>
 			fetchWithHandling<import('./types').ContentFilterResponse>(
@@ -1039,7 +1042,7 @@ export const api = {
 
 		/**
 		 * Remove a domain from the network-wide block list. Unverified
-		 * write (plan § 5), premium-gated. Never retried.
+		 * write, premium-gated. Never retried.
 		 */
 		unblockDomain: (networkId: string, domain: string) =>
 			fetchWithHandling<import('./types').ContentFilterResponse>(
@@ -1049,7 +1052,7 @@ export const api = {
 
 		/**
 		 * Add a domain to the allow list for specific profiles. Unverified
-		 * write (plan § 5), premium-gated. Never retried.
+		 * write, premium-gated. Never retried.
 		 */
 		allowDomainForProfiles: (networkId: string, body: import('./types').DomainForProfilesRequest) =>
 			fetchWithHandling<{ success: boolean }>(
@@ -1059,7 +1062,7 @@ export const api = {
 
 		/**
 		 * Remove a domain from the allow list for specific profiles.
-		 * Unverified write (plan § 5), premium-gated. Never retried.
+		 * Unverified write, premium-gated. Never retried.
 		 */
 		unallowDomainForProfiles: (
 			networkId: string,
@@ -1072,7 +1075,7 @@ export const api = {
 
 		/**
 		 * Add a domain to the block list for specific profiles. Unverified
-		 * write (plan § 5), premium-gated. Never retried.
+		 * write, premium-gated. Never retried.
 		 */
 		blockDomainForProfiles: (
 			networkId: string,
@@ -1085,7 +1088,7 @@ export const api = {
 
 		/**
 		 * Remove a domain from the block list for specific profiles.
-		 * Unverified write (plan § 5), premium-gated. Never retried.
+		 * Unverified write, premium-gated. Never retried.
 		 */
 		unblockDomainForProfiles: (
 			networkId: string,
@@ -1097,14 +1100,17 @@ export const api = {
 			),
 
 		// ----------------------------------------------------------------
-		// WP8: settings-class write controls (plan § 5, § 7 WP8). Every
+		// Settings-class write controls. Every
 		// one of these is treated as rebooting the whole mesh and is
 		// gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES` server-side (403
 		// `experimental_disabled` when off). Never retried - a retried
 		// mesh-reboot write could double-apply.
 		// ----------------------------------------------------------------
 
-		/** Enable/disable SQM (Smart Queue Management). Settings-class write. */
+		/**
+		 * Enable/disable SQM (Smart Queue Management). Verified upstream
+		 * (eero-api 8.4.3), no longer experimental-gated; still reboot-class.
+		 */
 		setSqm: (networkId: string, enabled: boolean) =>
 			fetchWithHandling<import('./types').SqmUpdateResponse>(`/networks/${networkId}/sqm`, {
 				method: 'PUT',
@@ -1306,8 +1312,8 @@ export const api = {
 			}),
 
 		/**
-		 * Set the network's Wi-Fi password. Not settings-class by § 5's own
-		 * table, but treated with the same danger-dialog contract - it
+		 * Set the network's Wi-Fi password. Not a settings-class write, but
+		 * treated with the same danger-dialog contract - it
 		 * disconnects every client while it takes effect. Never logged,
 		 * never echoed back.
 		 */
@@ -1336,12 +1342,14 @@ export const api = {
 				connectedOnly?: boolean;
 				profileId?: string;
 				deviceIds?: string[];
+				networkId?: string;
 			} = {}
 		) =>
 			fetchWithHandling<import('./types').DeviceSummary[]>('/devices', {
 				params: {
 					refresh: options.refresh ?? false,
 					connected_only: options.connectedOnly ?? false,
+					...(options.networkId && { network_id: options.networkId }),
 					...(options.profileId && { profile_id: options.profileId }),
 					...(options.deviceIds && { device_ids: options.deviceIds.join(',') })
 				}
@@ -1353,7 +1361,7 @@ export const api = {
 			}),
 
 		/**
-		 * Unverified (plan § 5): the backend resolves the device's MAC
+		 * Unverified: the backend resolves the device's MAC
 		 * server-side before posting to the blacklist, and returns 422 when
 		 * the device has no known MAC to block by.
 		 */
@@ -1363,14 +1371,14 @@ export const api = {
 				retries: 0
 			}),
 
-		/** Verified (plan § 5) - safe for the optimistic pattern. */
+		/** Verified - safe for the optimistic pattern. */
 		unblock: (deviceId: string) =>
 			fetchWithHandling<import('./types').DeviceAction>(`/devices/${deviceId}/unblock`, {
 				method: 'POST',
 				retries: 0
 			}),
 
-		/** Verified (plan § 5) - safe for the optimistic pattern. */
+		/** Verified - safe for the optimistic pattern. */
 		setNickname: (deviceId: string, nickname: string) =>
 			fetchWithHandling<import('./types').DeviceAction>(`/devices/${deviceId}/nickname`, {
 				method: 'PUT',
@@ -1379,7 +1387,7 @@ export const api = {
 			}),
 
 		/**
-		 * Set a device's type (plan § 7 WP6, deliverable 4). Verified write -
+		 * Set a device's type. Verified write -
 		 * safe for the optimistic pattern. `deviceType` must match
 		 * `^[a-z0-9_]{1,40}$` (enforced again server-side).
 		 */
@@ -1391,8 +1399,8 @@ export const api = {
 			}),
 
 		/**
-		 * Deny/allow a single device's secondary-WAN access
-		 * (phase-6.0-revamp.md § 5, § 7 WP8, family 10). Settings-class by
+		 * Deny/allow a single device's secondary-WAN access.
+		 * Settings-class by
 		 * its own SDK docstring - treated as a mesh reboot. Never retried.
 		 */
 		setSecondaryWanAccess: (deviceId: string, deny: boolean) =>
@@ -1401,7 +1409,7 @@ export const api = {
 				{ method: 'PUT', body: { deny }, retries: 0 }
 			),
 
-		/** A single device's insights time series (plan § 7 WP6, deliverable 6). Premium-gated. */
+		/** A single device's insights time series. Premium-gated. */
 		getInsights: (
 			deviceId: string,
 			params: {
@@ -1447,7 +1455,7 @@ export const api = {
 			}),
 
 		/**
-		 * Verified write (plan § 7 WP6, deliverable 3); the response is a
+		 * Verified write; the response is a
 		 * read-back of `led_brightness`, not an echo of the request.
 		 */
 		setLedBrightness: (eeroId: string, brightness: number) =>
@@ -1456,13 +1464,13 @@ export const api = {
 				{ method: 'PUT', params: { brightness }, retries: 0 }
 			),
 
-		/** An eero's client connections (plan § 7 WP6, deliverable 5). Verified read. */
+		/** An eero's client connections. Verified read. */
 		getConnections: (eeroId: string) =>
 			fetchWithHandling<import('./types').EeroConnectionsResponse>(`/eeros/${eeroId}/connections`),
 
 		/**
-		 * Set the descriptive location label for an eero (plan § 7 WP7
-		 * follow-up (c)). Unverified write - the SDK's own docstring says
+		 * Set the descriptive location label for an eero. Unverified write - the SDK's own
+		 * docstring says
 		 * `set_location` "has not been confirmed against a live network".
 		 * Read-first with a skip-when-unchanged no-op guard server-side
 		 * (`changed: false`). Never retried.
@@ -1475,8 +1483,8 @@ export const api = {
 			}),
 
 		/**
-		 * Power-cycle an eero's ports, optionally rebooting the node (plan §
-		 * 7 WP7, family 6). Unverified write - both actions drop wired
+		 * Power-cycle an eero's ports, optionally rebooting the node. Unverified write - both
+		 * actions drop wired
 		 * clients while ports renegotiate; `POWER_CYCLE_ALL_PORTS_AND_REBOOT`
 		 * additionally reboots the eero (`reboots_node: true` in the
 		 * response). Never retried.
@@ -1489,8 +1497,8 @@ export const api = {
 			}),
 
 		/**
-		 * Run a port-level action on one of an eero's ethernet ports (plan §
-		 * 7 WP7, family 6). Unverified write - several actions are
+		 * Run a port-level action on one of an eero's ethernet ports. Unverified write - several
+		 * actions are
 		 * inherently disruptive to whatever is connected to that port. A
 		 * disruptive action against a gateway's WAN/uplink port is refused
 		 * server-side with a 422 `port_protected` type. Never retried.
@@ -1556,7 +1564,18 @@ export const api = {
 				}
 			),
 
-		/** A single profile's insights time series (plan § 7 WP6, deliverable 6). Premium-gated. */
+		/** Take devices out of a profile, leaving them with no profile. Gated, never retried. */
+		removeDevices: (profileId: string, deviceIds: string[]) =>
+			fetchWithHandling<import('./types').ProfileRemoveDevicesResponse>(
+				`/profiles/${profileId}/remove-devices`,
+				{
+					method: 'POST',
+					body: { device_ids: deviceIds },
+					retries: 0
+				}
+			),
+
+		/** A single profile's insights time series. Premium-gated. */
 		getInsights: (
 			profileId: string,
 			params: {
@@ -1576,14 +1595,14 @@ export const api = {
 			}),
 
 		/**
-		 * A profile's scheduled pauses (plan § 7 WP7, family 1). Verified read
+		 * A profile's scheduled pauses. Verified read
 		 * - never gated.
 		 */
 		getSchedules: (profileId: string) =>
 			fetchWithHandling<import('./types').ProfileSchedule[]>(`/profiles/${profileId}/schedules`),
 
 		/**
-		 * Create a scheduled pause. Unverified write (plan § 5) - gated on
+		 * Create a scheduled pause. Unverified write - gated on
 		 * `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, 403 `experimental_disabled`
 		 * when off. Never retried.
 		 */
@@ -1636,7 +1655,7 @@ export const api = {
 			}),
 
 		/**
-		 * A profile's blocked-application policy (plan § 7 WP7, family 10).
+		 * A profile's blocked-application policy.
 		 * Premium-gated; verified read.
 		 */
 		getBlockedApplications: (profileId: string) =>
@@ -1645,18 +1664,42 @@ export const api = {
 			),
 
 		/**
-		 * Set a profile's blocked-application policy. Unverified write
-		 * (plan § 5), premium-gated. Never retried.
+		 * Set a profile's blocked-application policy. Unverified write,
+		 * premium-gated. Never retried.
 		 */
 		setBlockedApplications: (profileId: string, applications: string[]) =>
 			fetchWithHandling<import('./types').BlockedApplicationsResponse>(
 				`/profiles/${profileId}/blocked-applications`,
 				{ method: 'PUT', body: { applications }, retries: 0 }
+			),
+
+		/**
+		 * A profile's content-category (DNS policy) flags. Ungated read; the
+		 * `dns_policies_enabled`/`capable` fields say whether writes can work.
+		 */
+		getProfileDnsPolicies: (profileId: string) =>
+			fetchWithHandling<import('./types').ProfileDnsPolicies>(
+				`/profiles/${profileId}/dns-policies`
+			),
+
+		/**
+		 * Set one or more content-category flags. Unverified, uncharacterised
+		 * write - gated on experimental writes (403 `experimental_disabled`),
+		 * 409 `dns_policies_disabled` when the network's DNS policies are off.
+		 * Never retried.
+		 */
+		setProfileContentFilters: (
+			profileId: string,
+			filters: import('./types').SetProfileContentFiltersRequest['filters']
+		) =>
+			fetchWithHandling<import('./types').SetProfileContentFiltersResponse>(
+				`/profiles/${profileId}/content-filters`,
+				{ method: 'PUT', body: { filters }, retries: 0 }
 			)
 	},
 
-	// Account profile (plan § 7 WP7, family 9). Every write here is
-	// unverified, non-settings (plan § 5) and never echoes the submitted
+	// Account profile. Every write here is
+	// unverified, non-settings and never echoes the submitted
 	// value back - the response is always `{success}`.
 	account: {
 		/** Set the account's display name. Gated on experimental writes. Never retried. */
@@ -1739,7 +1782,28 @@ export const api = {
 					...(range && { range }),
 					...(deviceId && { device_id: deviceId })
 				}
-			})
+			}),
+
+		/**
+		 * Native WAN throughput (eero-ui#458), Mbps. Errors propagate as
+		 * `ApiClientError` (an error must never look like "unavailable");
+		 * `enabled: false` means the server has the feature switched off.
+		 */
+		wanThroughput: async (
+			networkId: string,
+			range: import('./types').WanThroughputRange = '24h'
+		): Promise<import('./types').WanThroughputResult> => {
+			const { start, end, step } = wanWindow(range);
+			const response = await fetchWithHandling<import('./types').WanThroughputResponse>(
+				'/metrics/network/wan',
+				{ params: { network_id: networkId, start, end, step } }
+			);
+			return {
+				enabled: response.enabled,
+				download: transformMetricsResponse(response.download ?? undefined),
+				upload: transformMetricsResponse(response.upload ?? undefined)
+			};
+		}
 	}
 };
 

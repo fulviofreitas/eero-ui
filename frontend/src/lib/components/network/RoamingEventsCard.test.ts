@@ -1,11 +1,13 @@
 /**
- * Tests for RoamingEventsCard (eero-ui#431 WP4).
+ * Tests for RoamingEventsCard.
  *
  * Coverage:
  * - loading skeleton shown before the response resolves
  * - rows render device and node names from the fixture; a node with `eero_id: null`
  *   renders as plain text, a node with an id renders as a link to /eeros/{id}
- * - all three event-type badges render with a text label
+ * - all three event-type badges render with a text label, colour-coded by type
+ *   (Move info, Disconnect warning, Reconnect success; never danger red)
+ * - hundreds of events show a page at a time with "Show more"
  * - empty states (network and device mode wording)
  * - error state with a working retry
  * - changing the time range re-requests with the new range
@@ -91,6 +93,37 @@ describe('RoamingEventsCard', () => {
 		await waitFor(() => expect(screen.getAllByText('Move').length).toBeGreaterThan(0));
 		expect(screen.getByText('Disconnect')).toBeInTheDocument();
 		expect(screen.getByText('Reconnect')).toBeInTheDocument();
+		// Each type has its own tone, always with its text label; a disconnect is never red.
+		expect(screen.getByText('Disconnect')).toHaveClass('badge', 'badge-warning');
+		expect(screen.getByText('Reconnect')).toHaveClass('badge', 'badge-success');
+		expect(screen.getAllByText('Move')[0]).toHaveClass('badge', 'badge-info');
+		expect(document.querySelector('.badge-danger')).toBeNull();
+	});
+
+	it('shows hundreds of events a page at a time with "Show more"', async () => {
+		const base = roamingFixture.events[0];
+		const many = Array.from({ length: 120 }, (_, i) => ({
+			...base,
+			timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, 0) - i * 60_000).toISOString()
+		}));
+		server.use(
+			http.get('/api/metrics/roaming', () =>
+				HttpResponse.json({ ...roamingFixture, events: many, total_events: many.length })
+			)
+		);
+
+		render(RoamingEventsCard, { props: { networkId: 'network-123' } });
+
+		await waitFor(() => expect(screen.getByText('Showing 50 of 120 events')).toBeInTheDocument());
+		// Header row plus one page of rows.
+		expect(screen.getAllByRole('row')).toHaveLength(51);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 50 more' }));
+		await waitFor(() => expect(screen.getByText('Showing 100 of 120 events')).toBeInTheDocument());
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 20 more' }));
+		await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(121));
+		expect(screen.queryByRole('button', { name: /more$/ })).not.toBeInTheDocument();
 	});
 
 	it('shows the network-mode empty message when there are no events', async () => {
@@ -365,5 +398,37 @@ describe('RoamingEventsCard', () => {
 		expect(text.indexOf(' to ')).toBeGreaterThan(-1);
 		expect(text.indexOf('Living Room')).toBeLessThan(text.indexOf(' to '));
 		expect(text.indexOf(' to ')).toBeLessThan(text.indexOf('Office'));
+	});
+
+	it('explains the wait when loading takes longer than two seconds', async () => {
+		server.use(
+			http.get('/api/metrics/roaming', async () => {
+				await new Promise(() => {});
+				return HttpResponse.json(roamingFixture);
+			})
+		);
+
+		render(RoamingEventsCard, { props: { networkId: 'network-123' } });
+
+		expect(screen.queryByText(/still working/i)).not.toBeInTheDocument();
+		await waitFor(() => expect(screen.getByText(/still working/i)).toBeInTheDocument(), {
+			timeout: 4000
+		});
+	});
+
+	it('offers the top roamers as a filter group with an "All devices" reset', async () => {
+		render(RoamingEventsCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Most roaming devices')).toBeInTheDocument());
+
+		const group = screen.getByRole('group', { name: 'Filter by most roaming device' });
+		const all = screen.getByRole('button', { name: /All devices/ });
+		expect(group).toContainElement(all);
+		expect(all).toHaveAttribute('aria-pressed', 'true');
+
+		await fireEvent.click(screen.getByRole('button', { name: /Kitchen iPad \(14\)/ }));
+		await waitFor(() => expect(all).toHaveAttribute('aria-pressed', 'false'));
+
+		await fireEvent.click(all);
+		await waitFor(() => expect(screen.queryByText(/Showing Kitchen iPad/)).not.toBeInTheDocument());
 	});
 });

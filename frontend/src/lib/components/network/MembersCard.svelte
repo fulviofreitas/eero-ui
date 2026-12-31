@@ -1,15 +1,16 @@
 <!--
   MembersCard
 
-  Network Advanced tab card (phase-6.0-revamp.md § 7 WP6, deliverable 10):
-  the current user's role/permissions on the network, its members and its
-  pending invites (`GET /networks/{id}/{permissions,members,invites}`). Every
-  read fails soft server-side to `partial: true` on a 403 rather than
-  throwing, rendered here as one muted note rather than three.
+  Members & notifications section, two cards. "Members": the current user's role and
+  permissions, then the network's members (`GET /networks/{id}/{permissions,members}`), with
+  the invite form in the card header; role and status columns show only when some member has
+  one. "Pending invites" (`/invites`), each invite's Rename and Cancel in a row menu. Every
+  read fails soft server-side to `partial: true` on a 403 rather than throwing, rendered here
+  as one muted note rather than three.
 
-  Write controls (phase-6.0-revamp.md § 7 WP7, family 2): create/rename/cancel
+  Write controls: create/rename/cancel
   invites and cancel every pending admin-promotion invite. All unverified,
-  non-settings writes (plan § 5) - wrapped in `ExperimentalGate`, every write
+  non-settings writes - wrapped in `ExperimentalGate`, every write
   goes through a `ConfirmDialog` stating it is not verified end-to-end.
   `promoteMember`/`removeAdmin` are NOT wired here: `NetworkMember` carries no
   id (allowlisted server-side to name/role/status only), so there is no
@@ -28,36 +29,92 @@
 	import Skeleton from '$components/common/Skeleton.svelte';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
+	import EmptyState from '$components/common/EmptyState.svelte';
+	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
+	import Icon from '$components/common/Icon.svelte';
+	import RenameModal from '$components/common/RenameModal.svelte';
+	import PermissionGroups from './PermissionGroups.svelte';
+	import { formatDay, humanize } from './overview-format';
+	import { groupPermissions } from './permission-groups';
 
 	interface Props {
 		networkId: string;
 		actions?: Snippet;
 	}
 
-	let { networkId, actions }: Props = $props();
+	let { networkId, actions: headerActions }: Props = $props();
 
 	let cardState = $derived($membersStore);
 
 	const NOT_VERIFIED_DETAIL = 'This action is not verified end-to-end against the eero cloud.';
 
 	let inviteRole = $state<'owner' | 'admin'>('admin');
-	let renamingInviteId = $state<string | null>(null);
-	let renameValue = $state('');
+	let renamingInvite = $state<NetworkInvite | null>(null);
 
-	let enabledPermissions = $derived(
-		Object.entries(cardState.permissions)
-			.filter(([, enabled]) => enabled)
-			.map(([key]) => key)
+	let permissionGroups = $derived(
+		groupPermissions(
+			Object.entries(cardState.permissions)
+				.filter(([, enabled]) => enabled)
+				.map(([key]) => key)
+		)
 	);
+	let permissionCount = $derived(permissionGroups.reduce((n, g) => n + g.count, 0));
+	let permissionsOpen = $state(false);
+	const PERMISSIONS_ID = 'members-permissions';
+
+	let hasInvites = $derived(cardState.invites.length > 0);
 
 	let partial = $derived(
 		cardState.permissionsPartial || cardState.membersPartial || cardState.invitesPartial
 	);
 
-	const memberColumns: DataTableColumn<NetworkMember>[] = [
-		{ key: 'name', header: 'Name', required: true, accessor: (row) => row.name ?? '—' },
-		{ key: 'role', header: 'Role', accessor: (row) => row.role ?? '—' },
-		{ key: 'status', header: 'Status', accessor: (row) => row.status ?? '—' }
+	/** A member value that says something (eero reports unknown ones as "none"/"unknown"). */
+	function known(value: string | null | undefined): boolean {
+		const text = value?.trim().toLowerCase();
+		return !!text && text !== 'none' && text !== 'unknown' && text !== 'null';
+	}
+
+	// Columns empty for every member (role/status "—") are left out rather than shown blank.
+	let memberColumns = $derived.by((): DataTableColumn<NetworkMember>[] => {
+		const columns: DataTableColumn<NetworkMember>[] = [
+			{
+				key: 'name',
+				header: 'Name',
+				required: true,
+				primary: true,
+				accessor: (row) => row.name ?? '—'
+			}
+		];
+		if (cardState.members.some((m) => known(m.role))) {
+			columns.push({
+				key: 'role',
+				header: 'Role',
+				accessor: (row) => (known(row.role) ? humanize(row.role) : '—')
+			});
+		}
+		if (cardState.members.some((m) => known(m.status))) {
+			columns.push({
+				key: 'status',
+				header: 'Status',
+				accessor: (row) => (known(row.status) ? humanize(row.status) : '—')
+			});
+		}
+		return columns;
+	});
+
+	const inviteColumns: DataTableColumn<NetworkInvite>[] = [
+		{
+			key: 'role',
+			header: 'Role',
+			required: true,
+			primary: true,
+			accessor: (row) => humanize(row.role)
+		},
+		{ key: 'status', header: 'Status', accessor: (row) => humanize(row.status) },
+		{ key: 'created', header: 'Created', accessor: (row) => formatDay(row.created) },
+		{ key: 'expires', header: 'Expires', accessor: (row) => formatDay(row.expires) },
+		{ key: 'actions', header: 'Actions', actions: true, render: inviteActionsCell }
 	];
 
 	function getMemberRowId(row: NetworkMember): string {
@@ -82,8 +139,8 @@
 	function requestCreateInvite() {
 		const role = inviteRole;
 		uiStore.confirm({
-			title: 'Create Invite',
-			message: `Create an invite for the "${role}" role?`,
+			title: 'Create invite',
+			message: `Create an invite for the ${humanize(role)} role?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: 'Create',
 			onConfirm: async () => {
@@ -99,22 +156,21 @@
 
 	function startRenameInvite(invite: NetworkInvite) {
 		if (!invite.id) return;
-		renamingInviteId = invite.id;
-		renameValue = '';
+		renamingInvite = invite;
 	}
 
 	function cancelRenameInvite() {
-		renamingInviteId = null;
-		renameValue = '';
+		renamingInvite = null;
 	}
 
-	function requestRenameInvite(invite: NetworkInvite) {
+	function requestRenameInvite(invite: NetworkInvite, name: string) {
 		if (!invite.id) return;
 		const inviteId = invite.id;
-		const nickname = renameValue.trim();
+		const nickname = name.trim();
 		if (!nickname) return;
+		renamingInvite = null;
 		uiStore.confirm({
-			title: 'Rename Invite',
+			title: 'Rename invite',
 			message: `Rename this invite to "${nickname}"?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: 'Rename',
@@ -122,7 +178,6 @@
 				try {
 					await membersStore.updateInvite(networkId, inviteId, nickname);
 					uiStore.success('Invite renamed');
-					cancelRenameInvite();
 				} catch (err) {
 					uiStore.error(err instanceof Error ? err.message : 'Failed to rename invite');
 				}
@@ -130,14 +185,38 @@
 		});
 	}
 
+	function inviteLabel(invite: NetworkInvite): string {
+		return known(invite.role) ? `${humanize(invite.role)} invite` : 'Invite';
+	}
+
+	function inviteMenu(invite: NetworkInvite): DropdownItem[] {
+		return [
+			{
+				id: 'rename',
+				label: 'Rename…',
+				icon: 'edit',
+				disabled: !invite.id,
+				onSelect: () => startRenameInvite(invite)
+			},
+			{
+				id: 'cancel',
+				label: 'Cancel invite…',
+				icon: 'trash',
+				danger: true,
+				disabled: !invite.id,
+				onSelect: () => requestDeleteInvite(invite)
+			}
+		];
+	}
+
 	function requestDeleteInvite(invite: NetworkInvite) {
 		if (!invite.id) return;
 		const inviteId = invite.id;
 		uiStore.confirm({
-			title: 'Cancel Invite',
+			title: 'Cancel invite',
 			message: 'Cancel this pending invite?',
 			details: [NOT_VERIFIED_DETAIL],
-			confirmText: 'Cancel Invite',
+			confirmText: 'Cancel invite',
 			danger: true,
 			onConfirm: async () => {
 				try {
@@ -152,10 +231,10 @@
 
 	function requestCancelPendingAdmin() {
 		uiStore.confirm({
-			title: 'Cancel Pending Admin Invites',
+			title: 'Cancel pending admin invites',
 			message: 'Cancel every pending admin-promotion invite for this network?',
 			details: [NOT_VERIFIED_DETAIL],
-			confirmText: 'Cancel All',
+			confirmText: 'Cancel all',
 			danger: true,
 			onConfirm: async () => {
 				try {
@@ -169,191 +248,148 @@
 	}
 </script>
 
-<Card title="Members & Permissions" {actions}>
-	{#if cardState.loading && !cardState.role && cardState.members.length === 0}
+{#if cardState.loading && !cardState.role && cardState.members.length === 0}
+	<Card title="Members" meta="Who can manage this network" actions={headerActions}>
 		<Skeleton variant="table-rows" rows={3} columns={3} />
-	{:else if cardState.error}
+	</Card>
+{:else if cardState.error}
+	<Card title="Members" meta="Who can manage this network" actions={headerActions}>
 		<ErrorState message={cardState.error} onRetry={load} />
-	{:else}
-		{#if partial}
-			<p class="partial-note text-muted text-sm" role="note">
-				Some data unavailable for this account.
-			</p>
-		{/if}
-
-		<section class="member-section">
-			<h4>Your Role</h4>
-			<span class="badge badge-neutral">{cardState.role ?? 'Unknown'}</span>
-		</section>
-
-		<section class="member-section">
-			<h4>Permissions</h4>
-			{#if enabledPermissions.length === 0}
-				<p class="text-muted text-sm">No permissions granted.</p>
-			{:else}
-				<ul class="permission-list">
-					{#each enabledPermissions as key (key)}
-						<li class="badge badge-success">{key}</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
-
-		<section class="member-section">
-			<h4>Members</h4>
-			<DataTable
-				id="network-members"
-				columns={memberColumns}
-				rows={cardState.members}
-				getRowId={getMemberRowId}
-				emptyTitle="No members"
-				showColumnToggle={false}
-			/>
-		</section>
-
-		<section class="member-section">
-			<div class="badge-row">
-				<h4>Pending Invites</h4>
-				<ExperimentalGate>
-					<Button onclick={requestCancelPendingAdmin} disabled={cardState.applying}>
-						Cancel Pending Admin Invites
-					</Button>
-				</ExperimentalGate>
-			</div>
-
-			<ExperimentalGate>
-				<form class="invite-form" onsubmit={handleInviteFormSubmit}>
-					<label class="invite-form-label" for="invite-role">Role</label>
-					<select id="invite-role" bind:value={inviteRole} disabled={cardState.applying}>
+	</Card>
+{:else}
+	<Card title="Members" meta="Who can manage this network" flush>
+		{#snippet actions()}
+			{@render headerActions?.()}
+			<ExperimentalGate silent>
+				<form class="row invite-form" onsubmit={handleInviteFormSubmit}>
+					<label class="sr-only" for="invite-role">Invite role</label>
+					<select
+						id="invite-role"
+						class="select select-sm select-auto"
+						bind:value={inviteRole}
+						disabled={cardState.applying}
+					>
 						<option value="admin">Admin</option>
 						<option value="owner">Owner</option>
 					</select>
-					<Button type="submit" variant="primary" disabled={cardState.applying}>Send Invite</Button>
+					<SafetyTag kind="unverified" />
+					<Button variant="secondary" type="submit" size="sm" disabled={cardState.applying}>
+						Send invite
+					</Button>
 				</form>
 			</ExperimentalGate>
+		{/snippet}
+		<div class="card-body stack">
+			<dl class="kv">
+				<div>
+					<dt>Your role</dt>
+					<dd>{cardState.role ? humanize(cardState.role) : 'Unknown'}</dd>
+				</div>
+				<div>
+					<dt>Permissions</dt>
+					<dd>
+						{#if permissionCount === 0}
+							No permissions granted
+						{:else}
+							<Button
+								variant="ghost"
+								size="sm"
+								icon={permissionsOpen ? 'chevron-up' : 'chevron-down'}
+								aria-expanded={permissionsOpen}
+								aria-controls={PERMISSIONS_ID}
+								onclick={() => (permissionsOpen = !permissionsOpen)}
+							>
+								{permissionCount}
+								{permissionCount === 1 ? 'permission' : 'permissions'}
+							</Button>
+						{/if}
+					</dd>
+				</div>
+			</dl>
+			{#if permissionCount > 0}
+				<PermissionGroups id={PERMISSIONS_ID} groups={permissionGroups} hidden={!permissionsOpen} />
+			{/if}
+			{#if partial}
+				<p class="t-meta" role="note">Some data unavailable for this account.</p>
+			{/if}
+			<ExperimentalGate />
+		</div>
+		<DataTable
+			id="network-members"
+			label="Network members"
+			columns={memberColumns}
+			rows={cardState.members}
+			getRowId={getMemberRowId}
+			emptyTitle="No members"
+			showColumnToggle={false}
+		/>
+	</Card>
 
+	<Card title="Pending invites" meta="Invites not accepted yet" flush={hasInvites}>
+		{#snippet actions()}
+			{#if hasInvites}
+				<ExperimentalGate silent>
+					<SafetyTag kind="unverified" />
+					<Button
+						size="sm"
+						variant="danger-outline"
+						onclick={requestCancelPendingAdmin}
+						disabled={cardState.applying}
+					>
+						Cancel pending admin invites
+					</Button>
+				</ExperimentalGate>
+			{/if}
+		{/snippet}
+		{#if hasInvites}
 			<DataTable
 				id="network-invites"
-				columns={[
-					{ key: 'role', header: 'Role', required: true, accessor: (row) => row.role ?? '—' },
-					{ key: 'status', header: 'Status', accessor: (row) => row.status ?? '—' },
-					{ key: 'created', header: 'Created', accessor: (row) => row.created ?? '—' },
-					{ key: 'expires', header: 'Expires', accessor: (row) => row.expires ?? '—' },
-					{ key: 'actions', header: 'Actions', align: 'right', render: inviteActionsCell }
-				] as DataTableColumn<NetworkInvite>[]}
+				label="Pending invites"
+				columns={inviteColumns}
 				rows={cardState.invites}
 				getRowId={getInviteRowId}
 				emptyTitle="No pending invites"
 				showColumnToggle={false}
 			/>
-		</section>
-	{/if}
-</Card>
+		{:else}
+			<EmptyState
+				compact
+				title="No pending invites"
+				description="Invites you send appear here until they are accepted."
+			/>
+		{/if}
+	</Card>
+{/if}
 
 {#snippet inviteActionsCell(row: NetworkInvite)}
-	<ExperimentalGate>
-		{#if renamingInviteId === row.id}
-			<div class="row-actions">
-				<input
-					class="rename-input"
-					type="text"
-					bind:value={renameValue}
-					placeholder="New nickname"
-				/>
-				<Button
-					size="sm"
-					variant="primary"
-					onclick={() => requestRenameInvite(row)}
-					disabled={cardState.applying || !renameValue.trim()}
-				>
-					Save
-				</Button>
-				<Button size="sm" onclick={cancelRenameInvite}>Cancel</Button>
-			</div>
-		{:else}
-			<div class="row-actions">
-				<Button size="sm" onclick={() => startRenameInvite(row)} disabled={cardState.applying}>
-					Rename
-				</Button>
-				<Button
-					size="sm"
-					variant="danger"
-					onclick={() => requestDeleteInvite(row)}
-					disabled={cardState.applying}
-				>
-					Cancel
-				</Button>
-			</div>
-		{/if}
+	<ExperimentalGate silent>
+		<Dropdown
+			label="Actions for {inviteLabel(row)}"
+			items={inviteMenu(row)}
+			disabled={cardState.applying}
+			triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
+		>
+			{#snippet trigger()}
+				<Icon name="more-vertical" />
+			{/snippet}
+		</Dropdown>
 	</ExperimentalGate>
 {/snippet}
 
+<RenameModal
+	open={renamingInvite !== null}
+	title="Rename invite"
+	label="Nickname"
+	initialValue=""
+	submitting={cardState.applying}
+	notes={[{ kind: 'unverified', text: NOT_VERIFIED_DETAIL }]}
+	onClose={cancelRenameInvite}
+	onSubmit={(name) => renamingInvite && requestRenameInvite(renamingInvite, name)}
+/>
+
 <style>
-	.partial-note {
-		margin: 0 0 var(--space-4);
-	}
-
-	.member-section {
-		margin-bottom: var(--space-6);
-	}
-
-	.member-section:last-child {
-		margin-bottom: 0;
-	}
-
-	.member-section h4 {
-		font-size: var(--text-sm);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin: 0 0 var(--space-2);
-	}
-
-	.permission-list {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-2);
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-
-	.permission-list li {
-		width: 100%;
-	}
-
-	.badge-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		margin-bottom: var(--space-2);
-	}
-
 	.invite-form {
-		display: flex;
-		align-items: center;
+		flex-wrap: wrap;
 		gap: var(--space-2);
-		margin-bottom: var(--space-3);
-	}
-
-	.invite-form-label {
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
-	}
-
-	.row-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-2);
-	}
-
-	.rename-input {
-		padding: var(--space-1) var(--space-2);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: var(--text-sm);
 	}
 </style>

@@ -1,138 +1,99 @@
 <!--
   SettingRow
 
-  Single row for one setting: label -> current value -> inline control.
-  Introduced by the Security & WAN consistency pass (2026-10-07) to replace
-  the old pattern of a read-only `InfoRow`/badge-row plus a duplicate,
-  independently-rendered write control for the same field - every setting
-  now appears exactly once.
+  One row per setting (app.css `.setting-row`): on the left the label, any safety tags and the
+  help text; on the right the current value and the control. Every setting appears exactly once.
 
-  `value` accepts either a plain string or a `Snippet` (for badges, mono
-  text, lists, etc). `readonly` rows never render `control` and are styled
-  distinctly (muted value text + a small "Read-only" tag) so an operator can
-  tell at a glance which rows can be changed at all.
+  - `value`: plain string or snippet. Left out (undefined), the row has no value column at all
+    (a control-only row); passed as null or '', it renders one em dash (a missing value).
+  - `help` (or the older name `hint`): one line under the label.
+  - `safety`: tags shown next to the label ("Restarts network", "Not verified").
+  - `readonly`: never renders `control`; shows a "Read-only" tag.
+  - `disabledReason`: shown visibly under the help text. Its id, and the help text's, are passed
+    to the `control` snippet as `describedBy`, so the control can set `aria-describedby`:
+      {#snippet control({ describedBy })}<input aria-describedby={describedBy} ... />{/snippet}
 -->
+<script module lang="ts">
+	export interface SettingControlContext {
+		/** Space-separated ids of the help text and the disabled reason, if any. */
+		describedBy: string | undefined;
+		/** True when a `disabledReason` is set. */
+		disabled: boolean;
+	}
+</script>
+
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import SafetyTag, { type SafetyKind } from './SafetyTag.svelte';
 
 	interface Props {
 		label: string;
-		/** Secondary text under the label (e.g. "Derived from subnet IP"). */
+		/** Secondary text under the label. */
+		help?: string;
+		/** @deprecated older name of `help`. */
 		hint?: string;
-		value?: string | Snippet;
-		control?: Snippet;
+		/** Undefined: no value column. null / '': an em dash. */
+		value?: string | null | Snippet;
+		control?: Snippet<[SettingControlContext]>;
 		readonly?: boolean;
+		safety?: SafetyKind[];
+		/** Why the control is disabled ("Disabled by operator", "Fix 1 error"). */
+		disabledReason?: string;
 	}
 
-	let { label, hint, value, control, readonly = false }: Props = $props();
+	let {
+		label,
+		help,
+		hint,
+		value,
+		control,
+		readonly = false,
+		safety = [],
+		disabledReason
+	}: Props = $props();
+
+	const uid = $props.id();
+	const helpId = `setting-help-${uid}`;
+	const reasonId = `setting-reason-${uid}`;
+	const helpText = $derived(help ?? hint);
+	const describedBy = $derived(
+		[helpText && helpId, disabledReason && reasonId].filter(Boolean).join(' ') || undefined
+	);
 
 	function isSnippet(candidate: unknown): candidate is Snippet {
 		return typeof candidate === 'function';
 	}
 </script>
 
-<div class="setting-row" class:readonly>
-	<div class="setting-row-label">
-		<span class="setting-row-label-text">{label}</span>
-		{#if hint}
-			<span class="setting-row-hint">{hint}</span>
+<div class={['setting-row', readonly && 'is-readonly'].filter(Boolean).join(' ')}>
+	<div class="setting-text">
+		<div class="setting-label">
+			<span>{label}</span>
+			{#each safety as kind (kind)}
+				<SafetyTag {kind} />
+			{/each}
+		</div>
+		{#if helpText}
+			<span class="setting-help" id={helpId}>{helpText}</span>
+		{/if}
+		{#if disabledReason}
+			<span class="disabled-reason" id={reasonId}>{disabledReason}</span>
 		{/if}
 	</div>
-	<div class="setting-row-value">
-		<span class="setting-row-value-text">
-			{#if isSnippet(value)}
-				{@render value()}
-			{:else}
-				{value === undefined || value === null || value === '' ? '—' : value}
-			{/if}
-		</span>
+	<div class="setting-control">
+		{#if value !== undefined}
+			<span class="setting-value">
+				{#if isSnippet(value)}
+					{@render value()}
+				{:else}
+					{value === null || value === '' ? '—' : value}
+				{/if}
+			</span>
+		{/if}
 		{#if readonly}
-			<span class="setting-row-readonly-tag">Read-only</span>
+			<span class="badge badge-neutral">Read-only</span>
+		{:else if control}
+			{@render control({ describedBy, disabled: !!disabledReason })}
 		{/if}
 	</div>
-	{#if control && !readonly}
-		<div class="setting-row-control">{@render control()}</div>
-	{/if}
 </div>
-
-<style>
-	.setting-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: var(--space-3);
-		padding: var(--space-2) 0;
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.setting-row:last-child {
-		border-bottom: none;
-	}
-
-	.setting-row-label {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		min-width: 140px;
-	}
-
-	.setting-row-label-text {
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
-	}
-
-	.setting-row-hint {
-		font-size: var(--text-xs);
-		color: var(--color-text-muted);
-	}
-
-	.setting-row-value {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.setting-row-value-text {
-		font-size: var(--text-sm);
-		color: var(--color-text-primary);
-		text-align: right;
-	}
-
-	.setting-row.readonly .setting-row-value-text {
-		color: var(--color-text-muted);
-	}
-
-	.setting-row-readonly-tag {
-		font-size: var(--text-xs);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-muted);
-		background-color: var(--color-bg-secondary);
-		padding: 1px var(--space-2);
-		border-radius: var(--radius-sm);
-		flex-shrink: 0;
-	}
-
-	.setting-row-control {
-		display: flex;
-		align-items: center;
-		flex-shrink: 0;
-	}
-
-	@media (max-width: 480px) {
-		.setting-row {
-			flex-direction: column;
-			align-items: flex-start;
-		}
-
-		.setting-row-value {
-			width: 100%;
-			justify-content: space-between;
-		}
-
-		.setting-row-control {
-			width: 100%;
-		}
-	}
-</style>

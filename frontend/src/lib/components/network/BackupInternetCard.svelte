@@ -1,7 +1,7 @@
 <!--
   BackupInternetCard
 
-  Network Advanced tab card (phase-6.0-revamp.md § 7 WP6, deliverable 11):
+  Network settings section card:
   backup-internet (cellular failover) status, cellular usage/events (`GET
   /networks/{id}/backup-internet`) and configured backup Wi-Fi access points
   (`/backup-access-points`). Plus-gated - wrapped in `<PremiumGate>` by the
@@ -10,12 +10,14 @@
   unfixtured upstream and rendered defensively - usage as InfoRows plus an
   itemised list (never `JSON.stringify`), events via the shared `EventsTable`.
 
-  Write controls (phase-6.0-revamp.md § 7 WP7, family 11 and family 5): the
-  enable/disable toggle on the Status section, and add/edit/delete/reorder/
-  discover/check on the Backup Access Points section, are all unverified,
-  non-settings writes (plan § 5) - pessimistic, gated on
-  `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write goes through a
-  `ConfirmDialog` naming "not verified end-to-end".
+  Write controls: the backup-internet switch (a standard SettingRow: one On/Off value and the
+  switch), and add/edit/delete/reorder/discover/check on the Backup Access Points section
+  (reorder, edit and delete in each row's actions menu, like the app's other tables), are all
+  unverified, non-settings writes - pessimistic, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`
+  (the switch shows disabled with "Disabled by operator" and its handler returns early), every
+  write goes through a `ConfirmDialog` naming "not verified end-to-end". The "Not verified"
+  tag sits on those controls, never on the card header. Connectivity states render through
+  `StatusBadge` as dot + text, like other table status columns.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -33,6 +35,12 @@
 	import Icon from '$components/common/Icon.svelte';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
+	import SettingRow from '$components/common/SettingRow.svelte';
+	import Dropdown, { type DropdownItem } from '$components/common/Dropdown.svelte';
+	import type { StatusTone } from '$components/common/StatusBadge.svelte';
+	import { statusTone } from '$components/common/StatusBadge.svelte';
+	import { experimentalWrites } from '#lib/stores/entitlements.js';
 	import BackupAccessPointModal from './BackupAccessPointModal.svelte';
 	import { formatBytes } from '#lib/utils/format-bytes.js';
 	import { formatRelativeTime } from '#lib/utils/format-datetime.js';
@@ -44,6 +52,15 @@
 	let { networkId }: Props = $props();
 
 	let cardState = $derived($backupInternetStore);
+	let backupEnabled = $derived(Boolean(cardState.status?.enabled));
+	/** Why the backup-internet switch is disabled, under its label. */
+	let toggleReason = $derived(
+		!$experimentalWrites
+			? 'Disabled by operator'
+			: cardState.applying
+				? 'Another change is being applied'
+				: undefined
+	);
 
 	let showApModal = $state(false);
 	let editingAp = $state<BackupAccessPoint | null>(null);
@@ -72,7 +89,11 @@
 	}
 
 	function humanizeKey(key: string): string {
-		return key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+		const text = key
+			.replace(/_bytes$/i, '')
+			.replace(/_/g, ' ')
+			.trim();
+		return text.charAt(0).toUpperCase() + text.slice(1);
 	}
 
 	/** Bytes-shaped keys (anything matching /bytes/i) are humanised via formatBytes; everything
@@ -123,6 +144,17 @@
 		return { status, checkedAt };
 	}
 
+	const SUCCESS_STATES = new Set(['online', 'connected', 'success', 'ok', 'reachable', 'up']);
+	const FAILURE_STATES = new Set(['failed', 'failure', 'error', 'unreachable', 'down']);
+
+	/** Tone for a connectivity state: "success" is good news, not a neutral unknown word. */
+	function connectivityTone(status: string): StatusTone {
+		const key = status.trim().toLowerCase();
+		if (SUCCESS_STATES.has(key)) return 'success';
+		if (FAILURE_STATES.has(key)) return 'danger';
+		return statusTone(key);
+	}
+
 	const apColumns: DataTableColumn<BackupAccessPoint>[] = [
 		{ key: 'ssid', header: 'SSID', required: true, width: '160px', render: ssidCell },
 		{
@@ -131,13 +163,13 @@
 			align: 'center',
 			accessor: (row) => (row.enabled ? 'Yes' : 'No')
 		},
-		{ key: 'status', header: 'Status', accessor: (row) => row.status ?? '—' },
+		{ key: 'status', header: 'Status', accessor: (row) => row.status ?? '—', render: apStatusCell },
 		{
 			key: 'connectivity',
 			header: 'Connectivity',
 			render: connectivityCell
 		},
-		{ key: 'actions', header: 'Actions', align: 'right', render: apActionsCell }
+		{ key: 'actions', header: 'Actions', align: 'right', actions: true, render: apActionsCell }
 	];
 
 	function getApRowId(row: BackupAccessPoint): string {
@@ -219,6 +251,37 @@
 		});
 	}
 
+	/** The row's actions menu: reorder, edit and delete, like the app's other tables. */
+	function apMenuItems(ap: BackupAccessPoint): DropdownItem[] {
+		const ids = cardState.accessPoints.map((a) => a.id).filter((id): id is string => !!id);
+		const index = ap.id ? ids.indexOf(ap.id) : -1;
+		return [
+			{
+				id: 'up',
+				label: 'Move up',
+				icon: 'arrow-up',
+				disabled: index <= 0,
+				onSelect: () => moveAp(ap, -1)
+			},
+			{
+				id: 'down',
+				label: 'Move down',
+				icon: 'chevron-down',
+				disabled: index < 0 || index >= ids.length - 1,
+				onSelect: () => moveAp(ap, 1)
+			},
+			{ id: 'edit', label: 'Edit', icon: 'edit', onSelect: () => openEditApModal(ap) },
+			{
+				id: 'delete',
+				label: 'Delete…',
+				icon: 'trash',
+				danger: true,
+				disabled: !ap.id,
+				onSelect: () => requestDeleteAp(ap)
+			}
+		];
+	}
+
 	function moveAp(ap: BackupAccessPoint, direction: -1 | 1) {
 		const ids = cardState.accessPoints.map((a) => a.id).filter((id): id is string => !!id);
 		const index = ap.id ? ids.indexOf(ap.id) : -1;
@@ -276,22 +339,34 @@
 		});
 	}
 
-	function requestToggleEnabled() {
-		const nextEnabled = !cardState.status?.enabled;
+	function requestToggleEnabled(inputEl: HTMLInputElement) {
+		const previous = backupEnabled;
+		const revert = () => {
+			inputEl.checked = previous;
+		};
+		// Handler-side guard: no write while the experimental-writes flag is off.
+		if (!$experimentalWrites) {
+			revert();
+			return;
+		}
+		const nextEnabled = !previous;
 		uiStore.confirm({
 			title: 'Update Backup Internet',
 			message: `${nextEnabled ? 'Enable' : 'Disable'} backup internet (cellular failover)?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: nextEnabled ? 'Enable' : 'Disable',
+			onCancel: revert,
 			onConfirm: async () => {
 				try {
 					const changed = await backupInternetStore.updateEnabled(networkId, nextEnabled);
 					if (!changed) {
+						revert();
 						uiStore.info('No changes to apply.');
 						return;
 					}
 					uiStore.success('Backup internet setting updated');
 				} catch (err) {
+					revert();
 					uiStore.error(err instanceof Error ? err.message : 'Failed to update backup internet');
 				}
 			}
@@ -299,86 +374,104 @@
 	}
 </script>
 
-<Card title="Backup Internet">
-	{#if cardState.premiumRequired}
-		<div class="premium-note" role="note">
-			<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
-			<div>
-				<p class="premium-note-title">Backup internet requires eero Plus/Secure</p>
-				<p class="premium-note-description text-muted">
-					Upgrade the network's subscription to unlock this card.
-				</p>
+<div class="stack">
+	<Card title="Backup internet" meta="Cellular or hotspot failover · eero Plus">
+		{#if cardState.premiumRequired}
+			<div class="premium-note" role="note">
+				<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
+				<div>
+					<p class="premium-note-title">Backup internet requires eero Plus/Secure</p>
+					<p class="premium-note-description text-muted">
+						Upgrade the network's subscription to unlock this card.
+					</p>
+				</div>
 			</div>
-		</div>
-	{:else if cardState.loading && !cardState.status}
-		<Skeleton variant="card" height="160px" />
-	{:else if cardState.error}
-		<ErrorState message={cardState.error} onRetry={load} />
-	{:else}
-		<section class="backup-section">
-			<h4>Status</h4>
-			<div class="badge-row-actions">
-				<span class="badge {cardState.status?.enabled ? 'badge-success' : 'badge-neutral'}">
-					{cardState.status?.enabled ? 'Enabled' : 'Disabled'}
-				</span>
-				<ExperimentalGate>
-					<Button onclick={requestToggleEnabled} disabled={cardState.applying}>
-						{cardState.status?.enabled ? 'Disable' : 'Enable'}
-					</Button>
-				</ExperimentalGate>
-			</div>
-		</section>
+		{:else if cardState.loading && !cardState.status}
+			<Skeleton variant="card" height="160px" />
+		{:else if cardState.error}
+			<ErrorState message={cardState.error} onRetry={load} />
+		{:else}
+			<section class="backup-section">
+				<SettingRow
+					label="Backup internet"
+					help="Fails over to cellular or a hotspot when the main connection drops."
+					safety={['unverified']}
+					disabledReason={toggleReason}
+					value={backupEnabled ? 'On' : 'Off'}
+				>
+					{#snippet control(ctx)}
+						<input
+							class="switch"
+							type="checkbox"
+							role="switch"
+							aria-label="Backup internet"
+							aria-describedby={ctx.describedBy}
+							checked={backupEnabled}
+							disabled={ctx.disabled}
+							onchange={(e) => requestToggleEnabled(e.currentTarget)}
+						/>
+					{/snippet}
+				</SettingRow>
+			</section>
 
-		<section class="backup-section">
-			<h4>Cellular Usage</h4>
-			{#if !cellularUsage}
-				<EmptyState title="No cellular usage data" />
-			{:else}
-				{#each cellularUsageScalars as [key, value] (key)}
-					<InfoRow label={humanizeKey(key)} value={formatUsageValue(key, value) ?? value} />
-				{/each}
-				{#if cellularUsageItems.length === 0}
-					<p class="text-muted text-sm">No usage in the current cycle.</p>
+			<section class="backup-section" aria-label="Cellular usage">
+				{#if !cellularUsage}
+					<EmptyState title="No cellular usage data" />
 				{:else}
-					<ul class="usage-items">
-						{#each cellularUsageItems as item, i (i)}
-							<li class="usage-item">
-								{#each Object.entries(item) as [key, value] (key)}
-									<InfoRow label={humanizeKey(key)} value={formatUsageValue(key, value) ?? value} />
-								{/each}
-							</li>
-						{/each}
-					</ul>
+					{#each cellularUsageScalars as [key, value] (key)}
+						<InfoRow label={humanizeKey(key)} value={formatUsageValue(key, value) ?? value} />
+					{/each}
+					{#if cellularUsageItems.length === 0 && cellularUsageScalars.length === 0}
+						<p class="text-muted text-sm">No usage in the current cycle.</p>
+					{:else}
+						<ul class="usage-items">
+							{#each cellularUsageItems as item, i (i)}
+								<li class="usage-item">
+									{#each Object.entries(item) as [key, value] (key)}
+										<InfoRow
+											label={humanizeKey(key)}
+											value={formatUsageValue(key, value) ?? value}
+										/>
+									{/each}
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				{/if}
-			{/if}
-		</section>
+			</section>
+		{/if}
+	</Card>
 
-		<section class="backup-section">
-			<h4>Cellular Events</h4>
+	{#if !cardState.premiumRequired && !(cardState.loading && !cardState.status) && !cardState.error}
+		<Card title="Cellular events" meta="Failovers to and from backup internet" flush>
 			<EventsTable
 				id="backup-internet-cellular-events"
 				events={eventRecords}
 				emptyTitle="No cellular events"
 			/>
-		</section>
+		</Card>
 
-		<section class="backup-section">
-			<div class="badge-row">
-				<h4>Backup Access Points</h4>
+		<Card title="Backup access points" meta="Hotspots used when the main connection drops">
+			{#snippet actions()}
 				<ExperimentalGate>
 					<div class="ap-header-actions">
-						<Button onclick={requestDiscover} disabled={cardState.applying}>Discover</Button>
-						<Button onclick={requestCheck} disabled={cardState.applying}>Check Connectivity</Button>
+						<SafetyTag kind="unverified" />
+						<Button variant="secondary" onclick={requestDiscover} disabled={cardState.applying}>
+							Discover
+						</Button>
+						<Button variant="secondary" onclick={requestCheck} disabled={cardState.applying}>
+							Check connectivity
+						</Button>
 						<Button
 							variant="primary"
 							onclick={() => openAddApModal()}
 							disabled={cardState.applying}
 						>
-							Add Access Point
+							Add access point
 						</Button>
 					</div>
 				</ExperimentalGate>
-			</div>
+			{/snippet}
 
 			{#if cardState.checkResult}
 				{@const checkInfo = connectivityInfo(
@@ -387,7 +480,11 @@
 				<p class="text-muted text-sm last-check">
 					Last check: {cardState.checkResult.ssid ?? '—'} —
 					{#if checkInfo.status}
-						<StatusBadge status={checkInfo.status} size="sm" />
+						<StatusBadge
+							variant="status"
+							status={checkInfo.status}
+							tone={connectivityTone(checkInfo.status)}
+						/>
 					{:else}
 						<NestedValue
 							value={cardState.checkResult.connectivity ?? cardState.checkResult.status}
@@ -403,11 +500,12 @@
 							<li>
 								<span>{ssid.ssid ?? 'Unknown SSID'}</span>
 								<Button
+									variant="secondary"
 									size="sm"
 									onclick={() => openAddApModal(ssid)}
 									disabled={cardState.applying}
 								>
-									Use this SSID
+									Use this network
 								</Button>
 							</li>
 						{/each}
@@ -417,15 +515,16 @@
 
 			<DataTable
 				id="backup-access-points"
+				label="Backup access points"
 				columns={apColumns}
 				rows={cardState.accessPoints}
 				getRowId={getApRowId}
 				emptyTitle="No backup access points configured"
 				showColumnToggle={false}
 			/>
-		</section>
+		</Card>
 	{/if}
-</Card>
+</div>
 
 <BackupAccessPointModal
 	open={showApModal}
@@ -447,11 +546,19 @@
 	</span>
 {/snippet}
 
+{#snippet apStatusCell(row: BackupAccessPoint)}
+	{#if row.status}
+		<StatusBadge variant="status" status={row.status} tone={connectivityTone(row.status)} />
+	{:else}
+		—
+	{/if}
+{/snippet}
+
 {#snippet connectivityCell(row: BackupAccessPoint)}
 	{@const info = connectivityInfo(row.connectivity)}
 	{#if info.status}
 		<span class="connectivity-cell">
-			<StatusBadge status={info.status} size="sm" />
+			<StatusBadge variant="status" status={info.status} tone={connectivityTone(info.status)} />
 			{#if info.checkedAt}
 				{@const relative = formatRelativeTime(info.checkedAt)}
 				{#if relative}
@@ -465,28 +572,26 @@
 {/snippet}
 
 {#snippet apActionsCell(row: BackupAccessPoint)}
-	<ExperimentalGate>
-		<div class="row-actions">
-			<Button size="sm" onclick={() => moveAp(row, -1)} disabled={cardState.applying}>Up</Button>
-			<Button size="sm" onclick={() => moveAp(row, 1)} disabled={cardState.applying}>Down</Button>
-			<Button size="sm" onclick={() => openEditApModal(row)} disabled={cardState.applying}>
-				Edit
-			</Button>
-			<Button
-				size="sm"
-				variant="danger"
-				onclick={() => requestDeleteAp(row)}
-				disabled={cardState.applying}
-			>
-				Delete
-			</Button>
-		</div>
+	<!-- Silent: the section header already shows the one "Disabled by operator" note. -->
+	<ExperimentalGate silent>
+		<Dropdown
+			label="Actions for {row.ssid ?? 'access point'}"
+			items={apMenuItems(row)}
+			disabled={cardState.applying}
+			triggerClass="btn btn-ghost btn-sm btn-icon btn-kebab"
+		>
+			{#snippet trigger()}
+				<Icon name="more-vertical" />
+			{/snippet}
+		</Dropdown>
 	</ExperimentalGate>
 {/snippet}
 
 <style>
 	.ap-header-actions {
 		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
 
@@ -556,39 +661,12 @@
 		border-radius: var(--radius-md);
 	}
 
-	.row-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-2);
-	}
-
 	.backup-section {
 		margin-bottom: var(--space-6);
 	}
 
 	.backup-section:last-child {
 		margin-bottom: 0;
-	}
-
-	.backup-section h4 {
-		font-size: var(--text-sm);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin: 0 0 var(--space-2);
-	}
-
-	.badge-row-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-	}
-
-	.badge-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		margin-bottom: var(--space-2);
 	}
 
 	.premium-note {
@@ -608,7 +686,7 @@
 
 	.premium-note-title {
 		margin: 0 0 var(--space-1);
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 	}
 
 	.premium-note-description {

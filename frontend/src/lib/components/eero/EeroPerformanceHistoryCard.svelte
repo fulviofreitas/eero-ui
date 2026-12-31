@@ -1,203 +1,80 @@
 <!--
   EeroPerformanceHistoryCard
 
-  Eero detail "Performance", "History" and "System" cards. Extracted from
-  routes/eeros/[id]/+page.svelte (WP5 decomposition).
+  Eero detail "History" (uptime and the last heartbeat, reboot and join dates) and "System"
+  (state, ISP, provisioning facts), two span-4 cards. CPU, memory and temperature join System
+  only when the eero reports them: many models send null for all three, and a block of dashes
+  says nothing.
 -->
 <script lang="ts">
 	import type { EeroDetail } from '$api/types';
-	import Icon from '$components/common/Icon.svelte';
-	import {
-		formatUptime,
-		formatPercentage,
-		formatTemperature,
-		formatDate
-	} from '#lib/utils/eero-format.js';
+	import Card from '$components/common/Card.svelte';
+	import { formatUptime, formatPercentage, formatTemperature } from '#lib/utils/eero-format.js';
+	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
 
 	interface Props {
 		eero: EeroDetail;
 	}
 
 	let { eero }: Props = $props();
+
+	let load = $derived(
+		[
+			{ label: 'CPU', value: eero.cpu_usage, format: formatPercentage },
+			{ label: 'Memory', value: eero.memory_usage, format: formatPercentage },
+			{ label: 'Temperature', value: eero.temperature, format: formatTemperature }
+		].filter((m) => m.value !== null && m.value !== undefined)
+	);
+
+	const yesNo = (v: boolean | null) => (v === null ? '—' : v ? 'Yes' : 'No');
+	const sentence = (v: string | null) =>
+		v ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase().replace(/_/g, ' ') : '—';
 </script>
 
-<section class="card detail-card">
-	<h2>Performance</h2>
-	<div class="info-grid">
-		<div class="info-item">
-			<span class="info-label">Uptime</span>
-			<span class="info-value">{formatUptime(eero.uptime)}</span>
+<Card title="History" class="span-4">
+	<dl class="kv">
+		<div>
+			<dt>Uptime</dt>
+			<dd>{formatUptime(eero.uptime)}</dd>
 		</div>
-		{#if eero.cpu_usage !== null}
-			<div class="info-item">
-				<span class="info-label">CPU Usage</span>
-				<span class="info-value">
-					<span class="progress-bar">
-						<span class="progress-fill" style="width: {eero.cpu_usage}%"></span>
-					</span>
-					<span class="mono">{formatPercentage(eero.cpu_usage)}</span>
-				</span>
-			</div>
-		{/if}
-		{#if eero.memory_usage !== null}
-			<div class="info-item">
-				<span class="info-label">Memory Usage</span>
-				<span class="info-value">
-					<span class="progress-bar">
-						<span class="progress-fill" style="width: {eero.memory_usage}%"></span>
-					</span>
-					<span class="mono">{formatPercentage(eero.memory_usage)}</span>
-				</span>
-			</div>
-		{/if}
-		{#if eero.temperature !== null}
-			<div class="info-item">
-				<span class="info-label">Temperature</span>
-				<span class="info-value">{formatTemperature(eero.temperature)}</span>
-			</div>
-		{/if}
-	</div>
-</section>
+		<div>
+			<dt>Last heartbeat</dt>
+			<dd>{formatShortDateTime(eero.last_heartbeat)}</dd>
+		</div>
+		<div>
+			<dt>Last reboot</dt>
+			<dd>{formatShortDateTime(eero.last_reboot)}</dd>
+		</div>
+		<div>
+			<dt>Joined network</dt>
+			<dd>{formatShortDateTime(eero.joined)}</dd>
+		</div>
+	</dl>
+</Card>
 
-<section class="card detail-card">
-	<h2>History</h2>
-	<div class="info-grid">
-		{#if eero.last_heartbeat}
-			<div class="info-item">
-				<span class="info-label">Last Heartbeat</span>
-				<span class="info-value"><span class="chip">{formatDate(eero.last_heartbeat)}</span></span>
+<Card title="System" class="span-4">
+	<dl class="kv">
+		<div>
+			<dt>State</dt>
+			<dd>{sentence(eero.state)}</dd>
+		</div>
+		<div>
+			<dt>ISP</dt>
+			<dd>{eero.organization_name || '—'}</dd>
+		</div>
+		<div>
+			<dt>Auto provisioned</dt>
+			<dd>{yesNo(eero.auto_provisioned)}</dd>
+		</div>
+		<div>
+			<dt>Retrograde capable</dt>
+			<dd>{yesNo(eero.retrograde_capable)}</dd>
+		</div>
+		{#each load as metric (metric.label)}
+			<div>
+				<dt>{metric.label}</dt>
+				<dd class="num">{metric.format(metric.value)}</dd>
 			</div>
-		{/if}
-		{#if eero.last_reboot}
-			<div class="info-item">
-				<span class="info-label">Last Reboot</span>
-				<span class="info-value"><span class="chip">{formatDate(eero.last_reboot)}</span></span>
-			</div>
-		{/if}
-		{#if eero.joined}
-			<div class="info-item">
-				<span class="info-label">Joined Network</span>
-				<span class="info-value"><span class="chip">{formatDate(eero.joined)}</span></span>
-			</div>
-		{/if}
-	</div>
-</section>
-
-<section class="card detail-card">
-	<h2>System</h2>
-	<div class="info-grid">
-		{#if eero.state}
-			<div class="info-item">
-				<span class="info-label">State</span>
-				<span class="info-value">
-					<span class="chip" class:online-chip={eero.state === 'ONLINE'}>{eero.state}</span>
-				</span>
-			</div>
-		{/if}
-		{#if eero.network_name}
-			<div class="info-item">
-				<span class="info-label">Network</span>
-				<span class="info-value">{eero.network_name}</span>
-			</div>
-		{/if}
-		{#if eero.organization_name}
-			<div class="info-item">
-				<span class="info-label">ISP</span>
-				<span class="info-value">{eero.organization_name}</span>
-			</div>
-		{/if}
-		{#if eero.power_source}
-			<div class="info-item">
-				<span class="info-label">Power Source</span>
-				<span class="info-value">{eero.power_source}</span>
-			</div>
-		{/if}
-		{#if eero.power_saving_active !== null}
-			<div class="info-item">
-				<span class="info-label">Power Saving</span>
-				<span class="info-value">
-					{#if eero.power_saving_active}<Icon name="check" size={14} /> Active{:else}Off{/if}
-				</span>
-			</div>
-		{/if}
-		{#if eero.auto_provisioned !== null}
-			<div class="info-item">
-				<span class="info-label">Auto Provisioned</span>
-				<span class="info-value">
-					{#if eero.auto_provisioned}<Icon name="check" size={14} /> Yes{:else}No{/if}
-				</span>
-			</div>
-		{/if}
-		{#if eero.retrograde_capable !== null}
-			<div class="info-item">
-				<span class="info-label">Retrograde Capable</span>
-				<span class="info-value">
-					{#if eero.retrograde_capable}<Icon name="check" size={14} /> Yes{:else}No{/if}
-				</span>
-			</div>
-		{/if}
-	</div>
-</section>
-
-<style>
-	.detail-card h2 {
-		font-size: 0.875rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.info-grid {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-
-	.info-item {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-
-	.info-label {
-		color: var(--color-text-secondary);
-		font-size: 0.875rem;
-	}
-
-	.info-value {
-		font-weight: 500;
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.chip {
-		background-color: var(--color-bg-tertiary);
-		padding: 2px 8px;
-		border-radius: var(--radius-sm);
-		font-size: 0.8125rem;
-	}
-
-	.online-chip {
-		background-color: rgba(34, 197, 94, 0.15);
-		color: var(--color-success);
-	}
-
-	.progress-bar {
-		width: 60px;
-		height: 6px;
-		background-color: var(--color-bg-tertiary);
-		border-radius: 3px;
-		overflow: hidden;
-	}
-
-	.progress-fill {
-		height: 100%;
-		background-color: var(--color-accent);
-		border-radius: 3px;
-		transition: width 0.3s ease;
-	}
-</style>
+		{/each}
+	</dl>
+</Card>

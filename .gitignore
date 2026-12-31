@@ -59,6 +59,9 @@ Thumbs.db
 # Session files
 *.json.session
 session.json
+mqtt.json
+nas.json
+vpn.json
 
 # Coverage
 htmlcov/
@@ -75,3 +78,6 @@ coverage.xml
 # Logs
 *.log
 logs/
+
+# Local knowledge-graph tool output (never commit)
+graphify-out/

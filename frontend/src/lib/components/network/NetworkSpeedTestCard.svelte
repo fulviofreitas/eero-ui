@@ -1,197 +1,154 @@
 <!--
   NetworkSpeedTestCard
 
-  Network detail "Speed Test" section. Extracted from routes/network/[id]/+page.svelte
-  (WP5 decomposition). Presentational only - the run/poll logic (Verified write, plan § 5)
-  stays in the parent route alongside the AbortController it owns for cleanup on unmount.
+  The one speed-test card, on the Dashboard (through dashboard/SpeedTestCard) and on the
+  network's Diagnostics section: the latest download and upload (series colours, never status
+  colours), when it was last tested, and a Run test action in the card header. While a test
+  runs, the button keeps its label with a spinner and a progress line counts up to the 90 s
+  ceiling; the last result stays visible underneath. With `historyHref` the footer links to the
+  full history.
+
+  Run test is a verified write (no confirm); the page owns the handler.
 -->
 <script lang="ts">
 	import type { SpeedTestResult } from '$api/types';
 	import Button from '$components/common/Button.svelte';
+	import Card from '$components/common/Card.svelte';
+	import EmptyState from '$components/common/EmptyState.svelte';
+	import Icon from '$components/common/Icon.svelte';
+	import { formatMbpsValue } from '#lib/utils/format-rate.js';
+	import { formatShortDateTime } from '#lib/utils/format-datetime.js';
 
 	interface Props {
 		speedTest: SpeedTestResult | null;
 		loading: boolean;
-		elapsedSeconds: number;
+		/** Whole seconds elapsed since the run started (see stores/networks.ts's speedTestFor). */
+		elapsedSeconds?: number;
 		/** Set once a run fails or times out (see stores/networks.ts's SpeedTestState.error). */
 		error?: string | null;
 		onRunTest: () => void;
+		/** Link to the full speed test history, shown in the card footer. */
+		historyHref?: string;
+		class?: string;
 	}
 
-	let { speedTest, loading, elapsedSeconds, error = null, onRunTest }: Props = $props();
+	let {
+		speedTest,
+		loading,
+		elapsedSeconds = 0,
+		error = null,
+		onRunTest,
+		historyHref,
+		class: className
+	}: Props = $props();
 
-	function formatSpeed(mbps: number | null): string {
-		if (mbps === null) return '—';
-		return `${mbps.toFixed(1)} Mbps`;
-	}
+	const MAX_SECONDS = 90;
+	const uid = $props.id();
+	const progressId = `speed-progress-${uid}`;
 
-	function formatDate(dateStr: string | null): string {
-		if (!dateStr) return '—';
-		return new Date(dateStr).toLocaleString();
-	}
+	let hasResult = $derived(
+		!!speedTest && (speedTest.download_mbps != null || speedTest.upload_mbps != null)
+	);
+
+	let lastTested = $derived.by(() => {
+		if (!speedTest?.timestamp) return null;
+		const parts = [`Last tested ${formatShortDateTime(speedTest.timestamp)}`];
+		if (speedTest.latency_ms != null) parts.push(`latency ${Math.round(speedTest.latency_ms)} ms`);
+		return parts.join(' · ');
+	});
+
+	let elapsed = $derived(Math.min(elapsedSeconds, MAX_SECONDS));
 </script>
 
-<section class="card info-card speed-test-card">
-	<div class="card-header-flex">
-		<h2>Speed Test</h2>
-		<Button variant="primary" icon="play" onclick={onRunTest} {loading}>
-			{loading ? 'Running...' : 'Run Test'}
+{#snippet footer()}
+	<a href={historyHref} class="t-meta row">
+		Speed test history<Icon name="chevron-right" size={14} />
+	</a>
+{/snippet}
+
+<Card
+	title="Speed test"
+	meta="Measured by the gateway eero"
+	class={className}
+	footer={historyHref ? footer : undefined}
+>
+	{#snippet actions()}
+		<Button variant="secondary" size="sm" icon="play" onclick={onRunTest} {loading}>
+			Run test
 		</Button>
-	</div>
+	{/snippet}
 
 	{#if loading}
-		<p class="text-muted text-sm">
-			Running… {elapsedSeconds}s (this can take up to 90 seconds)
-		</p>
-		<progress
-			class="speed-test-progress"
-			max={90}
-			value={Math.min(elapsedSeconds, 90)}
-			aria-label="Speed test progress"
-			aria-valuenow={Math.min(elapsedSeconds, 90)}
-			aria-valuemin={0}
-			aria-valuemax={90}
-		></progress>
-	{:else if error}
-		<p class="text-danger text-sm" role="alert">{error}</p>
-	{:else if speedTest && (speedTest.download_mbps || speedTest.upload_mbps)}
-		<div class="speed-results">
-			<div class="speed-item download">
-				<div class="speed-icon">↓</div>
-				<div class="speed-data">
-					<span class="speed-value">{formatSpeed(speedTest.download_mbps)}</span>
-					<span class="speed-label">Download</span>
-				</div>
+		<div class="stack-sm">
+			<div class="row-between">
+				<span class="t-label" id={progressId} role="status">
+					Running · {elapsed} s of up to {MAX_SECONDS} s
+				</span>
+				<span class="t-meta">Keep this page open</span>
 			</div>
-			<div class="speed-item upload">
-				<div class="speed-icon">↑</div>
-				<div class="speed-data">
-					<span class="speed-value">{formatSpeed(speedTest.upload_mbps)}</span>
-					<span class="speed-label">Upload</span>
-				</div>
+			<progress
+				class="speed-progress"
+				max={MAX_SECONDS}
+				value={elapsed}
+				aria-labelledby={progressId}
+			></progress>
+		</div>
+	{:else if error}
+		<p class="field-error" role="alert">{error}</p>
+	{/if}
+
+	{#if hasResult && speedTest}
+		<div class="speed-stats">
+			<div class="stat">
+				<span class="stat-label">
+					<span class="series-download"><Icon name="download" size={16} /></span>Download
+				</span>
+				<span class="t-stat">
+					{formatMbpsValue(speedTest.download_mbps)}<span class="t-stat-unit">&#32;Mbps</span>
+				</span>
+			</div>
+			<div class="stat">
+				<span class="stat-label">
+					<span class="series-upload"><Icon name="arrow-up" size={16} /></span>Upload
+				</span>
+				<span class="t-stat">
+					{formatMbpsValue(speedTest.upload_mbps)}<span class="t-stat-unit">&#32;Mbps</span>
+				</span>
 			</div>
 		</div>
-		{#if speedTest.timestamp}
-			<p class="text-muted text-sm speed-timestamp">
-				Last tested: {formatDate(speedTest.timestamp)}
-			</p>
+		{#if lastTested}
+			<p class="t-meta">{lastTested}</p>
 		{/if}
-	{:else}
-		<p class="text-muted text-sm">
-			No speed test data available. Run a test to measure your network speed.
-		</p>
+	{:else if !loading}
+		<EmptyState
+			compact
+			icon="bar-chart"
+			title="No speed test yet"
+			description="Run a test to measure this network's download and upload speed."
+		/>
 	{/if}
-</section>
+</Card>
 
 <style>
-	.info-card {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.info-card h2 {
-		font-size: 1rem;
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.speed-test-card {
-		grid-column: span 2;
-	}
-
-	.card-header-flex {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.card-header-flex h2 {
-		margin: 0;
-		padding: 0;
-		border: none;
-	}
-
-	.speed-results {
+	.speed-stats {
 		display: grid;
-		grid-template-columns: repeat(2, 1fr);
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-4);
 	}
 
-	.speed-item {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		background-color: var(--color-bg-primary);
-		border-radius: var(--radius-md);
+	.series-download {
+		display: inline-flex;
+		color: var(--series-download);
 	}
 
-	.speed-icon {
-		font-size: 1.5rem;
-		width: 40px;
-		height: 40px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		border-radius: var(--radius-md);
-		background-color: var(--color-bg-tertiary);
+	.series-upload {
+		display: inline-flex;
+		color: var(--series-upload);
 	}
 
-	.speed-item.download .speed-icon {
-		color: var(--color-success);
-	}
-
-	.speed-item.upload .speed-icon {
-		color: var(--color-accent);
-	}
-
-	.speed-data {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.speed-label {
-		font-size: 0.75rem;
-		color: var(--color-text-secondary);
-	}
-
-	.speed-value {
-		font-size: 1.25rem;
-		font-weight: 600;
-		font-family: var(--font-mono);
-	}
-
-	.speed-item.download .speed-value {
-		color: var(--color-success);
-	}
-
-	.speed-item.upload .speed-value {
-		color: var(--color-accent);
-	}
-
-	.speed-timestamp {
-		margin-top: var(--space-4);
-		text-align: center;
-	}
-
-	.speed-test-progress {
+	.speed-progress {
 		width: 100%;
 		height: 6px;
-		margin-top: var(--space-2);
-		accent-color: var(--color-accent);
-	}
-
-	@media (max-width: 768px) {
-		.speed-test-card {
-			grid-column: span 1;
-		}
-
-		.speed-results {
-			grid-template-columns: 1fr 1fr;
-		}
+		accent-color: var(--series-1);
 	}
 </style>

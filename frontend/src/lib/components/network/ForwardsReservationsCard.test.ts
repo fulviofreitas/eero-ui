@@ -1,13 +1,14 @@
 /**
- * Tests for ForwardsReservationsCard (phase-6.0-revamp.md § 7 WP7, family 8).
+ * Tests for ForwardsReservationsCard.
  *
  * Coverage:
  * - loads and renders both lists on mount
  * - a 5xx renders ErrorState with a working retry
  * - gate-off hides every write control (Add Forward/Add Reservation and each
  *   row's Edit/Delete), showing the muted operator note instead
- * - gate-on: deleting a forward goes through ConfirmDialog naming "not
+ * - gate-on: deleting a forward (from its row menu) goes through ConfirmDialog naming "not
  *   verified end-to-end" before any DELETE fires
+ * - deleting a reservation asks about its forwards in the delete dialog, not in the row
  * - a successful forward create (via the modal) re-fetches and renders the
  *   read-back
  * - a failed write surfaces an error toast, not a thrown crash
@@ -76,8 +77,8 @@ describe('ForwardsReservationsCard', () => {
 		render(ForwardsReservationsCard, { props: { networkId: 'network-123' } });
 
 		await waitFor(() => expect(screen.getByText('Web server')).toBeInTheDocument());
-		expect(screen.queryByRole('button', { name: 'Add Forward' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Add Reservation' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add forward' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add reservation' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
 		expect(screen.getAllByRole('note').length).toBeGreaterThan(0);
@@ -98,7 +99,10 @@ describe('ForwardsReservationsCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+		// Row actions live in a row menu, not as inline buttons.
+		expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Web server' }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
@@ -106,6 +110,37 @@ describe('ForwardsReservationsCard', () => {
 			'This action is not verified end-to-end against the eero cloud.'
 		);
 		expect(deleteCalls).toBe(0);
+	});
+
+	it('deleting a reservation offers "also delete forwards" in its dialog and sends it', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		const seen: (string | null)[] = [];
+		server.use(
+			http.delete('/api/networks/:networkId/reservations/:reservationId', ({ request }) => {
+				seen.push(new URL(request.url).searchParams.get('delete_forwards'));
+				return HttpResponse.json({ success: true });
+			})
+		);
+
+		render(ForwardsReservationsCard, { props: { networkId: 'network-123' } });
+		await waitFor(() => expect(screen.getByText('Printer')).toBeInTheDocument());
+
+		// No inline checkbox in the table row any more.
+		expect(screen.queryByLabelText(/also delete/i)).not.toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Actions for Printer' }));
+		await fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+
+		const dialog = await screen.findByRole('dialog', { name: 'Delete reservation' });
+		expect(dialog).toHaveTextContent('not verified end-to-end');
+		expect(seen).toHaveLength(0);
+
+		await fireEvent.click(screen.getByLabelText(/also delete this reservation’s port forwards/i));
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+		await waitFor(() => expect(seen).toEqual(['true']));
 	});
 
 	it('a successful forward create via the modal re-fetches and renders the read-back', async () => {
@@ -156,9 +191,9 @@ describe('ForwardsReservationsCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Add Forward' }));
-		await fireEvent.input(screen.getByLabelText('Client Port'), { target: { value: '9000' } });
-		await fireEvent.input(screen.getByLabelText('Gateway Port'), { target: { value: '90' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add forward' }));
+		await fireEvent.input(screen.getByLabelText('Client port'), { target: { value: '9000' } });
+		await fireEvent.input(screen.getByLabelText('Gateway port'), { target: { value: '90' } });
 		await fireEvent.input(screen.getByLabelText('IP (private IPv4)'), {
 			target: { value: '192.168.1.70' }
 		});
@@ -183,11 +218,11 @@ describe('ForwardsReservationsCard', () => {
 			)
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Add Reservation' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Add reservation' }));
 		await fireEvent.input(screen.getByLabelText('IP (private IPv4)'), {
 			target: { value: '192.168.1.80' }
 		});
-		await fireEvent.input(screen.getByLabelText('MAC Address'), {
+		await fireEvent.input(screen.getByLabelText('MAC address'), {
 			target: { value: 'aa:bb:cc:dd:ee:11' }
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));

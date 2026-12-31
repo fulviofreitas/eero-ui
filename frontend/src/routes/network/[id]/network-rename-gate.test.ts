@@ -1,13 +1,13 @@
 /**
- * Tests for the network rename control's experimental-writes gate
- * (phase-6.0-revamp.md § 7 WP7 follow-up: the rename route
- * (`PUT /networks/{id}/name`) was retrofitted with `_NETWORK_NAME_GATE` by a
- * BACKEND-SME security-review pass, 2026-09-24 - this control now needs the
- * same `ExperimentalGate` every other unverified-write control gets).
+ * Tests for the network rename control's experimental-writes gate (the rename route,
+ * `PUT /networks/{id}/name`, is gated server-side too).
  *
  * Coverage:
- * - gate-off hides the Rename button entirely
- * - gate-on shows it
+ * - gate-off shows a disabled Rename button that explains why, and no write can happen
+ * - the dialog closes when the gate turns off mid-edit
+ * - gate-on shows an enabled Rename button
+ * - the rename dialog shows the "Not verified" and "restarts every
+ *   eero" notes inline, and Save performs the write directly (no second confirm dialog)
  * - a 403 `experimental_disabled` response (gate flipped off server-side
  *   after the client already believed it was on) surfaces as an error toast,
  *   not a thrown crash
@@ -19,7 +19,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { http, HttpResponse } from 'msw';
 import { entitlementsStore, uiStore, networksStore, confirmDialog } from '$stores';
@@ -53,7 +53,10 @@ function mockEntitlements(experimentalWrites: boolean) {
 }
 
 async function importPage() {
-	return (await import('./+page.svelte')).default;
+	const Harness = (await import('../../../../tests/utils/RouteHarness.svelte')).default;
+	const Layout = (await import('./+layout.svelte')).default;
+	const Page = (await import('./+page.svelte')).default;
+	return { Harness, Layout, Page };
 }
 
 async function waitForHeading() {
@@ -71,26 +74,148 @@ describe('network detail page - rename gate', () => {
 		uiStore.closeConfirm();
 	});
 
-	it('hides the Rename button when the experimental-writes gate is off', async () => {
+	it('shows a disabled Rename button with its reason when the gate is off', async () => {
 		mockEntitlements(false);
 		await entitlementsStore.fetch('network-123');
+		let putCount = 0;
+		server.use(
+			http.put('/api/networks/:networkId/name', () => {
+				putCount += 1;
+				return HttpResponse.json({ success: true, changed: true, name: 'x' });
+			})
+		);
 
-		const Page = await importPage();
-		render(Page);
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
 		await waitForHeading();
 
-		expect(screen.queryByRole('button', { name: /rename/i })).not.toBeInTheDocument();
+		const button = screen.getByRole('button', { name: /rename/i });
+		expect(button).toBeDisabled();
+		expect(button).toHaveAccessibleDescription(/Disabled by operator/);
+		await fireEvent.click(button);
+		expect(screen.queryByRole('dialog', { name: 'Rename Network' })).not.toBeInTheDocument();
+		expect(putCount).toBe(0);
+	}, 20000);
+
+	it('closes the rename dialog when the gate turns off mid-edit', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
+		await waitForHeading();
+
+		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
+		expect(screen.getByRole('dialog', { name: 'Rename Network' })).toBeInTheDocument();
+
+		mockEntitlements(false);
+		await entitlementsStore.fetch('network-123');
+		await waitFor(() =>
+			expect(screen.queryByRole('dialog', { name: 'Rename Network' })).not.toBeInTheDocument()
+		);
+		expect(screen.getByRole('button', { name: /rename/i })).toBeDisabled();
+
+		// Gate back on: the dialog stays closed until the user asks again.
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+		await waitFor(() => expect(screen.getByRole('button', { name: /rename/i })).toBeEnabled());
+		expect(screen.queryByRole('dialog', { name: 'Rename Network' })).not.toBeInTheDocument();
 	}, 20000);
 
 	it('shows the Rename button when the experimental-writes gate is on', async () => {
 		mockEntitlements(true);
 		await entitlementsStore.fetch('network-123');
 
-		const Page = await importPage();
-		render(Page);
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
 		await waitForHeading();
 
 		expect(screen.getByRole('button', { name: /rename/i })).toBeInTheDocument();
+	}, 20000);
+
+	it('keeps the header stable: no safety tag, and Rename stays enabled during a refresh', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+		let release: () => void = () => {};
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
+		await waitForHeading();
+
+		// The restart and unverified notes live in the rename dialog, not the header.
+		const header = screen.getByRole('heading', { level: 1 }).closest('header')!;
+		expect(header.querySelector('.tag-safety')).toBeNull();
+		expect(header.textContent).not.toContain('Restarts network');
+
+		// Hold the refresh open: Refresh shows its spinner, Rename stays usable.
+		server.use(
+			http.get(
+				'/api/networks/:networkId',
+				() =>
+					new Promise<Response>((resolve) => {
+						release = () => resolve(HttpResponse.json({ detail: 'gone' }, { status: 500 }));
+					})
+			)
+		);
+		await fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
+		await waitFor(() => expect(screen.getByRole('button', { name: /refresh/i })).toBeDisabled());
+		expect(screen.getByRole('button', { name: /rename/i })).toBeEnabled();
+		release();
+	}, 20000);
+
+	it('shows the unverified and restart notes inside the rename dialog', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
+		await waitForHeading();
+
+		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
+		const dialog = screen.getByRole('dialog', { name: 'Rename Network' });
+		const notes = within(dialog).getAllByRole('note');
+		expect(notes).toHaveLength(2);
+		expect(notes[0]).toHaveTextContent('Not verified');
+		expect(notes[0]).toHaveTextContent('check the name after the restart');
+		expect(notes[1]).toHaveTextContent('Restarts network');
+		expect(notes[1]).toHaveTextContent('Renaming restarts every eero');
+		expect(notes[1]).toHaveTextContent('disconnected for a short time');
+		expect(screen.getByLabelText('New name')).toHaveAccessibleDescription(
+			/Not verified.*Restarts network/s
+		);
+	}, 20000);
+
+	it('renames on Save without a second confirm, then shows the new name', async () => {
+		mockEntitlements(true);
+		await entitlementsStore.fetch('network-123');
+		let putCount = 0;
+		server.use(
+			http.put('/api/networks/:networkId/name', async ({ params, request }) => {
+				putCount += 1;
+				const body = (await request.json()) as { name: string };
+				return HttpResponse.json({
+					success: true,
+					changed: true,
+					network_id: params.networkId,
+					name: body.name
+				});
+			})
+		);
+
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
+		await waitForHeading();
+
+		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
+		await fireEvent.input(screen.getByLabelText('New name'), { target: { value: 'Cabin' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+		expect(get(confirmDialog)).toBeNull();
+		await waitFor(
+			() => expect(screen.getByRole('heading', { level: 1, name: 'Cabin' })).toBeInTheDocument(),
+			{ timeout: 15000 }
+		);
+		expect(putCount).toBe(1);
+		expect(get(uiStore).toasts.some((t) => t.type === 'success')).toBe(true);
 	}, 20000);
 
 	it('toasts a 403 experimental_disabled response rather than crashing', async () => {
@@ -105,18 +230,15 @@ describe('network detail page - rename gate', () => {
 			)
 		);
 
-		const Page = await importPage();
-		render(Page);
+		const { Harness, Layout, Page } = await importPage();
+		render(Harness, { props: { Layout, Page } });
 		await waitForHeading();
 
 		await fireEvent.click(screen.getByRole('button', { name: /rename/i }));
 		await fireEvent.input(screen.getByLabelText('New name'), { target: { value: 'New Name' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-		const dialog = get(confirmDialog);
-		expect(dialog).not.toBeNull();
-		await dialog!.onConfirm();
-
+		expect(get(confirmDialog)).toBeNull();
 		await waitFor(() => expect(get(uiStore).toasts.some((t) => t.type === 'error')).toBe(true), {
 			timeout: 15000
 		});

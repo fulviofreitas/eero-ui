@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import DataTable, { type DataTableColumn } from './DataTable.svelte';
 
@@ -30,6 +30,13 @@ const columns: DataTableColumn<unknown>[] = [
 ];
 
 const getRowId = (r: unknown) => (r as Row).id;
+
+// Enough rows for the view switch to show (it hides below four rows).
+const manyRows: Row[] = [
+	...rows,
+	{ id: '3', name: 'Charlie', ip: '10.0.0.3' },
+	{ id: '4', name: 'Delta', ip: '10.0.0.4' }
+];
 
 function bodyRowNames() {
 	return within(screen.getByRole('table'))
@@ -141,7 +148,7 @@ describe('DataTable', () => {
 	});
 
 	it('keeps rendering existing rows during a refresh instead of blanking to a skeleton', () => {
-		// Stale-while-revalidate (phase-6.0-revamp.md § 6.2 Tier 3, WP9): a refresh sets
+		// Stale-while-revalidate: a refresh sets
 		// `loading=true` on a store that still holds its last-fetched rows. The skeleton is only
 		// for the very first, data-less load.
 		render(DataTable, {
@@ -178,6 +185,20 @@ describe('DataTable', () => {
 		expect(JSON.parse(localStorage.getItem('datatable:persist-test:columns')!)).toMatchObject({
 			ip: false
 		});
+	});
+
+	it('moves focus into the Columns menu on open and back to its trigger on Escape', async () => {
+		render(DataTable, { props: { id: 'focus-test', columns, rows, getRowId } });
+		const trigger = screen.getByRole('button', { name: /columns/i });
+		expect(trigger).not.toHaveAttribute('aria-haspopup');
+		await fireEvent.click(trigger);
+		expect(trigger).toHaveAttribute('aria-expanded', 'true');
+		// Name is required (disabled), so the first checkbox that can change is IP.
+		expect(document.activeElement).toBe(screen.getByLabelText('IP'));
+
+		await fireEvent.keyDown(document, { key: 'Escape' });
+		expect(screen.queryByRole('group', { name: 'Visible columns' })).toBeNull();
+		expect(document.activeElement).toBe(trigger);
 	});
 
 	it('cannot hide a required column', async () => {
@@ -367,5 +388,158 @@ describe('DataTable', () => {
 		const bravoRow = screen.getByText('Bravo').closest('tr')!;
 		expect(bravoRow).not.toHaveAttribute('role');
 		expect(bravoRow).not.toHaveAttribute('tabindex');
+	});
+
+	describe('table views', () => {
+		const originalWidth = window.innerWidth;
+		const setWidth = (width: number) =>
+			Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+
+		afterEach(() => setWidth(originalWidth));
+
+		const wrap = () => document.querySelector('.table-wrap') as HTMLElement;
+
+		it('defaults to the Detailed view on a wide viewport and offers the view switch', () => {
+			setWidth(1280);
+			render(DataTable, {
+				props: { id: 'v-wide', label: 'Devices', columns, rows: manyRows, getRowId }
+			});
+			expect(wrap()).toHaveAttribute('data-view', 'detailed');
+			expect(screen.getByRole('group', { name: 'View for Devices' })).toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Detailed view' })).toHaveAttribute(
+				'aria-pressed',
+				'true'
+			);
+		});
+
+		it('defaults to the List view below 768 px', () => {
+			setWidth(390);
+			render(DataTable, { props: { id: 'v-narrow', columns, rows, getRowId } });
+			expect(wrap()).toHaveAttribute('data-view', 'list');
+		});
+
+		it('switches view, persists it per table, and restores it on the next mount', async () => {
+			setWidth(1280);
+			const first = render(DataTable, {
+				props: { id: 'v-persist', columns, rows: manyRows, getRowId }
+			});
+			await fireEvent.click(screen.getByRole('button', { name: 'Compact view' }));
+			expect(wrap()).toHaveAttribute('data-view', 'compact');
+			expect(localStorage.getItem('datatable:v-persist:view')).toBe('compact');
+			first.unmount();
+
+			render(DataTable, { props: { id: 'v-persist', columns, rows: manyRows, getRowId } });
+			expect(wrap()).toHaveAttribute('data-view', 'compact');
+		});
+
+		it('hides the view switch on an empty table and on tables with fewer than four rows', () => {
+			setWidth(1280);
+			for (const count of [0, 1, 3]) {
+				const view = render(DataTable, {
+					props: {
+						id: `v-few-${count}`,
+						label: 'Devices',
+						columns,
+						rows: manyRows.slice(0, count),
+						getRowId
+					}
+				});
+				expect(screen.queryByRole('group', { name: 'View for Devices' })).toBeNull();
+				expect(screen.queryByRole('button', { name: 'Compact view' })).toBeNull();
+				view.unmount();
+			}
+		});
+
+		it('keeps the remembered view on a small table and shows the switch once it has four rows', async () => {
+			setWidth(1280);
+			localStorage.setItem('datatable:v-grow:view', 'compact');
+			const view = render(DataTable, {
+				props: { id: 'v-grow', label: 'Devices', columns, rows: manyRows.slice(0, 2), getRowId }
+			});
+			expect(wrap()).toHaveAttribute('data-view', 'compact');
+			expect(screen.queryByRole('group', { name: 'View for Devices' })).toBeNull();
+
+			await view.rerender({ rows: manyRows });
+			expect(screen.getByRole('group', { name: 'View for Devices' })).toBeInTheDocument();
+			expect(screen.getByRole('button', { name: 'Compact view' })).toHaveAttribute(
+				'aria-pressed',
+				'true'
+			);
+		});
+
+		it('labels every cell with its column and marks the primary cell for the List view', () => {
+			render(DataTable, {
+				props: { id: 'v-labels', columns, rows, getRowId, selectable: true }
+			});
+			const firstRow = within(screen.getByRole('table')).getAllByRole('row')[1];
+			const cells = firstRow.querySelectorAll('td');
+			expect(cells[0]).toHaveClass('is-check');
+			expect(cells[1]).toHaveAttribute('data-l', 'Name');
+			expect(cells[1]).toHaveClass('is-primary');
+			expect(cells[2]).toHaveAttribute('data-l', 'IP');
+			expect(cells[2]).not.toHaveClass('is-primary');
+		});
+
+		it('keeps the header row in the DOM and sort working through a select in List view', async () => {
+			setWidth(390);
+			render(DataTable, { props: { id: 'v-list-sort', columns, rows, getRowId } });
+			expect(screen.getByRole('columnheader', { name: /^Name/ })).toBeInTheDocument();
+
+			const select = screen.getByRole('combobox', { name: 'Sort by' });
+			await fireEvent.change(select, { target: { value: 'name:ascending' } });
+			expect(bodyRowNames()).toEqual(['Alpha', 'Bravo']);
+			expect(screen.getByRole('columnheader', { name: /^Name/ })).toHaveAttribute(
+				'aria-sort',
+				'ascending'
+			);
+
+			await fireEvent.change(select, { target: { value: 'name:descending' } });
+			expect(bodyRowNames()).toEqual(['Bravo', 'Alpha']);
+		});
+
+		it('keeps selection working in the List view', async () => {
+			setWidth(390);
+			const onSelectionChange = vi.fn();
+			render(DataTable, {
+				props: { id: 'v-list-select', columns, rows, getRowId, selectable: true, onSelectionChange }
+			});
+			await fireEvent.click(screen.getByRole('checkbox', { name: 'Select row 1' }));
+			expect([...onSelectionChange.mock.lastCall![0]]).toEqual(['1']);
+		});
+
+		it('keeps hidden header controls out of the tab order in List view', async () => {
+			setWidth(390);
+			const onSelectionChange = vi.fn();
+			render(DataTable, {
+				props: { id: 'v-list-tab', columns, rows, getRowId, selectable: true, onSelectionChange }
+			});
+			const thead = screen.getByRole('table').querySelector('thead')!;
+			// Header text stays for screen readers, but nothing in the hidden row is focusable.
+			expect(within(thead).getByText('Name')).toBeInTheDocument();
+			expect(thead.querySelectorAll('button, input, select, a, [tabindex]')).toHaveLength(0);
+
+			// Select-all moves to the visible toolbar.
+			await fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+			expect([...onSelectionChange.mock.lastCall![0]]).toEqual(['1', '2']);
+		});
+
+		it('announces sort changes in a polite status region', async () => {
+			setWidth(1280);
+			render(DataTable, { props: { id: 'v-announce', columns, rows, getRowId } });
+			const status = screen.getByRole('status');
+			expect(status).toHaveTextContent('');
+			await fireEvent.click(
+				within(screen.getByRole('columnheader', { name: /^Name/ })).getByRole('button')
+			);
+			expect(status).toHaveTextContent('Sorted by Name, ascending');
+		});
+
+		it('hides the switch when showViewSwitch is false but still honours a given view', () => {
+			render(DataTable, {
+				props: { id: 'v-external', columns, rows, getRowId, showViewSwitch: false, view: 'list' }
+			});
+			expect(screen.queryByRole('button', { name: 'List view' })).toBeNull();
+			expect(wrap()).toHaveAttribute('data-view', 'list');
+		});
 	});
 });

@@ -1,0 +1,147 @@
+/*
+ * eero-ui docs — design tokens.
+ *
+ * Direction: dark-first developer tool. Near-black cool background, a
+ * phosphor-green accent (terminal prompt) with a cyan secondary used only in
+ * gradients and the logo. Light mode keeps the same hues at AA-safe depths.
+ *
+ * Fonts are self-hosted through Fontsource (no external CDN).
+ */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* ---------------------------------------------------------------- dark */
+:root {
+	--sl-font: 'Inter Variable', var(--sl-font-system);
+	--sl-font-mono: 'JetBrains Mono Variable', var(--sl-font-system-mono);
+	--ea-font-display: 'Space Grotesk Variable', 'Inter Variable', var(--sl-font-system);
+
+	/* Grays: cool, slightly blue-shifted. gray-2 is body text. */
+	--sl-color-white: #f5f7fa;
+	--sl-color-gray-1: #e3e8ef;
+	--sl-color-gray-2: #c3cbd6;
+	--sl-color-gray-3: #8e99aa;
+	--sl-color-gray-4: #5b6678;
+	--sl-color-gray-5: #2a313c;
+	--sl-color-gray-6: #151a22;
+	--sl-color-black: #0a0d12;
+
+	/* Accent: phosphor green. */
+	--sl-color-accent-low: #0c2a20;
+	--sl-color-accent: #2ee59d;
+	--sl-color-accent-high: #a6f7d3;
+
+	--ea-accent-2: #22c8ee; /* cyan, gradients only */
+	--ea-gradient: linear-gradient(100deg, #3cf0a8 0%, #22c8ee 100%);
+	--ea-link: #5cf0b4;
+	--ea-link-hover: #a6f7d3;
+	--ea-surface: #10141b; /* cards, table heads */
+	--ea-surface-2: #0d1117; /* code panels */
+	--ea-border: #232a35;
+	--ea-border-strong: #333c4a;
+	--ea-glow: rgba(46, 229, 157, 0.16);
+	--ea-focus: #5cf0b4;
+
+	--sl-color-text: var(--sl-color-gray-2);
+	--sl-color-text-accent: var(--ea-link);
+	--sl-color-bg: var(--sl-color-black);
+	--sl-color-bg-nav: rgba(10, 13, 18, 0.98);
+	--sl-color-bg-sidebar: var(--sl-color-black);
+	--sl-color-bg-inline-code: #1a212b;
+	--sl-color-hairline-light: var(--ea-border-strong);
+	--sl-color-hairline: var(--ea-border);
+	--sl-color-hairline-shade: #000;
+
+	/* Asides tuned to the palette. */
+	--sl-color-blue-low: #0d2233;
+	--sl-color-blue: #38bdf8;
+	--sl-color-blue-high: #a5dcfb;
+	--sl-color-purple-low: #1f1838;
+	--sl-color-purple: #a78bfa;
+	--sl-color-purple-high: #d6cbfd;
+	--sl-color-orange-low: #2e2108;
+	--sl-color-orange: #f5b83d;
+	--sl-color-orange-high: #fbe0a6;
+	--sl-color-red-low: #33121a;
+	--sl-color-red: #f7647d;
+	--sl-color-red-high: #fdc3cd;
+	--sl-color-green-low: var(--sl-color-accent-low);
+	--sl-color-green: var(--sl-color-accent);
+	--sl-color-green-high: var(--sl-color-accent-high);
+
+	--sl-text-h1: 2.5rem;
+	--sl-text-h2: 1.75rem;
+	--sl-text-h3: 1.3125rem;
+	--sl-text-h4: 1.125rem;
+	--sl-line-height: 1.7;
+	--sl-line-height-headings: 1.2;
+	--sl-content-width: 48rem;
+	--sl-nav-height: 3.75rem;
+	--sl-sidebar-width: 17.5rem;
+
+	color-scheme: dark;
+}
+
+/* --------------------------------------------------------------- light */
+:root[data-theme='light'] {
+	--sl-color-white: #0b0f15;
+	--sl-color-gray-1: #161b23;
+	--sl-color-gray-2: #2c3440;
+	--sl-color-gray-3: #4f5a69;
+	--sl-color-gray-4: #8a94a3;
+	--sl-color-gray-5: #d6dce4;
+	--sl-color-gray-6: #eef1f5;
+	--sl-color-gray-7: #f6f8fa;
+	--sl-color-black: #ffffff;
+
+	--sl-color-accent-low: #d4f7e8;
+	--sl-color-accent: #047857;
+	--sl-color-accent-high: #064e3b;
+
+	--ea-accent-2: #0e7490;
+	--ea-gradient: linear-gradient(100deg, #059669 0%, #0e7490 100%);
+	--ea-link: #04704f;
+	--ea-link-hover: #064e3b;
+	--ea-surface: #f6f8fa;
+	--ea-surface-2: #f6f8fa;
+	--ea-border: #e3e8ee;
+	--ea-border-strong: #cfd6df;
+	--ea-glow: rgba(5, 150, 105, 0.1);
+	--ea-focus: #047857;
+
+	--sl-color-text: var(--sl-color-gray-2);
+	--sl-color-text-accent: var(--ea-link);
+	--sl-color-bg: #ffffff;
+	--sl-color-bg-nav: rgba(255, 255, 255, 0.98);
+	--sl-color-bg-sidebar: #ffffff;
+	--sl-color-bg-inline-code: #eef1f5;
+	--sl-color-hairline-light: var(--ea-border-strong);
+	--sl-color-hairline: var(--ea-border);
+	--sl-color-hairline-shade: var(--ea-border-strong);
+
+	--sl-color-blue-low: #e0f2fe;
+	--sl-color-blue: #0284c7;
+	--sl-color-blue-high: #0c4a6e;
+	--sl-color-purple-low: #ede9fe;
+	--sl-color-purple: #7c3aed;
+	--sl-color-purple-high: #4c1d95;
+	--sl-color-orange-low: #fef3c7;
+	--sl-color-orange: #d97706;
+	--sl-color-orange-high: #78350f;
+	--sl-color-red-low: #ffe4e8;
+	--sl-color-red: #e11d48;
+	--sl-color-red-high: #881337;
+	--sl-color-green-low: var(--sl-color-accent-low);
+	--sl-color-green: var(--sl-color-accent);
+	--sl-color-green-high: var(--sl-color-accent-high);
+
+	color-scheme: light;
+}
+
+/* Reference pages get a wider measure for tables (set by MarkdownContent). */
+@media (min-width: 72rem) {
+	:root:has([data-ea-wide]) {
+		--sl-content-width: 56rem;
+	}
+}

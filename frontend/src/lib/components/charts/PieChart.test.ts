@@ -1,5 +1,5 @@
 /**
- * Tests for PieChart's skeleton-first loading (phase-6.0-revamp.md § 6.1/6.2 Tier 3, WP9).
+ * Tests for PieChart's skeleton-first loading.
  *
  * The chart shows a card skeleton only on the very first, data-less load. Once data has
  * arrived, a subsequent `loading=true` (a background refresh) keeps the existing chart on
@@ -52,5 +52,16 @@ describe('PieChart', () => {
 		expect(
 			screen.getByRole('img', { name: 'Connection Type: Wireless 10, Wired 5' })
 		).toBeInTheDocument();
+	});
+
+	it('keeps the title as the accessible name only by default (the card header names it)', () => {
+		const { container } = render(PieChart, { props: { title: 'Connection type', data } });
+		expect(container.querySelector('.chart-title')).toBeNull();
+		expect(screen.getByRole('img', { name: /^Connection type:/ })).toBeInTheDocument();
+	});
+
+	it('draws the title when asked to', () => {
+		render(PieChart, { props: { title: 'Connection type', data, showTitle: true } });
+		expect(screen.getByText('Connection type')).toHaveClass('chart-title');
 	});
 });

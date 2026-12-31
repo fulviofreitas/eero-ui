@@ -1,5 +1,5 @@
 /**
- * Tests for AccountCard (phase-6.0-revamp.md § 7 WP7, family 9).
+ * Tests for AccountCard.
  *
  * Coverage:
  * - renders the current account info from authStore
@@ -22,7 +22,10 @@ import AccountCard from './AccountCard.svelte';
 import { accountStore, authStore, uiStore, confirmDialog } from '$stores';
 import { server } from '../../../../tests/mocks/server';
 
-function mockAuthenticated(marketingEmailsConsent: boolean | null = null) {
+function mockAuthenticated(
+	marketingEmailsConsent: boolean | null = null,
+	overrides: Record<string, unknown> = {}
+) {
 	server.use(
 		http.get('/api/auth/status', () =>
 			HttpResponse.json({
@@ -35,7 +38,8 @@ function mockAuthenticated(marketingEmailsConsent: boolean | null = null) {
 				user_role: 'owner',
 				account_id: 'account-1',
 				premium_status: null,
-				marketing_emails_consent: marketingEmailsConsent
+				marketing_emails_consent: marketingEmailsConsent,
+				...overrides
 			})
 		)
 	);
@@ -55,7 +59,34 @@ describe('AccountCard', () => {
 		expect(screen.getByText('Test User')).toBeInTheDocument();
 		expect(screen.getByText('user@example.com')).toBeInTheDocument();
 		expect(screen.getByText('+15551234567')).toBeInTheDocument();
-		expect(screen.getByText('owner')).toBeInTheDocument();
+		expect(screen.getByText('Owner')).toBeInTheDocument();
+		// The role is a plain fact, not a coloured badge.
+		expect(screen.getByText('Owner')).not.toHaveClass('badge');
+		expect(screen.getByText('account-1')).toBeInTheDocument();
+	});
+
+	it('leaves out facts eero did not report instead of showing "None" or "—"', async () => {
+		mockAuthenticated(null, { user_role: 'none', account_id: null, user_phone: null });
+		await authStore.checkStatus();
+		render(AccountCard);
+
+		const profile = screen.getByRole('region', { name: 'Profile' });
+		expect(within(profile).getByText('Name')).toBeInTheDocument();
+		expect(within(profile).queryByText('Role')).not.toBeInTheDocument();
+		expect(within(profile).queryByText('None')).not.toBeInTheDocument();
+		expect(within(profile).queryByText('Phone')).not.toBeInTheDocument();
+		expect(within(profile).queryByText('—')).not.toBeInTheDocument();
+
+		const session = screen.getByRole('region', { name: 'Session' });
+		expect(within(session).queryByText('Account ID')).not.toBeInTheDocument();
+		expect(within(session).queryByText('—')).not.toBeInTheDocument();
+	});
+
+	it('tags each write row "Not verified", not the card', () => {
+		render(AccountCard);
+		const details = screen.getByRole('region', { name: 'Account details' });
+		expect(within(details).getAllByText('Not verified')).toHaveLength(4);
+		expect(details.querySelector('.card-header .tag-unverified')).toBeNull();
 	});
 
 	it('hides the write controls when the experimental-writes gate is off', () => {
@@ -152,7 +183,7 @@ describe('AccountCard', () => {
 				render(AccountCard);
 
 				expect(screen.getByText('Opted in')).toBeInTheDocument();
-				expect(screen.getByRole('button', { name: 'Opt Out' })).toBeInTheDocument();
+				expect(screen.getByRole('button', { name: 'Opt out' })).toBeInTheDocument();
 			});
 
 			it('shows "Opted out" and offers "Opt In" when the read-back value is false', async () => {
@@ -162,7 +193,7 @@ describe('AccountCard', () => {
 				render(AccountCard);
 
 				expect(screen.getByText('Opted out')).toBeInTheDocument();
-				expect(screen.getByRole('button', { name: 'Opt In' })).toBeInTheDocument();
+				expect(screen.getByRole('button', { name: 'Opt in' })).toBeInTheDocument();
 			});
 
 			it('toggling consent PUTs /api/account/consents then re-fetches /api/auth/status', async () => {
@@ -180,7 +211,7 @@ describe('AccountCard', () => {
 				);
 				mockAuthenticated(true);
 
-				await fireEvent.click(screen.getByRole('button', { name: 'Opt In' }));
+				await fireEvent.click(screen.getByRole('button', { name: 'Opt in' }));
 				const dialog = get(confirmDialog);
 				await dialog!.onConfirm();
 

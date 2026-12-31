@@ -1,11 +1,13 @@
 <!--
   EeroRadiosCard
 
-  Eero detail "WiFi Radios" (BSSIDs) and "IPv6 Addresses" cards. Extracted from
-  routes/eeros/[id]/+page.svelte (WP5 decomposition).
+  Eero detail "Wi-Fi radios" (one row per band with its BSSID) and, when the eero reports any,
+  "IPv6 addresses" as a card of its own. Radios take span-8 when there is no IPv6 card beside
+  them, so the row stays full.
 -->
 <script lang="ts">
 	import type { EeroDetail } from '$api/types';
+	import Card from '$components/common/Card.svelte';
 	import { formatBand } from '#lib/utils/eero-format.js';
 
 	interface Props {
@@ -13,116 +15,39 @@
 	}
 
 	let { eero }: Props = $props();
+
+	let ipv6 = $derived((eero.ipv6_addresses ?? []).filter((a) => a.address));
+
+	function scopeLabel(addr: { scope?: string | null; interface?: string | null }): string {
+		if (addr.scope) return addr.scope.charAt(0).toUpperCase() + addr.scope.slice(1).toLowerCase();
+		return addr.interface ?? '—';
+	}
 </script>
 
-{#if eero.bssids_with_bands && eero.bssids_with_bands.length > 0}
-	<section class="card detail-card">
-		<h2>WiFi Radios</h2>
-		<div class="bssid-list">
-			{#each eero.bssids_with_bands as bssid}
-				<div class="bssid-item">
-					<span class="band-label">{formatBand(bssid.band)}</span>
-					<span class="chip mono">{bssid.ethernet_address}</span>
+<Card title="Wi-Fi radios" class={ipv6.length > 0 ? 'span-4' : 'span-8'}>
+	{#if eero.bssids_with_bands && eero.bssids_with_bands.length > 0}
+		<dl class="kv">
+			{#each eero.bssids_with_bands as bssid (bssid.band + bssid.ethernet_address)}
+				<div>
+					<dt>{formatBand(bssid.band)}</dt>
+					<dd class="mono">{bssid.ethernet_address}</dd>
 				</div>
 			{/each}
-		</div>
-	</section>
-{/if}
+		</dl>
+	{:else}
+		<p class="t-meta">This eero reports no radios.</p>
+	{/if}
+</Card>
 
-{#if eero.ipv6_addresses && eero.ipv6_addresses.length > 0}
-	<section class="card detail-card">
-		<h2>IPv6 Addresses</h2>
-		<div class="ipv6-list">
-			{#each eero.ipv6_addresses as addr}
-				<div class="ipv6-item">
-					<div class="ipv6-header">
-						<span class="ipv6-interface">{addr.interface || '—'}</span>
-						{#if addr.scope}
-							<span class="chip chip-sm chip-muted">{addr.scope}</span>
-						{/if}
-					</div>
-					<div class="ipv6-addr-row">
-						<span class="mono text-sm ipv6-address">{addr.address}</span>
-					</div>
+{#if ipv6.length > 0}
+	<Card title="IPv6 addresses" class="span-4">
+		<dl class="kv">
+			{#each ipv6 as addr (addr.address)}
+				<div>
+					<dt>{scopeLabel(addr)}</dt>
+					<dd class="mono">{addr.address}</dd>
 				</div>
 			{/each}
-		</div>
-	</section>
+		</dl>
+	</Card>
 {/if}
-
-<style>
-	.detail-card h2 {
-		font-size: 0.875rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin-bottom: var(--space-4);
-		padding-bottom: var(--space-2);
-		border-bottom: 1px solid var(--color-border-muted);
-	}
-
-	.bssid-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.bssid-item {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-	}
-
-	.band-label {
-		font-weight: 500;
-	}
-
-	.chip {
-		background-color: var(--color-bg-tertiary);
-		padding: 2px 8px;
-		border-radius: var(--radius-sm);
-		font-size: 0.8125rem;
-	}
-
-	.ipv6-list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.ipv6-item {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
-
-	.ipv6-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-
-	.ipv6-interface {
-		font-weight: 500;
-	}
-
-	.ipv6-addr-row {
-		padding-left: var(--space-3);
-	}
-
-	.ipv6-address {
-		word-break: break-all;
-		color: var(--color-text-secondary);
-	}
-
-	.chip-sm {
-		padding: 1px 6px;
-		font-size: 0.6875rem;
-	}
-
-	.chip-muted {
-		background-color: var(--color-bg-secondary);
-		color: var(--color-text-muted);
-	}
-</style>

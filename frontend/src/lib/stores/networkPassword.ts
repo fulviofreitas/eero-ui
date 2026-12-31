@@ -1,14 +1,13 @@
 /**
  * Network Password Store
  *
- * Sets/clears the network's own Wi-Fi password (phase-6.0-revamp.md § 5,
- * § 7 WP8, family 12: `PUT/DELETE /networks/{id}/password`).
+ * Sets/clears the network's own Wi-Fi password (`PUT/DELETE /networks/{id}/password`).
  *
- * Not in § 5's settings-class table - it PUTs the network's own `password`
+ * Not a settings-class write - it PUTs the network's own `password`
  * link, not `settings` - but the SDK's own docstring says it disconnects
  * every client while it takes effect and has not been confirmed live, so
  * this follows the same danger-dialog, pessimistic contract as a
- * settings-class write (WP7/WP8 boundary note in the ledger), just without
+ * settings-class write, just without
  * `withSettingsLock` (`reboot_expected: false` - clients reconnect, the mesh
  * itself does not reboot). The eero cloud API never returns the password
  * back, so no no-op guard is possible and this store never holds the raw

@@ -42,6 +42,8 @@
 		<div class="node-header">
 			<span class="node-icon"><Icon name="globe" size={18} /></span>
 			<span class="node-label">{data.label}</span>
+			<!-- The status dot and border are visual only; name the status for screen readers. -->
+			<span class="sr-only">{statusClass === 'online' ? 'Online' : 'Offline'}</span>
 		</div>
 
 		{#if data.ipAddress}
@@ -50,7 +52,7 @@
 
 		{#if detailLevel !== 'minimal'}
 			<div class="node-info">
-				<span class="status-dot {statusClass}"></span>
+				<span class="status-dot {statusClass}" aria-hidden="true"></span>
 				<span class="model-text">{data.model || 'eero'}</span>
 			</div>
 
@@ -110,9 +112,10 @@
 		box-shadow: var(--shadow-md);
 	}
 
+	/* Offline: dashed border as a cue that is not colour alone; no opacity on text. */
 	.gateway-node.offline {
 		border-color: var(--color-danger);
-		opacity: 0.7;
+		border-style: dashed;
 	}
 
 	.gateway-badge {
@@ -122,7 +125,7 @@
 		background: var(--color-accent);
 		color: var(--color-on-accent);
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-semibold);
 		padding: 2px 6px;
 		border-radius: var(--radius-sm);
 		text-transform: uppercase;
@@ -148,7 +151,7 @@
 	}
 
 	.node-label {
-		font-weight: 600;
+		font-weight: var(--weight-semibold);
 		color: var(--color-text-primary);
 		font-size: var(--text-sm);
 		white-space: nowrap;
@@ -182,7 +185,7 @@
 
 	.model-text {
 		font-size: var(--text-xs);
-		color: var(--color-text-muted);
+		color: var(--color-text-secondary);
 	}
 
 	.node-metrics {
@@ -202,7 +205,7 @@
 	.node-ip {
 		font-size: var(--text-xs);
 		font-family: var(--font-mono);
-		color: var(--color-text-muted);
+		color: var(--color-text-secondary);
 		text-align: center;
 	}
 

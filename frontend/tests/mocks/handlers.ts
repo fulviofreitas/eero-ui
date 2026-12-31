@@ -10,7 +10,48 @@
  */
 
 import { http, HttpResponse } from 'msw';
-import type { RoamingResponse } from '#lib/api/types.js';
+import type { RoamingResponse, WanThroughputResponse } from '#lib/api/types.js';
+import type { MetricsResponse } from '#lib/api/metrics.js';
+
+/**
+ * Build a VictoriaMetrics range result from `[secondsAgo, mbps]` pairs (oldest first), with
+ * timestamps relative to `Date.now()`. An empty list is the absent-series shape (`result: []`).
+ */
+export function wanVmResult(points: Array<[number, number]>): MetricsResponse {
+	const nowSeconds = Math.floor(Date.now() / 1000);
+	return {
+		status: 'success',
+		data: {
+			resultType: 'matrix',
+			result:
+				points.length === 0
+					? []
+					: [
+							{
+								metric: {},
+								values: points.map(([ago, v]): [number, string] => [nowSeconds - ago, String(v)])
+							}
+						]
+		}
+	};
+}
+
+/** Default fixture for `GET /api/metrics/network/wan`: enabled, non-empty, latest point 30 s old. */
+export function wanFixture(): WanThroughputResponse {
+	return {
+		enabled: true,
+		download: wanVmResult([
+			[900, 410.2],
+			[450, 120.5],
+			[30, 87.3]
+		]),
+		upload: wanVmResult([
+			[900, 22.1],
+			[450, 15.4],
+			[30, 9.8]
+		])
+	};
+}
 
 /**
  * Default fixture for `GET /api/metrics/roaming` (eero-ui#431). Covers all
@@ -110,6 +151,85 @@ const emptyVirtualizationConnection = {
 };
 
 export const handlers = [
+	http.get('/api/plugins', () =>
+		HttpResponse.json([{ id: 'nas' }, { id: 'vpn' }, { id: 'virtualization' }])
+	),
+	http.get('/api/vpn', () =>
+		HttpResponse.json({
+			host: '192.168.4.10',
+			interface: 'tun0',
+			control_available: true,
+			provider: 'NordVPN',
+			status: 'connected',
+			reachable: true,
+			connected_clients: 3,
+			download_mbps: 12.5,
+			upload_mbps: 2.25,
+			rx_bytes: 1000000,
+			tx_bytes: 500000,
+			collected_at: '2026-10-13T12:00:00Z',
+			last_success_at: '2026-10-13T12:00:00Z',
+			stale: false,
+			error: null,
+			warnings: [],
+			history_error: null,
+			interval_seconds: 30
+		})
+	),
+	http.get('/api/vpn/connection', () =>
+		HttpResponse.json({
+			enabled: true,
+			host: '192.168.4.10',
+			port: 22,
+			username: 'root',
+			interface: 'tun0',
+			control_mode: 'openvpn',
+			control_target: 'nordvpn',
+			password_set: true,
+			host_key: 'SHA256:fixture'
+		})
+	),
+	http.put('/api/vpn/connection', () =>
+		HttpResponse.json({
+			enabled: true,
+			host: '192.168.4.10',
+			port: 22,
+			username: 'root',
+			interface: 'tun0',
+			control_mode: 'openvpn',
+			control_target: 'nordvpn',
+			password_set: true,
+			host_key: 'SHA256:fixture'
+		})
+	),
+	http.post('/api/vpn/tunnels', () =>
+		HttpResponse.json([{ name: 'nordvpn', control_mode: 'openvpn' }])
+	),
+	http.post('/api/vpn/tunnel', async ({ request }) => {
+		const { action } = (await request.json()) as { action: string };
+		return HttpResponse.json({
+			host: '192.168.4.10',
+			interface: 'tun0',
+			provider: 'NordVPN',
+			status: action === 'disconnect' ? 'disconnected' : 'connected',
+			reachable: true,
+			stale: false,
+			control_available: true,
+			connected_clients: 0,
+			download_mbps: 0,
+			upload_mbps: 0,
+			warnings: [],
+			interval_seconds: 30
+		});
+	}),
+	http.get('/api/vpn/history', () =>
+		HttpResponse.json({
+			download_mbps: [],
+			upload_mbps: [],
+			connected_clients: [],
+			connection_status: []
+		})
+	),
 	http.get('/api/networks/:networkId/virtualization', () => HttpResponse.json(emptyVirtualization)),
 	http.get('/api/networks/:networkId/virtualization/connection', () =>
 		HttpResponse.json(emptyVirtualizationConnection)
@@ -120,6 +240,47 @@ export const handlers = [
 	http.post('/api/networks/:networkId/virtualization/refresh', () =>
 		HttpResponse.json(emptyVirtualization)
 	),
+	http.get('/api/nas', () => HttpResponse.json([])),
+	http.get('/api/switches', () => HttpResponse.json([])),
+	http.get('/api/switches/settings', () =>
+		HttpResponse.json({ network_id: 'network-123', revision: '0'.repeat(64), switches: [] })
+	),
+	http.put('/api/switches/settings', () =>
+		HttpResponse.json({ network_id: 'network-123', revision: '1'.repeat(64), switches: [] })
+	),
+	http.get('/api/discovery', () =>
+		HttpResponse.json({
+			status: 'disabled',
+			subnet: null,
+			interval_seconds: 3600,
+			last_scan: null,
+			next_scan: null,
+			warning: null,
+			devices: []
+		})
+	),
+	http.get('/api/mqtt', () =>
+		HttpResponse.json({
+			enabled: false,
+			broker_address: '',
+			username: '',
+			password_set: false,
+			home_assistant_discovery: true,
+			discovery_prefix: 'homeassistant',
+			connection_status: 'disabled',
+			message: null
+		})
+	),
+	http.put('/api/mqtt', async ({ request }) => {
+		const settings = (await request.json()) as Record<string, unknown>;
+		const { password, ...publicSettings } = settings;
+		return HttpResponse.json({
+			...publicSettings,
+			password_set: Boolean(password),
+			connection_status: settings.enabled ? 'connecting' : 'disabled',
+			message: null
+		});
+	}),
 	// ============================================
 	// Auth endpoints
 	// ============================================
@@ -761,7 +922,7 @@ export const handlers = [
 				{
 					id: 'schedule-1',
 					name: 'Overnight',
-					days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+					days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
 					start_time: '01:00',
 					end_time: '06:00',
 					enabled: true
@@ -1103,7 +1264,12 @@ export const handlers = [
 				ip_address: '192.168.1.1',
 				mesh_quality_bars: 4,
 				led_on: true,
-				wired: true
+				wired: true,
+				backhaul_type: 'wired',
+				backhaul_band: null,
+				upstream_eero_id: null,
+				upstream_location: null,
+				downstream_eeros: [{ id: 'eero-2', location: 'Bedroom' }]
 			},
 			{
 				id: 'eero-2',
@@ -1120,7 +1286,12 @@ export const handlers = [
 				ip_address: '192.168.1.2',
 				mesh_quality_bars: 3,
 				led_on: true,
-				wired: false
+				wired: false,
+				backhaul_type: 'wireless',
+				backhaul_band: '6GHz',
+				upstream_eero_id: 'eero-1',
+				upstream_location: 'Living Room',
+				downstream_eeros: []
 			}
 		]);
 	}),
@@ -1143,6 +1314,11 @@ export const handlers = [
 			mesh_quality_bars: 4,
 			ip_address: '192.168.1.1',
 			using_wan: true,
+			backhaul_type: 'wired',
+			backhaul_band: null,
+			upstream_eero_id: null,
+			upstream_location: null,
+			downstream_eeros: [{ id: 'eero-2', location: 'Bedroom' }],
 			connected_clients_count: 8,
 			connected_wired_clients_count: 2,
 			connected_wireless_clients_count: 6,
@@ -1326,6 +1502,16 @@ export const handlers = [
 		});
 	}),
 
+	http.post('/api/profiles/:profileId/remove-devices', async ({ params, request }) => {
+		const body = (await request.json()) as { device_ids: string[] };
+		return HttpResponse.json({
+			success: true,
+			profile_id: params.profileId,
+			removed_count: body.device_ids.length,
+			message: null
+		});
+	}),
+
 	// Profile schedules (phase-6.0-revamp.md § 7 WP7, family 1). Verified
 	// read (list); every write below is unverified and gated (default here
 	// simulates the gate open - individual tests override with a 403
@@ -1363,7 +1549,7 @@ export const handlers = [
 		return HttpResponse.json({
 			id: params.scheduleId,
 			name: body.name ?? 'School nights',
-			days: body.days ?? ['monday'],
+			days: body.days ?? ['Monday'],
 			start: body.start ?? '20:00',
 			end: body.end ?? '07:00',
 			enabled: body.enabled ?? true
@@ -1705,6 +1891,61 @@ export const handlers = [
 		return HttpResponse.json({ applications: body.applications });
 	}),
 
+	http.get('/api/profiles/:profileId/dns-policies', ({ params }) => {
+		return HttpResponse.json({
+			profile_id: params.profileId,
+			filters: {
+				block_gaming_content: false,
+				block_illegal_content: true,
+				block_messaging_content: false,
+				block_pornographic_content: true,
+				block_shopping_content: false,
+				block_social_content: false,
+				block_streaming_content: false,
+				block_violent_content: false,
+				safe_search_enabled: true,
+				youtube_restricted: false
+			},
+			is_content_filters_set: true,
+			dns_policies_enabled: true,
+			capable: true,
+			available_flags: [
+				'block_gaming_content',
+				'block_illegal_content',
+				'block_messaging_content',
+				'block_pornographic_content',
+				'block_shopping_content',
+				'block_social_content',
+				'block_streaming_content',
+				'block_violent_content',
+				'safe_search_enabled',
+				'youtube_restricted'
+			]
+		});
+	}),
+
+	http.put('/api/profiles/:profileId/content-filters', async ({ request }) => {
+		const body = (await request.json()) as { filters: Record<string, boolean> };
+		return HttpResponse.json({
+			success: true,
+			changed: true,
+			applied: true,
+			filters: {
+				block_gaming_content: false,
+				block_illegal_content: true,
+				block_messaging_content: false,
+				block_pornographic_content: true,
+				block_shopping_content: false,
+				block_social_content: false,
+				block_streaming_content: false,
+				block_violent_content: false,
+				safe_search_enabled: true,
+				youtube_restricted: false,
+				...body.filters
+			}
+		});
+	}),
+
 	// ============================================
 	// Metrics (eero-ui#431)
 	// ============================================
@@ -1722,6 +1963,14 @@ export const handlers = [
 		}
 
 		return HttpResponse.json({ ...roamingFixture, range });
+	}),
+
+	http.get('/api/metrics/network/wan', ({ request }) => {
+		const url = new URL(request.url);
+		if (!url.searchParams.get('network_id')) {
+			return HttpResponse.json({ detail: 'network_id is required' }, { status: 422 });
+		}
+		return HttpResponse.json(wanFixture());
 	}),
 
 	// ============================================

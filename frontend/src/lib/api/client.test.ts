@@ -1,5 +1,5 @@
 /**
- * Tests for the API client (plan § 8.2):
+ * Tests for the API client:
  * - `normalizeDetail`/error handling parses the backend's `{detail, type?}`
  *   error body, including `premium_required` (402), `feature_unavailable`
  *   (409), and the 429 rate-limit message.
@@ -13,6 +13,21 @@ import { server } from '../../../tests/mocks/server';
 import { api, ApiClientError } from './client';
 
 describe('api client', () => {
+	it('scopes device lookup to the selected network', async () => {
+		let requestedNetwork: string | null = null;
+		let connectedOnly: string | null = null;
+		server.use(
+			http.get('/api/devices', ({ request }) => {
+				const params = new URL(request.url).searchParams;
+				requestedNetwork = params.get('network_id');
+				connectedOnly = params.get('connected_only');
+				return HttpResponse.json([]);
+			})
+		);
+		await api.devices.list({ connectedOnly: true, networkId: 'network-123' });
+		expect(requestedNetwork).toBe('network-123');
+		expect(connectedOnly).toBe('true');
+	});
 	describe('error normalization', () => {
 		it('surfaces a plain string detail as-is', async () => {
 			server.use(
@@ -114,8 +129,8 @@ describe('api client', () => {
 			}
 		});
 
-		it('passes an experimental_disabled type through unchanged (403, decision 6a)', async () => {
-			// No route wires `require_experimental_writes` yet (WP7/WP8 decide
+		it('passes an experimental_disabled type through unchanged (403)', async () => {
+			// No route wires `require_experimental_writes` yet (decided
 			// per route - backend/app/deps.py:78-91), but `parseError`'s
 			// generic `type: data.type` passthrough already covers whatever
 			// type string a future route sends. This locks that contract so a
@@ -285,8 +300,8 @@ describe('api client', () => {
 			expect(calls).toBe(1);
 		});
 
-		// Exhaustive per plan § 8.2 ("no retry on writes ... for every write
-		// method in client.ts") - the three tests above cover the shape of the
+		// Exhaustive: no retry on writes, for every write method in
+		// client.ts - the three tests above cover the shape of the
 		// assertion for POST/PUT/DELETE individually; this table covers every
 		// remaining write method by name so a newly-added write starts
 		// uncovered rather than silently inheriting a false sense of coverage.
@@ -397,6 +412,12 @@ describe('api client', () => {
 				verb: 'post',
 				path: '/api/profiles/:profileId/assign-devices',
 				call: () => api.profiles.assignDevices('profile-1', ['dev-1'])
+			},
+			{
+				name: 'profiles.removeDevices',
+				verb: 'post',
+				path: '/api/profiles/:profileId/remove-devices',
+				call: () => api.profiles.removeDevices('profile-1', ['dev-1'])
 			}
 		];
 
@@ -433,7 +454,7 @@ describe('api client', () => {
 		});
 	});
 
-	// Coordinator directive (WP5): the backend now rejects every write under /api without this
+	// Coordinator directive: the backend now rejects every write under /api without this
 	// header (403, type "csrf") - asserted on both a GET and a write so a future change to the
 	// default-headers block can't silently scope it to one verb.
 	describe('X-Requested-With header', () => {
@@ -468,5 +489,25 @@ describe('api client', () => {
 			const headers = new Headers(init?.headers);
 			expect(headers.get('X-Requested-With')).toBe('eero-ui');
 		});
+	});
+});
+
+describe('buildUrl', () => {
+	it('builds same-origin /api URLs with query parameters', async () => {
+		const { buildUrl } = await import('./client');
+		const url = new URL(buildUrl('/api/networks/n1', { range: '24h', skip: undefined as never }));
+		expect(url.origin).toBe(window.location.origin);
+		expect(url.pathname).toBe('/api/networks/n1');
+		expect(url.searchParams.get('range')).toBe('24h');
+		expect(url.searchParams.has('skip')).toBe(false);
+	});
+
+	it('refuses URLs that leave the origin or the /api prefix', async () => {
+		const { buildUrl } = await import('./client');
+		expect(() => buildUrl('//evil.example/api/x')).toThrow();
+		expect(() => buildUrl('https://evil.example/api/x')).toThrow();
+		expect(() => buildUrl('/api/../admin')).toThrow();
+		expect(() => buildUrl('/api/networks/../../login')).toThrow();
+		expect(() => buildUrl('/other')).toThrow();
 	});
 });

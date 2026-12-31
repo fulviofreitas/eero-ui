@@ -1,24 +1,24 @@
 /**
  * Members Store
  *
- * The network's permissions, members and pending invites (phase-6.0-revamp.md
- * § 7 WP6, deliverable 10: `GET /networks/{id}/{permissions,members,invites}`).
+ * The network's permissions, members and pending invites (`GET
+ * /networks/{id}/{permissions,members,invites}`).
  * Single per-network store, same non-keyed pattern as `events.ts`/
- * `channelUtilization.ts` - the Advanced tab only ever mounts one network's
+ * `channelUtilization.ts` - a network settings page only ever mounts one network's
  * MembersCard at a time.
  *
  * Each of the three calls fails soft server-side to `partial: true` on a 403
  * rather than throwing, so the three loads are tracked as one `fetch()` and
  * only a genuine transport/auth failure sets `error`.
  *
- * Invite/admin writes (phase-6.0-revamp.md § 7 WP7, family 2) are unverified,
- * non-settings writes (plan § 5): pessimistic, gated on
+ * Invite/admin writes are unverified,
+ * non-settings writes: pessimistic, gated on
  * `EERO_DASHBOARD_EXPERIMENTAL_WRITES` server-side, never retried
  * (`client.ts` passes `retries: 0`), re-list on success. `promoteMember`/
  * `removeAdmin` are NOT implemented here - `NetworkMember` carries no id
  * (allowlisted server-side to name/role/status only), so there is no
  * non-secret handle for the frontend to promote/demote a specific member
- * by; that is a contract gap, not an oversight (see the ledger).
+ * by; that is a contract gap, not an oversight.
  */
 
 import { writable } from 'svelte/store';

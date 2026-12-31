@@ -1,17 +1,27 @@
 <!--
-  Eeros Page
-  
-  List and manage Eero mesh nodes.
+  Eeros
+
+  Every eero in the mesh in the shared DataTable (id `eeros`), whose Detailed / Compact / List
+  views are the page's only view control, the same as Profiles: role, model, IP address,
+  clients, uplink, upstream eero, mesh quality, firmware, status light and status. Sorted by
+  location.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { api } from '$api/client';
 	import type { EeroSummary } from '$api/types';
 	import { uiStore, selectedNetworkId } from '$stores';
 	import StatusBadge from '$components/common/StatusBadge.svelte';
 	import ExportMenu from '$components/common/ExportMenu.svelte';
 	import Icon from '$components/common/Icon.svelte';
+	import PageHeader from '$components/common/PageHeader.svelte';
+	import MeshQuality from '$components/eero/MeshQuality.svelte';
+	import {
+		eeroRole,
+		eeroStatusKey,
+		upstreamLabel,
+		uplinkLabel
+	} from '$components/eero/mesh-quality';
 	import DataTable, {
 		type DataTableColumn,
 		type SortDirection
@@ -24,7 +34,7 @@
 	let eeros: EeroSummary[] = $state([]);
 	let loading = $state(true);
 	let error: string | null = $state(null);
-	let viewMode: 'blocks' | 'list' = $state('blocks');
+	let updatedAt = $state<Date | null>(null);
 	let lastNetworkId: string | null = $state(null);
 
 	// Default sort is location ascending (house rule - see lessons-learned.md); DataTable is
@@ -64,22 +74,36 @@
 			eeros = [];
 		} finally {
 			loading = false;
+			updatedAt = new Date();
 		}
 	}
 
-	function getMeshQualityBars(bars: number | null | undefined): string {
-		if (bars === null || bars === undefined) return '━━━━━';
-		const filled = Math.min(Math.max(0, bars), 5);
-		return '█'.repeat(filled) + '░'.repeat(5 - filled);
+	function uplinkIcon(eero: EeroSummary): 'ethernet' | 'wifi' | null {
+		if (eero.is_gateway || eero.backhaul_type === 'wired') return 'ethernet';
+		return eero.backhaul_type === 'wireless' ? 'wifi' : null;
 	}
 
-	function getEeroKey(eero: EeroSummary, index: number): string {
-		return eero.id || `eero-${index}`;
+	let onlineCount = $derived(eeros.filter((e) => eeroStatusKey(e.status) === 'online').length);
+	let firmwareVersions = $derived([
+		...new Set(eeros.map((e) => e.firmware_version).filter((v): v is string => !!v))
+	]);
+	let headerMeta = $derived(
+		[
+			`${eeros.length} ${eeros.length === 1 ? 'eero' : 'eeros'}`,
+			`${onlineCount} online`,
+			firmwareVersions.length === 1 ? `firmware ${firmwareVersions[0]}` : null,
+			updatedAt
+				? `updated ${updatedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+				: null
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
+
+	function ledLabel(eero: EeroSummary): string {
+		return eero.led_on === null || eero.led_on === undefined ? '—' : eero.led_on ? 'On' : 'Off';
 	}
 
-	function goToEero(eero: EeroSummary) {
-		if (eero.id) goto(`/eeros/${eero.id}`);
-	}
 	// React to network changes
 	$effect(() => {
 		if ($selectedNetworkId && $selectedNetworkId !== lastNetworkId && lastNetworkId !== null) {
@@ -90,370 +114,159 @@
 </script>
 
 {#snippet locationCell(eero: EeroSummary)}
-	<div class="eero-name-cell">
-		<span class="status-dot" class:online={eero.status === 'green'}></span>
-		<div>
-			<span class="eero-location">{eero.location || eero.model || 'Unknown'}</span>
-			{#if eero.is_gateway}
-				<span class="badge badge-info badge-sm">Gateway</span>
-			{:else}
-				<span class="badge badge-secondary badge-sm">Node</span>
-			{/if}
-		</div>
+	<div class="cell-primary">
+		<a href="/eeros/{eero.id}">{eero.location || eero.model || 'Unknown'}</a>
+		<span class="sub">{eeroRole(eero)}</span>
 	</div>
 {/snippet}
 
 {#snippet modelCell(eero: EeroSummary)}
-	<span class="text-sm">{eero.model || '—'}</span>
+	{eero.model || '—'}
 {/snippet}
 
 {#snippet ipAddressCell(eero: EeroSummary)}
-	<span class="mono text-sm">{eero.ip_address || '—'}</span>
+	<span class="mono">{eero.ip_address || '—'}</span>
 {/snippet}
 
 {#snippet clientsCell(eero: EeroSummary)}
-	<span class="text-sm">{eero.connected_clients_count ?? 0}</span>
+	{eero.connected_clients_count ?? 0}
 {/snippet}
 
 {#snippet connectionCell(eero: EeroSummary)}
-	<span class="text-sm">
-		<Icon name={eero.wired ? 'ethernet' : 'wifi'} size={14} />
-		{eero.wired ? 'Wired' : 'Wireless'}
+	<span class="row nowrap">
+		{#if uplinkIcon(eero)}<Icon name={uplinkIcon(eero)!} size={14} />{/if}
+		{uplinkLabel(eero)}
 	</span>
 {/snippet}
 
-{#snippet meshQualityCell(eero: EeroSummary)}
-	{#if !eero.is_gateway && eero.mesh_quality_bars != null}
-		<span class="mesh-quality mono" title="Mesh: {eero.mesh_quality_bars}/5">
-			{getMeshQualityBars(eero.mesh_quality_bars)}
-		</span>
+{#snippet upstreamCell(eero: EeroSummary)}
+	{#if eero.upstream_eero_id}
+		<a href="/eeros/{eero.upstream_eero_id}">{upstreamLabel(eero)}</a>
 	{:else}
-		<span class="text-muted">—</span>
+		{upstreamLabel(eero)}
 	{/if}
 {/snippet}
 
+{#snippet meshQualityCell(eero: EeroSummary)}
+	<MeshQuality bars={eero.mesh_quality_bars} />
+{/snippet}
+
+{#snippet firmwareCell(eero: EeroSummary)}
+	<span class="mono">{eero.firmware_version || '—'}</span>
+{/snippet}
+
+{#snippet ledCell(eero: EeroSummary)}
+	{ledLabel(eero)}
+{/snippet}
+
 {#snippet statusCell(eero: EeroSummary)}
-	<StatusBadge status={eero.status || 'unknown'} size="sm" />
+	<StatusBadge variant="status" status={eeroStatusKey(eero.status)} />
 {/snippet}
 
 <svelte:head>
 	<title>Eeros | Eero Dashboard</title>
 </svelte:head>
 
-<div class="eeros-page">
-	<header class="page-header">
-		<div class="header-left">
-			<h1>Eero Nodes</h1>
-			<p class="text-muted">Manage your mesh network nodes</p>
-		</div>
-		<div class="header-right">
-			<div class="view-toggle">
-				<button
-					class="toggle-btn"
-					class:active={viewMode === 'blocks'}
-					onclick={() => (viewMode = 'blocks')}
-					title="Block view"
-				>
-					▦
-				</button>
-				<button
-					class="toggle-btn"
-					class:active={viewMode === 'list'}
-					onclick={() => (viewMode = 'list')}
-					title="List view"
-				>
-					<Icon name="menu" size={14} />
-				</button>
-			</div>
-			<ExportMenu data={eeros} filename="eeros" disabled={loading} />
-			<Button icon="refresh" onclick={() => fetchEeros(true)} {loading}>Refresh</Button>
-		</div>
-	</header>
+<PageHeader title="Eeros" meta={eeros.length > 0 ? headerMeta : undefined}>
+	{#snippet actions()}
+		<ExportMenu data={eeros} filename="eeros" disabled={loading} />
+		<Button variant="secondary" icon="refresh" onclick={() => fetchEeros(true)} {loading}>
+			Refresh
+		</Button>
+	{/snippet}
+</PageHeader>
 
-	{#if loading && eeros.length === 0}
-		<Skeleton variant="table-rows" rows={4} columns={6} />
-	{:else if error}
-		<ErrorState message={error} onRetry={() => fetchEeros(true)} />
-	{:else if eeros.length === 0}
-		<EmptyState icon="eeros" title="No eero nodes found." />
-	{:else if viewMode === 'blocks'}
-		<!-- Block/Card View -->
-		<div class="eero-grid">
-			{#each eeros as eero, index (getEeroKey(eero, index))}
-				<a href="/eeros/{eero.id}" class="card eero-card" class:gateway={eero.is_gateway}>
-					<div class="eero-header">
-						<div class="eero-name">
-							<span class="status-dot" class:online={eero.status === 'green'}></span>
-							<h3>{eero.location || eero.model || 'Unknown'}</h3>
-						</div>
-						{#if eero.is_gateway}
-							<span class="badge badge-info">Gateway</span>
-						{:else}
-							<span class="badge badge-secondary">Node</span>
-						{/if}
-					</div>
-
-					<div class="eero-status">
-						<StatusBadge status={eero.status || 'unknown'} />
-					</div>
-
-					<div class="eero-details">
-						<div class="detail-row">
-							<span class="label">Model</span>
-							<span class="value">{eero.model || '—'}</span>
-						</div>
-						<div class="detail-row">
-							<span class="label">Firmware</span>
-							<span class="value mono">{eero.firmware_version || '—'}</span>
-						</div>
-						<div class="detail-row">
-							<span class="label">IP Address</span>
-							<span class="value mono">{eero.ip_address || '—'}</span>
-						</div>
-						<div class="detail-row">
-							<span class="label">Clients</span>
-							<span class="value">{eero.connected_clients_count ?? 0}</span>
-						</div>
-						{#if !eero.is_gateway && eero.mesh_quality_bars != null}
-							<div class="detail-row">
-								<span class="label">Mesh Quality</span>
-								<span class="value mesh-quality mono" title="{eero.mesh_quality_bars}/5">
-									{getMeshQualityBars(eero.mesh_quality_bars)}
-								</span>
-							</div>
-						{/if}
-						<div class="detail-row">
-							<span class="label">Connection</span>
-							<span class="value"
-								><Icon name={eero.wired ? 'ethernet' : 'wifi'} size={14} />
-								{eero.wired ? 'Wired' : 'Wireless'}</span
-							>
-						</div>
-					</div>
-				</a>
-			{/each}
-		</div>
-	{:else}
-		<!-- List View -->
-		<div class="card eeros-list">
-			<DataTable
-				id="eeros"
-				columns={[
-					{
-						key: 'location',
-						header: 'Eero',
-						required: true,
-						sortable: true,
-						accessor: (e) => (e.location || e.model || '').toLowerCase(),
-						render: locationCell
-					},
-					{
-						key: 'model',
-						header: 'Model',
-						sortable: true,
-						accessor: (e) => e.model ?? '',
-						render: modelCell
-					},
-					{ key: 'ipAddress', header: 'IP Address', render: ipAddressCell },
-					{
-						key: 'clients',
-						header: 'Clients',
-						sortable: true,
-						accessor: (e) => e.connected_clients_count ?? 0,
-						render: clientsCell
-					},
-					{ key: 'connection', header: 'Connection', render: connectionCell },
-					{
-						key: 'meshQuality',
-						header: 'Mesh Quality',
-						sortable: true,
-						accessor: (e) => e.mesh_quality_bars ?? -1,
-						render: meshQualityCell
-					},
-					{
-						key: 'status',
-						header: 'Status',
-						sortable: true,
-						accessor: (e) => e.status ?? '',
-						render: statusCell
-					}
-				] as DataTableColumn<EeroSummary>[]}
-				rows={eeros}
-				getRowId={(e) => e.id}
-				emptyTitle="No eero nodes found."
-				{sortBy}
-				{sortDirection}
-				onSort={handleSort}
-				onRowClick={goToEero}
-				rowClass={(e) => (e.is_gateway ? 'eero-row gateway' : 'eero-row')}
-			/>
-		</div>
-	{/if}
-</div>
+{#if loading && eeros.length === 0}
+	<Skeleton variant="table-rows" rows={4} columns={6} />
+{:else if error}
+	<ErrorState title="Could not load eeros" message={error} onRetry={() => fetchEeros(true)} />
+{:else if eeros.length === 0}
+	<EmptyState
+		icon="eeros"
+		title="No eero nodes found."
+		description="Eeros appear here once they are set up in the eero app."
+	/>
+{:else}
+	<section class="card list-card" aria-label="Eeros">
+		<DataTable
+			id="eeros"
+			label="Eeros"
+			columns={[
+				{
+					key: 'location',
+					header: 'Eero',
+					required: true,
+					primary: true,
+					sortable: true,
+					accessor: (e) => (e.location || e.model || '').toLowerCase(),
+					render: locationCell
+				},
+				{
+					key: 'model',
+					header: 'Model',
+					sortable: true,
+					accessor: (e) => e.model ?? '',
+					render: modelCell
+				},
+				{ key: 'ipAddress', header: 'IP address', render: ipAddressCell },
+				{
+					key: 'clients',
+					header: 'Clients',
+					sortable: true,
+					align: 'right',
+					accessor: (e) => e.connected_clients_count ?? 0,
+					render: clientsCell
+				},
+				{ key: 'connection', header: 'Uplink', render: connectionCell },
+				{
+					key: 'upstream',
+					header: 'Upstream',
+					sortable: true,
+					accessor: (e) => upstreamLabel(e).toLowerCase(),
+					render: upstreamCell
+				},
+				{
+					key: 'meshQuality',
+					header: 'Mesh quality',
+					sortable: true,
+					accessor: (e) => e.mesh_quality_bars ?? -1,
+					render: meshQualityCell
+				},
+				{
+					key: 'firmware',
+					header: 'Firmware',
+					sortable: true,
+					accessor: (e) => e.firmware_version ?? '',
+					render: firmwareCell
+				},
+				{
+					key: 'led',
+					header: 'LED',
+					sortable: true,
+					accessor: (e) => ledLabel(e),
+					render: ledCell
+				},
+				{
+					key: 'status',
+					header: 'Status',
+					sortable: true,
+					accessor: (e) => e.status ?? '',
+					render: statusCell
+				}
+			] as DataTableColumn<EeroSummary>[]}
+			rows={eeros}
+			getRowId={(e) => e.id}
+			emptyTitle="No eero nodes found."
+			{sortBy}
+			{sortDirection}
+			onSort={handleSort}
+		/>
+	</section>
+{/if}
 
 <style>
-	.eeros-page {
-		max-width: 1200px;
-	}
-
-	.page-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		margin-bottom: var(--space-6);
-	}
-
-	.header-left h1 {
-		margin-bottom: var(--space-1);
-	}
-
-	.eero-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-		gap: var(--space-4);
-	}
-
-	.eero-card {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-4);
-		text-decoration: none;
-		color: inherit;
-		transition:
-			transform 0.15s ease,
-			box-shadow 0.15s ease,
-			border-color 0.15s ease;
-		cursor: pointer;
-	}
-
-	.eero-card:hover {
-		transform: translateY(-2px);
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-		border-color: var(--color-accent);
-	}
-
-	.eero-card.gateway {
-		border-color: var(--color-accent);
-	}
-
-	.eero-card.gateway:hover {
-		border-color: var(--color-accent-hover);
-	}
-
-	.eero-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-
-	.eero-name {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.eero-name h3 {
-		margin: 0;
-		font-size: 1rem;
-	}
-
-	.eero-details {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.detail-row {
-		display: flex;
-		justify-content: space-between;
-		font-size: 0.875rem;
-	}
-
-	.label {
-		color: var(--color-text-secondary);
-	}
-
-	.value {
-		font-weight: 500;
-	}
-
-	.mesh-quality {
-		color: var(--color-success);
-		letter-spacing: 0.1em;
-	}
-
-	.header-right {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-	}
-
-	.view-toggle {
-		display: flex;
-		gap: var(--space-1);
-		background: var(--color-bg-tertiary);
-		padding: var(--space-1);
-		border-radius: var(--radius-md);
-	}
-
-	.toggle-btn {
-		padding: var(--space-1) var(--space-2);
-		border: none;
-		background: transparent;
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		font-size: 1rem;
-		color: var(--color-text-secondary);
-		transition:
-			background-color 0.15s ease,
-			border-color 0.15s ease,
-			color 0.15s ease;
-	}
-
-	.toggle-btn:hover {
-		color: var(--color-text-primary);
-	}
-
-	.toggle-btn.active {
-		background: var(--color-bg-secondary);
-		color: var(--color-accent);
-		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-	}
-
-	/* List View Styles */
-	.eeros-list {
-		overflow-x: auto;
-	}
-
-	/* `<tr class="eero-row gateway">` is DataTable's own element (rowClass hook), so it needs
-	   :global() — everything below is rendered via `render` snippets declared in this file and
-	   is scoped normally. */
-	:global(.eero-row.gateway) {
-		background: rgba(59, 130, 246, 0.05);
-	}
-
-	:global(.eero-row.gateway:hover) {
-		background: rgba(59, 130, 246, 0.1);
-	}
-
-	.eero-name-cell {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.eero-name-cell div {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.eero-location {
-		font-weight: 500;
-	}
-
-	.badge-sm {
-		font-size: 0.625rem;
-		padding: 1px 4px;
+	.nowrap {
+		flex-wrap: nowrap;
+		white-space: nowrap;
 	}
 </style>

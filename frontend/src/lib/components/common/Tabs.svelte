@@ -1,8 +1,9 @@
 <!--
   Tabs
 
-  Renders the tablist only — the caller owns the panel content and switches on `value`. Roving
-  tabindex (only the selected tab is in the tab order; arrow keys move focus AND selection,
+  Renders the tablist only (app.css `.tabs` / `.tab`), for sibling views inside one card; page
+  sections use routes and the section rail instead. The caller owns the panel content and switches
+  on `value`. Roving tabindex (only the selected tab is in the tab order; arrow keys move focus AND selection,
   matching the standard tabs pattern), `aria-selected`, Home/End support.
 -->
 <script lang="ts">
@@ -21,7 +22,7 @@
 
 	let { tabs, value, onChange, label = 'Tabs' }: Props = $props();
 
-	// R3 (WP5 reviewer fix): must be reactive state, not a plain array - `bind:this` writes to it
+	// Must be reactive state, not a plain array - `bind:this` writes to it
 	// on every mount/each-block change, and non-reactive writes to a `bind:this` target trigger
 	// Svelte's `binding_property_non_reactive` warning.
 	let tabRefs: (HTMLButtonElement | null)[] = $state([]);
@@ -85,6 +86,7 @@
 			aria-controls="tabpanel-{tab.id}"
 			tabindex={value === tab.id ? 0 : -1}
 			disabled={tab.disabled}
+			class="tab"
 			class:active={value === tab.id}
 			onclick={() => onChange(tab.id)}
 			onkeydown={(e) => handleKeydown(e, index)}
@@ -93,44 +95,3 @@
 		</button>
 	{/each}
 </div>
-
-<style>
-	.tabs {
-		display: flex;
-		gap: var(--space-1);
-		border-bottom: 1px solid var(--color-border);
-		/* Narrow viewports (network page has 5 tabs) scroll horizontally instead of wrapping or
-		   overflowing the container; scroll-snap lands each tab flush against the edge instead of
-		   stopping mid-label. */
-		overflow-x: auto;
-		scroll-snap-type: x mandatory;
-		-webkit-overflow-scrolling: touch;
-	}
-
-	.tabs button {
-		padding: var(--space-2) var(--space-4);
-		background: none;
-		border: none;
-		border-bottom: 2px solid transparent;
-		color: var(--color-text-secondary);
-		font-size: var(--text-base);
-		cursor: pointer;
-		white-space: nowrap;
-		scroll-snap-align: start;
-		transition: color var(--transition-fast);
-	}
-
-	.tabs button:hover:not(:disabled) {
-		color: var(--color-text-primary);
-	}
-
-	.tabs button.active {
-		color: var(--color-text-primary);
-		border-bottom-color: var(--color-accent);
-	}
-
-	.tabs button:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-</style>

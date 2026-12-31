@@ -1,6 +1,5 @@
 /**
- * Tests for the profiles list view after the DataTable migration
- * (phase-6.0-revamp.md § 6.2 Tier 2 / § 7 WP3).
+ * Tests for the profiles list view after the DataTable migration.
  *
  * MSW's default fixture (tests/mocks/handlers.ts) returns profiles in API order "Kids", "Guests"
  * - deliberately non-alphabetical, so a passing default-sort assertion proves DataTable (not the
@@ -20,20 +19,94 @@ import Page from './+page.svelte';
 
 function bodyRowFirstCellText() {
 	return Array.from(screen.getByRole('table').querySelectorAll('tbody tr')).map((row) =>
-		row.querySelector('td')?.textContent?.trim()
+		row.querySelector('td a')?.textContent?.trim()
 	);
 }
 
 async function renderListView() {
 	render(Page);
 	await waitFor(() => expect(screen.getByText('Kids')).toBeInTheDocument());
-	await fireEvent.click(screen.getByTitle('List view'));
 	await waitFor(() => expect(screen.getByRole('table')).toBeInTheDocument());
 }
 
 describe('profiles page - list view', () => {
 	beforeEach(() => {
 		server.resetHandlers();
+	});
+
+	it('pauses a profile from its row optimistically, without a confirm', async () => {
+		let paused = 0;
+		server.use(
+			http.post('/api/profiles/:profileId/pause', () => {
+				paused++;
+				return HttpResponse.json({
+					success: true,
+					profile_id: 'p',
+					action: 'pause',
+					message: null
+				});
+			})
+		);
+		await renderListView();
+
+		const pause = screen.getByRole('button', { name: /Pause internet for Kids/ });
+		await fireEvent.click(pause);
+		await waitFor(() => expect(paused).toBe(1));
+		expect(screen.getByRole('button', { name: /Resume internet for Kids/ })).toBeInTheDocument();
+	});
+
+	// The DataTable's own view switch is the only view control, the same as on Eeros.
+	it('renders the table directly, with no page-level Grid / List toggle', async () => {
+		await renderListView();
+		expect(screen.queryByRole('group', { name: 'Layout' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Grid' })).toBeNull();
+		expect(screen.getByRole('button', { name: /Pause internet for Kids/ })).toHaveClass(
+			'btn-secondary',
+			'btn-sm'
+		);
+	});
+
+	it('counts unique devices per profile, not raw list entries', async () => {
+		const dev = (id: string, mac: string, connected: boolean) => ({
+			id,
+			url: `/2.2/networks/n/devices/${id}`,
+			mac,
+			ip: null,
+			nickname: null,
+			hostname: null,
+			display_name: id,
+			manufacturer: null,
+			connected,
+			wireless: true,
+			paused: false
+		});
+		server.use(
+			http.get('/api/profiles', () =>
+				HttpResponse.json([
+					{
+						id: 'profile-9',
+						url: '/profiles/profile-9',
+						name: 'Household',
+						paused: false,
+						// The raw list holds the phone three times (two of them historical entries).
+						device_count: 4,
+						device_ids: ['phone', 'phone-old', 'phone-older', 'tv'],
+						devices: [
+							dev('phone', 'AA:00:00:00:00:01', true),
+							dev('phone-old', 'aa:00:00:00:00:01', false),
+							dev('phone-older', 'AA:00:00:00:00:01', false),
+							dev('tv', 'AA:00:00:00:00:02', false)
+						]
+					}
+				])
+			)
+		);
+		render(Page);
+		await waitFor(() => expect(screen.getByText('Household')).toBeInTheDocument());
+
+		const row = screen.getByRole('table').querySelector('tbody tr')!;
+		expect(row.querySelector('td[data-col="devices"]')?.textContent?.trim()).toBe('2');
+		expect(row.querySelector('td[data-col="online"]')?.textContent?.trim()).toBe('1');
 	});
 
 	it('defaults to sorting by name ascending', async () => {

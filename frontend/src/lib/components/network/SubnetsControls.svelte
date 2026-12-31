@@ -1,8 +1,7 @@
 <!--
   SubnetsControls
 
-  WP8 settings-class write controls for the "subnets" family
-  (phase-6.0-revamp.md § 5, § 7 WP8, family 9): edit and delete for
+  Settings-class write controls for the "subnets" family: edit and delete for
   non-main subnets. Attaches to SecurityWanCard's `subnetsControls` snippet
   seam.
 
@@ -14,27 +13,39 @@
   disconnection, and never two settings writes in one Save. `password` is
   write-only - the field is always blank on load, and a blank value is
   never sent (leaving the current password unchanged).
+
+  Two layouts. `inline` (default) is a subnet picker with the form under it. `dialog` renders no
+  picker: the subnets table's row menu calls `edit(type)` (the form opens in a dialog) or
+  `remove(type)` (the delete confirm), so editing is a row action like the other LAN tables.
+  The writes, their confirms and gating are the same in both.
 -->
 <script lang="ts">
 	import { securityWanStore, uiStore } from '$stores';
 	import { ApiClientError } from '$api/client';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import Modal from '$components/common/Modal.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
+	import { experimentalWrites } from '$stores/entitlements';
 
 	interface Props {
 		networkId: string;
-		/** Suppress this control's own "disabled by operator" note - the parent card renders one summary note instead. */
-		silent?: boolean;
+		/** `inline`: picker plus form (default). `dialog`: driven by `edit()`/`remove()`. */
+		layout?: 'inline' | 'dialog';
 	}
 
-	let { networkId, silent = false }: Props = $props();
+	let { networkId, layout = 'inline' }: Props = $props();
 
 	const MAIN_SUBNET_TYPE = 'main';
+	// Every write here restarts the network and is not live-verified: the Save and Delete
+	// controls carry only the "Restarts network" tag, and the confirm carries the "not verified"
+	// note.
 	const REBOOT_DETAILS = [
 		'Every eero on this network will restart, and all connected devices will lose internet ' +
-			'access for a minute or two.',
+			'access for a short time.',
 		'If you are connected to this network right now, you will lose your own connection while ' +
-			'it restarts.'
+			'it restarts.',
+		'This action is not verified end-to-end against the eero cloud.'
 	];
 
 	let wanState = $derived($securityWanStore);
@@ -93,9 +104,42 @@
 		showPassword = false;
 	}
 
+	/** Dialog layout: whether the edit dialog is showing (the selection outlives it). */
+	let dialogOpen = $state(false);
+
+	// The flag can flip while the dialog is open: close it rather than leave a gated form up.
+	$effect(() => {
+		if (!$experimentalWrites && dialogOpen) closeDialog();
+	});
+
+	function closeDialog() {
+		dialogOpen = false;
+		clearPasswordField();
+		submitError = null;
+	}
+
+	/** Open the editor for one non-main subnet (the row menu's "Edit…"). */
+	export function edit(type: string) {
+		if (!$experimentalWrites) return;
+		if (!editableSubnets.some((s) => subnetType(s as Record<string, unknown>) === type)) return;
+		submitError = null;
+		selectedType = type;
+		if (layout === 'dialog') dialogOpen = true;
+	}
+
+	/** Ask to delete one non-main subnet (the row menu's "Delete…"). */
+	export function remove(type: string) {
+		if (!$experimentalWrites) return;
+		if (!editableSubnets.some((s) => subnetType(s as Record<string, unknown>) === type)) return;
+		selectedType = type;
+		requestDelete();
+	}
+
 	function requestSave() {
 		if (!selectedType) return;
 		submitError = null;
+		// The restart review replaces the edit dialog; an API error reopens it with the message.
+		dialogOpen = false;
 
 		const body: import('$api/types').SubnetConfigRequest = {
 			subnet_type: selectedType,
@@ -127,6 +171,7 @@
 				} catch (error) {
 					if (error instanceof ApiClientError) {
 						submitError = error.detail;
+						if (layout === 'dialog') dialogOpen = true;
 						return;
 					}
 					uiStore.error(error instanceof Error ? error.message : 'Failed to update subnet');
@@ -156,6 +201,7 @@
 					uiStore.success('Subnet deleted. Your network is restarting.');
 					selectedType = '';
 					seededForType = null;
+					dialogOpen = false;
 				} catch (error) {
 					uiStore.error(error instanceof Error ? error.message : 'Failed to delete subnet');
 				}
@@ -164,164 +210,170 @@
 	}
 </script>
 
-<ExperimentalGate {silent}>
-	<div class="subnets-controls">
-		{#if editableSubnets.length === 0}
-			<p class="text-muted text-sm">No non-main subnets to edit.</p>
-		{:else}
-			<div class="control-group">
-				<label class="control-label" for="subnet-select-{networkId}">Subnet</label>
-				<select
-					id="subnet-select-{networkId}"
-					class="input"
-					bind:value={selectedType}
+{#snippet editorFields()}
+	<div class="form-grid">
+		<div class="field">
+			<label class="field-label" for="subnet-name-{networkId}">Name</label>
+			<input
+				id="subnet-name-{networkId}"
+				class="input"
+				type="text"
+				bind:value={nameForm}
+				disabled={wanState.applying}
+			/>
+		</div>
+		<div class="field">
+			<label class="field-label" for="subnet-rate-limit-{networkId}">Rate limit (%)</label>
+			<input
+				id="subnet-rate-limit-{networkId}"
+				class="input"
+				type="number"
+				min="0"
+				max="100"
+				bind:value={rateLimitForm}
+				disabled={wanState.applying}
+			/>
+		</div>
+	</div>
+
+	<div class="row">
+		<label class="check">
+			<input type="checkbox" bind:checked={enabledForm} disabled={wanState.applying} />
+			Enabled
+		</label>
+		<label class="check">
+			<input type="checkbox" bind:checked={openNetworkForm} disabled={wanState.applying} />
+			Open network (no password)
+		</label>
+		<label class="check">
+			<input type="checkbox" bind:checked={wanAccessForm} disabled={wanState.applying} />
+			WAN access
+		</label>
+	</div>
+
+	<div class="field">
+		<label class="field-label" for="subnet-password-{networkId}">
+			New password (leave blank to keep current)
+		</label>
+		<div class="input-group">
+			<input
+				id="subnet-password-{networkId}"
+				class="input mono"
+				type={showPassword ? 'text' : 'password'}
+				placeholder="8–63 printable ASCII characters"
+				bind:value={passwordForm}
+				disabled={wanState.applying}
+				autocomplete="new-password"
+			/>
+			<Button
+				variant="secondary"
+				type="button"
+				aria-pressed={showPassword}
+				label={showPassword ? 'Hide password' : 'Show password'}
+				onclick={() => (showPassword = !showPassword)}
+			>
+				{showPassword ? 'Hide' : 'Show'}
+			</Button>
+		</div>
+	</div>
+
+	{#if submitError}
+		<p class="field-error" role="alert">{submitError}</p>
+	{/if}
+{/snippet}
+
+{#if layout === 'dialog'}
+	<ExperimentalGate />
+	<Modal
+		open={dialogOpen && !!selectedSubnet}
+		title="Edit subnet {selectedSubnet
+			? subnetLabel(selectedSubnet as Record<string, unknown>)
+			: ''}"
+		onClose={closeDialog}
+	>
+		<div class="stack">
+			{@render editorFields()}
+			<div class="dialog-actions">
+				<SafetyTag kind="restarts" />
+				<Button
+					variant="secondary"
+					type="button"
+					onclick={closeDialog}
 					disabled={wanState.applying}
 				>
-					<option value="">Select a subnet…</option>
-					{#each editableSubnets as subnet (subnetType(subnet as Record<string, unknown>))}
-						<option value={subnetType(subnet as Record<string, unknown>)}>
-							{subnetLabel(subnet as Record<string, unknown>)}
-						</option>
-					{/each}
-				</select>
+					Cancel
+				</Button>
+				<Button type="button" variant="primary" onclick={requestSave} disabled={wanState.applying}>
+					Save subnet
+				</Button>
 			</div>
-
-			{#if selectedType}
-				<div class="control-group">
-					<label class="control-label" for="subnet-name-{networkId}">Name</label>
-					<input
-						id="subnet-name-{networkId}"
-						class="input"
-						type="text"
-						bind:value={nameForm}
+		</div>
+	</Modal>
+{:else}
+	<ExperimentalGate>
+		<div class="stack">
+			{#if editableSubnets.length === 0}
+				<p class="t-meta">No other subnets to edit.</p>
+			{:else}
+				<div class="field subnet-field">
+					<label class="field-label" for="subnet-select-{networkId}">Edit subnet</label>
+					<select
+						id="subnet-select-{networkId}"
+						class="select"
+						bind:value={selectedType}
 						disabled={wanState.applying}
-					/>
+					>
+						<option value="">Select a subnet…</option>
+						{#each editableSubnets as subnet (subnetType(subnet as Record<string, unknown>))}
+							<option value={subnetType(subnet as Record<string, unknown>)}>
+								{subnetLabel(subnet as Record<string, unknown>)}
+							</option>
+						{/each}
+					</select>
 				</div>
 
-				<div class="control-row">
-					<label class="checkbox-inline">
-						<input type="checkbox" bind:checked={enabledForm} disabled={wanState.applying} />
-						Enabled
-					</label>
-					<label class="checkbox-inline">
-						<input type="checkbox" bind:checked={openNetworkForm} disabled={wanState.applying} />
-						Open network (no password)
-					</label>
-					<label class="checkbox-inline">
-						<input type="checkbox" bind:checked={wanAccessForm} disabled={wanState.applying} />
-						WAN access
-					</label>
-				</div>
+				{#if selectedType}
+					{@render editorFields()}
 
-				<div class="control-group">
-					<label class="control-label" for="subnet-password-{networkId}">
-						New password (leave blank to keep current)
-					</label>
-					<div class="password-input-row">
-						<input
-							id="subnet-password-{networkId}"
-							class="input mono"
-							type={showPassword ? 'text' : 'password'}
-							placeholder="8-63 printable ASCII characters"
-							bind:value={passwordForm}
-							disabled={wanState.applying}
-							autocomplete="new-password"
-						/>
-						<Button
-							type="button"
-							aria-pressed={showPassword}
-							label={showPassword ? 'Hide password' : 'Show password'}
-							onclick={() => (showPassword = !showPassword)}
-						>
-							{showPassword ? 'Hide' : 'Show'}
-						</Button>
+					<div class="row-between">
+						<div class="row">
+							<Button
+								type="button"
+								variant="danger-outline"
+								onclick={requestDelete}
+								disabled={wanState.applying}
+							>
+								Delete subnet
+							</Button>
+							<SafetyTag kind="restarts" />
+						</div>
+						<div class="row">
+							<SafetyTag kind="restarts" />
+							<Button
+								type="button"
+								variant="primary"
+								onclick={requestSave}
+								disabled={wanState.applying}
+							>
+								Save subnet
+							</Button>
+						</div>
 					</div>
-				</div>
-
-				<div class="control-group">
-					<label class="control-label" for="subnet-rate-limit-{networkId}">Rate limit (%)</label>
-					<input
-						id="subnet-rate-limit-{networkId}"
-						class="input"
-						type="number"
-						min="0"
-						max="100"
-						bind:value={rateLimitForm}
-						disabled={wanState.applying}
-					/>
-				</div>
-
-				{#if submitError}
-					<p class="field-error">{submitError}</p>
 				{/if}
-
-				<div class="control-row">
-					<Button
-						type="button"
-						variant="primary"
-						onclick={requestSave}
-						disabled={wanState.applying}
-					>
-						Save Subnet
-					</Button>
-					<Button
-						type="button"
-						variant="danger"
-						onclick={requestDelete}
-						disabled={wanState.applying}
-					>
-						Delete Subnet
-					</Button>
-				</div>
 			{/if}
-		{/if}
-	</div>
-</ExperimentalGate>
+		</div>
+	</ExperimentalGate>
+{/if}
 
 <style>
-	.subnets-controls {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
+	.subnet-field {
+		max-width: 320px;
 	}
 
-	.control-group {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.control-label {
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
-	}
-
-	.control-row {
-		display: flex;
-		gap: var(--space-3);
-		flex-wrap: wrap;
-		align-items: center;
-	}
-
-	.password-input-row {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.password-input-row input {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.checkbox-inline {
+	.dialog-actions {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
-		font-size: 0.875rem;
-	}
-
-	.field-error {
-		font-size: 0.75rem;
-		color: var(--color-danger);
+		justify-content: flex-end;
+		gap: var(--space-3);
 	}
 </style>

@@ -1,7 +1,7 @@
 <!--
   ProfileContentFilterCard
 
-  Profile detail page card (phase-6.0-revamp.md § 7 WP7, family 10): the
+  Profile detail page card: the
   profile-scoped content-filter allow/block writes (`POST/DELETE /networks/
   {id}/content-filter/allow-for-profiles` and `.../block-for-profiles`).
   These are network resources scoped by a `profiles` id list in the body,
@@ -13,7 +13,7 @@
   Unlike the network-wide allow/block routes, these return only `{success}`
   (no updated list) - there is nothing to display as a current state, only
   a form and a result toast. Premium-gated (Plus/Secure); wrapped in
-  `<PremiumGate>` by the caller. Unverified, non-settings write (plan § 5):
+  `<PremiumGate>` by the caller. Unverified, non-settings write:
   pessimistic, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write
   goes through a `ConfirmDialog` naming "not verified end-to-end".
 -->
@@ -102,102 +102,66 @@
 	}
 </script>
 
-<Card title="Content Filter (This Profile)">
+<Card title="Content filter" level={3} meta="Allow or block one domain">
 	<ExperimentalGate>
-		<form class="filter-form" onsubmit={(e) => (e.preventDefault(), requestSubmit())}>
-			<div class="form-row">
-				<label for="pcf-mode">Action</label>
-				<select id="pcf-mode" bind:value={mode} disabled={cardState.applying}>
+		<form class="stack" onsubmit={(e) => (e.preventDefault(), requestSubmit())}>
+			<div class="field">
+				<label class="field-label" for="pcf-mode">Action</label>
+				<select id="pcf-mode" class="select" bind:value={mode} disabled={cardState.applying}>
 					<option value="block">Block</option>
 					<option value="allow">Allow</option>
 				</select>
 			</div>
-			<div class="form-row">
-				<label for="pcf-domain">Domain</label>
+			<div class="field">
+				<label class="field-label" for="pcf-domain">Domain</label>
 				<input
 					id="pcf-domain"
-					class="text-input"
+					class="input"
 					type="text"
 					bind:value={domainValue}
 					disabled={cardState.applying}
 					placeholder="example.com"
 				/>
 			</div>
-			<div class="form-row">
-				<span class="form-label">Profiles</span>
-				<ul class="profile-checklist">
+			<fieldset class="field">
+				<legend class="field-label">Apply to profiles</legend>
+				<div class="row">
 					{#each profiles.filter((p) => p.id) as p (p.id)}
 						{@const id = p.id as string}
-						<li>
-							<label>
-								<input
-									type="checkbox"
-									checked={selectedProfileIds.includes(id)}
-									onchange={() => toggleProfile(id)}
-									disabled={cardState.applying}
-								/>
-								{p.name}
-							</label>
-						</li>
+						<label class="check">
+							<input
+								type="checkbox"
+								checked={selectedProfileIds.includes(id)}
+								onchange={() => toggleProfile(id)}
+								disabled={cardState.applying}
+							/>
+							{p.name}
+						</label>
 					{/each}
-				</ul>
+				</div>
+			</fieldset>
+			<div>
+				<Button
+					variant="secondary"
+					type="submit"
+					disabled={cardState.applying || !domainValue.trim() || selectedProfileIds.length === 0}
+				>
+					{mode === 'allow' ? 'Allow' : 'Block'} for selected profiles
+				</Button>
 			</div>
-			<Button
-				type="submit"
-				variant="primary"
-				disabled={cardState.applying || !domainValue.trim() || selectedProfileIds.length === 0}
-			>
-				{mode === 'allow' ? 'Allow' : 'Block'} for Selected Profiles
-			</Button>
 		</form>
 	</ExperimentalGate>
 </Card>
 
 <style>
-	.filter-form {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-
-	.form-row {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
-
-	.form-row label,
-	.form-label {
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
-	}
-
-	.text-input,
-	select {
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-	}
-
-	.profile-checklist {
-		list-style: none;
+	fieldset {
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		max-height: 160px;
-		overflow-y: auto;
+		border: none;
 	}
 
-	.profile-checklist label {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: var(--text-sm);
-		color: var(--color-text-primary);
+	legend {
+		padding: 0;
+		margin-bottom: var(--space-1);
 	}
 </style>

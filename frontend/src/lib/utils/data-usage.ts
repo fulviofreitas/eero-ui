@@ -1,12 +1,14 @@
 /**
- * Defensive helpers for rendering `DataUsageResponse.values` (phase-6.0-revamp.md
- * § 7 WP6, deliverable 7). The upstream shape is undocumented beyond the
+ * Defensive helpers for rendering `DataUsageResponse.values`. The upstream shape is undocumented
+ * beyond the
  * `download`/`upload` key spellings the backend already normalizes at the
  * top level - each `values` entry may or may not carry a comparable
  * time/download/upload shape of its own, so every accessor here returns
  * `null` rather than guessing, and callers fall back to a `GenericRecordList`
  * when a usable time series cannot be derived.
  */
+
+import { formatShortDateTime } from './format-datetime.js';
 
 function pickNumber(record: Record<string, unknown>, keys: string[]): number | null {
 	for (const key of keys) {
@@ -79,6 +81,20 @@ export function deriveTimeSeries(values: Record<string, unknown>[]): DataUsageTi
 	return { download, upload };
 }
 
+/**
+ * Heading for one usage entry shown as a record (when no chart can be drawn): the entry's date
+ * and time ("Sep 25, 11:45 AM"), else its name, else "Period N".
+ */
+export function usagePointLabel(record: Record<string, unknown>, index: number): string {
+	const at = pickTimestamp(record);
+	if (at !== null) {
+		const text = formatShortDateTime(new Date(at).toISOString());
+		if (text !== '—') return text;
+	}
+	const name = labelOf(record);
+	return name !== 'Unknown' ? name : `Period ${index + 1}`;
+}
+
 /** Best-effort label for a per-device usage row: nickname/hostname/mac/id, in that order. */
 export function labelOf(record: Record<string, unknown>): string {
 	for (const key of ['nickname', 'display_name', 'hostname', 'name', 'mac', 'id', 'device_id']) {
@@ -94,4 +110,87 @@ export function downloadOf(record: Record<string, unknown>): number | null {
 
 export function uploadOf(record: Record<string, unknown>): number | null {
 	return pickNumber(record, UPLOAD_KEYS);
+}
+
+/** The fields of a known device (`DeviceSummary`) that name it. */
+export interface KnownDevice {
+	id: string | null;
+	mac: string | null;
+	nickname: string | null;
+	display_name: string | null;
+	hostname: string | null;
+	manufacturer: string | null;
+}
+
+/** How a per-device usage row reads: a name, its manufacturer as secondary text, a detail id. */
+export interface UsageDeviceIdentity {
+	/** The device's detail-page id, or null when the row matches no known device. */
+	id: string | null;
+	name: string;
+	/** Shown under the name; null when unknown or when it already is the name. */
+	manufacturer: string | null;
+}
+
+function text(value: unknown): string | null {
+	return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function normalizeMac(value: unknown): string | null {
+	const mac = text(value);
+	return mac ? mac.toLowerCase().replace(/-/g, ':') : null;
+}
+
+/** "/2.2/networks/1/devices/abc123" -> "abc123". */
+function idFromUrl(value: unknown): string | null {
+	const url = text(value);
+	if (!url) return null;
+	const match = url.match(/\/devices\/([^/?#]+)\/?$/);
+	return match ? match[1] : null;
+}
+
+/**
+ * Name a per-device usage row the way the device list does: the device's own name (nickname,
+ * then display name), else its hostname, else its manufacturer, else its MAC. The row is
+ * matched to a known device by MAC (or id) so the name links to `/devices/<id>`. eero fills
+ * `display_name` with the manufacturer for unnamed devices, so a name that only repeats the
+ * manufacturer is skipped in favour of the hostname.
+ */
+export function usageDeviceIdentity(
+	record: Record<string, unknown>,
+	devices: readonly KnownDevice[] = []
+): UsageDeviceIdentity {
+	const mac = normalizeMac(record.mac);
+	const recordId = text(record.id) ?? text(record.device_id) ?? idFromUrl(record.url);
+	const known =
+		(mac ? devices.find((d) => normalizeMac(d.mac) === mac) : undefined) ??
+		(recordId ? devices.find((d) => d.id === recordId) : undefined);
+
+	const manufacturer = text(known?.manufacturer) ?? text(record.manufacturer);
+	const sameAsManufacturer = (value: string) =>
+		!!manufacturer && value.toLowerCase() === manufacturer.toLowerCase();
+
+	const names = [
+		known?.nickname,
+		record.nickname,
+		known?.display_name,
+		record.display_name,
+		record.name
+	]
+		.map(text)
+		.filter((value): value is string => !!value && !sameAsManufacturer(value));
+	const hostname = text(known?.hostname) ?? text(record.hostname);
+
+	const name =
+		names[0] ??
+		hostname ??
+		manufacturer ??
+		text(known?.mac) ??
+		text(record.mac) ??
+		'Unknown device';
+
+	return {
+		id: text(known?.id) ?? recordId,
+		name,
+		manufacturer: manufacturer && name !== manufacturer ? manufacturer : null
+	};
 }

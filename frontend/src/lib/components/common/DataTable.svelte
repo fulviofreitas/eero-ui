@@ -1,9 +1,19 @@
 <!--
   DataTable
 
+  The one data table (app.css sections 14 and 14b). It scrolls sideways inside its card, its
+  header row is sticky only from 1280 px, and it offers three views through TableViewSwitch:
+  Detailed, Compact and List (default List below 768 px, remembered per table under
+  `datatable:<id>:view`; the switch shows only from four rows). Views change presentation only: columns, sort, selection and row
+  activation work the same in all three. In List, the header row stays in the DOM for screen
+  readers, every cell carries its column label (`data-l`), and sort moves to a "Sort by" select.
+  The primary column (the column marked `primary`, else the first) leads each list item; a
+  column marked `actions` (or keyed `actions`) sits at its end.
+
+  Background:
   Generic, keyboard-accessible table extracted from DeviceList.svelte's hand-rolled
-  `<th on:click>` sorting (11 sortable headers, mouse-only, no `tabindex`/`aria-sort`/keydown —
-  see phase-6.0-revamp.md § 6.1 "Accessibility"). Applied fresh to the eeros, profiles and
+  `<th on:click>` sorting (11 sortable headers, mouse-only, no `tabindex`/`aria-sort`/keydown).
+  Applied fresh to the eeros, profiles and
   profile-devices tables, which had no sort/column-visibility at all.
 
   Sort is a controlled/uncontrolled hybrid: pass `sortBy`/`sortDirection`/`onSort` to drive it
@@ -13,11 +23,11 @@
   state* is authoritative, not who does the comparison.
 
   `body` is an escape hatch: if supplied, DataTable renders it instead of its own `<tbody>`,
-  handing back the already-sorted rows and the resolved visible columns. This is the seam WP9
-  will use to slot in a virtual-scrolling body without changing this component's public API
-  (§ 11 Q5 — no virtual-list dependency is added in this WP).
+  handing back the already-sorted rows and the resolved visible columns. DeviceList uses it to
+  slot in a virtual-scrolling body (VirtualBody) without changing this component's public API
+  or adding a virtual-list dependency.
 
-  Two more caller hooks, added for WP3's DeviceList migration and kept generic:
+  Two more caller hooks, added for DeviceList and kept generic:
   - `rowClass(row)`: DataTable owns the default `<tr>`, so this is the only way for a caller to
     apply row-state classes (blocked/offline/selected dimming, etc.) — only consulted when `body`
     is not supplied; style the returned classes with `:global(...)` in the caller.
@@ -28,6 +38,7 @@
 -->
 <script module lang="ts">
 	import type { Snippet } from 'svelte';
+	import { VIEW_SWITCH_MIN_ROWS as MIN_ROWS_FOR_VIEW_SWITCH } from './TableViewSwitch.svelte';
 
 	export type SortDirection = 'ascending' | 'descending' | 'none';
 
@@ -44,6 +55,22 @@
 		/** Plain value used both for the default sort comparator and, absent `render`, display. */
 		accessor?: (row: T) => string | number | null | undefined;
 		render?: Snippet<[T]>;
+		/** Leads the row in List view (default: the first visible column). */
+		primary?: boolean;
+		/** Row actions cell: right-aligned, unlabelled in List view. Implied by key `actions`. */
+		actions?: boolean;
+	}
+
+	/** The view switch shows from this many rows; smaller tables look alike in every view. */
+	export const VIEW_SWITCH_MIN_ROWS = MIN_ROWS_FOR_VIEW_SWITCH;
+
+	/** Key of the column that leads each row in List view. */
+	export function primaryColumnKey<T>(columns: DataTableColumn<T>[]): string | undefined {
+		return (columns.find((c) => c.primary) ?? columns.find((c) => !isActionsColumn(c)))?.key;
+	}
+
+	export function isActionsColumn<T>(col: DataTableColumn<T>): boolean {
+		return col.actions ?? col.key === 'actions';
 	}
 </script>
 
@@ -54,11 +81,22 @@
 	import EmptyState from './EmptyState.svelte';
 	import Skeleton from './Skeleton.svelte';
 	import Button from './Button.svelte';
+	import TableViewSwitch, { loadTableView, type TableView } from './TableViewSwitch.svelte';
 	import { flipDuration } from '#lib/motion.js';
 
 	interface Props {
-		/** Stable identifier for this table; used as the localStorage key for column visibility. */
+		/** Stable identifier for this table; keys its stored column visibility and view. */
 		id: string;
+		/** Accessible name of the table and its view switch, e.g. "Devices". */
+		label?: string;
+		/** Current view (bindable). Defaults to the stored choice, else the viewport default. */
+		view?: TableView;
+		/**
+		 * Render the view switch in the table toolbar (default). Turn off to place it elsewhere.
+		 * The switch only appears from `VIEW_SWITCH_MIN_ROWS` rows: on an empty or 1-3 row table
+		 * the three views look alike, so the control is noise there.
+		 */
+		showViewSwitch?: boolean;
 		columns: DataTableColumn<T>[];
 		rows: T[];
 		getRowId: (row: T) => string;
@@ -71,6 +109,7 @@
 		selectable?: boolean;
 		selected?: Set<string>;
 		onSelectionChange?: (selected: Set<string>) => void;
+		/** Header row sticks under the top bar while the page scrolls (from 1280 px only). */
 		stickyHeader?: boolean;
 		stickyActionsColumn?: boolean;
 		showColumnToggle?: boolean;
@@ -99,7 +138,7 @@
 		onVisibleColumnsChange?: (visible: Set<string>) => void;
 		/**
 		 * When true, DataTable's own body renders without `animate:flip` on re-sort/re-filter.
-		 * Defaults to false (flip enabled). This is the seam for a future virtualized body (§ 6.1):
+		 * Defaults to false (flip enabled). This is the seam for a future virtualized body:
 		 * a virtual-scrolling list recycles DOM nodes across unrelated rows, so animating a
 		 * "move" on those nodes would visually flip the wrong rows. Only consulted when `body` is
 		 * not supplied - a caller-supplied `body` owns its own animation strategy.
@@ -109,6 +148,9 @@
 
 	let {
 		id,
+		label,
+		view = $bindable(loadTableView(id)),
+		showViewSwitch = true,
 		columns,
 		rows,
 		getRowId,
@@ -131,6 +173,10 @@
 		onVisibleColumnsChange,
 		virtualized = false
 	}: Props = $props();
+
+	// Empty and 1-3 row tables look the same in every view: no switch there. The remembered
+	// view still applies, so a table that grows past the threshold keeps the user's choice.
+	const viewSwitchVisible = $derived(showViewSwitch && rows.length >= VIEW_SWITCH_MIN_ROWS);
 
 	function handleRowKeydown(event: KeyboardEvent, row: T) {
 		if (!onRowClick) return;
@@ -216,7 +262,38 @@
 			internalSortDirection = nextDirection;
 		}
 		onSort?.(nextKey, nextDirection);
+		announceSort(nextKey, nextDirection);
 	}
+
+	// Polite status text for sort changes the user makes (never for the initial order).
+	let sortAnnouncement = $state('');
+
+	function announceSort(key: string | null, direction: SortDirection) {
+		const col = key ? columns.find((c) => c.key === key) : undefined;
+		sortAnnouncement =
+			col && direction !== 'none' ? `Sorted by ${col.header}, ${direction}` : 'Default order';
+	}
+
+	// List view hides the header row visually, so sort moves to a select. Its value is
+	// "<key>:<direction>", or "" for the unsorted order.
+	const sortableColumns = $derived(visibleColumns.filter((c) => c.sortable));
+	const sortSelectValue = $derived(
+		activeSortBy && activeSortDirection !== 'none' ? `${activeSortBy}:${activeSortDirection}` : ''
+	);
+
+	function handleSortSelect(value: string) {
+		const [key, direction] = value.split(':') as [string, SortDirection | undefined];
+		const nextKey = value === '' ? null : key;
+		const nextDirection: SortDirection = value === '' ? 'none' : (direction ?? 'ascending');
+		if (sortBy === undefined) {
+			internalSortBy = nextKey;
+			internalSortDirection = nextDirection;
+		}
+		onSort?.(nextKey, nextDirection);
+		announceSort(nextKey, nextDirection);
+	}
+
+	const primaryKey = $derived(primaryColumnKey(visibleColumns));
 
 	const sortedRows = $derived.by(() => {
 		if (!activeSortBy || activeSortDirection === 'none') return rows;
@@ -309,9 +386,46 @@
 		columnMenuOpen = false;
 	}
 
-	function handleWindowKeydown(event: KeyboardEvent) {
-		if (columnMenuOpen && event.key === 'Escape') columnMenuOpen = false;
+	function columnTrigger(): HTMLButtonElement | null | undefined {
+		return columnToggleEl?.querySelector<HTMLButtonElement>(':scope > button');
 	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (!columnMenuOpen || event.key !== 'Escape') return;
+		columnMenuOpen = false;
+		// Escape returns focus to the trigger, so keyboard users are not dropped on <body>.
+		columnTrigger()?.focus();
+	}
+
+	// Opening the menu moves focus to its first checkbox that can change.
+	$effect(() => {
+		if (!columnMenuOpen || !columnMenuEl) return;
+		columnMenuEl.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus();
+	});
+
+	// --- Sticky header: only when the table fits its card ---------------------------------
+	// From 1280 px the header row sticks under the top bar, which needs the wrapper to clip
+	// rather than scroll sideways. A table wider than its card keeps its sideways scroll and a
+	// static header instead, so no column is ever cut off.
+	let wrapEl: HTMLDivElement | undefined = $state();
+	let overflowing = $state(false);
+
+	$effect(() => {
+		const wrap = wrapEl;
+		// Re-observe when the table element itself may have been replaced.
+		void [sortedRows.length === 0, loading, view, visibleColumns.length];
+		if (!wrap || typeof ResizeObserver === 'undefined') return;
+		const measure = () => {
+			const table = wrap.querySelector('table');
+			overflowing = !!table && table.offsetWidth > wrap.clientWidth + 1;
+		};
+		const observer = new ResizeObserver(measure);
+		observer.observe(wrap);
+		const table = wrap.querySelector('table');
+		if (table) observer.observe(table);
+		measure();
+		return () => observer.disconnect();
+	});
 
 	onMount(() => {
 		document.addEventListener('pointerdown', handleWindowClick);
@@ -323,38 +437,83 @@
 	});
 </script>
 
-<div class="data-table-toolbar">
-	{#if showColumnToggle && optionalColumns.length > 0}
-		<div class="column-toggle" bind:this={columnToggleEl}>
-			<Button
-				type="button"
-				icon="settings"
-				aria-haspopup="true"
-				aria-expanded={columnMenuOpen}
-				onclick={() => (columnMenuOpen = !columnMenuOpen)}
-			>
-				Columns
-			</Button>
-			{#if columnMenuOpen}
-				<div class="column-menu" bind:this={columnMenuEl}>
-					{#each columns as col (col.key)}
-						<label class="column-option" class:disabled={col.required}>
-							<input
-								type="checkbox"
-								checked={columnVisibility[col.key] !== false}
-								disabled={col.required}
-								onchange={() => toggleColumnVisibility(col)}
-							/>
-							<span>{col.header}</span>
-						</label>
-					{/each}
-				</div>
-			{/if}
-		</div>
-	{/if}
-</div>
+{#snippet sortSelect()}
+	<label class="list-sort">
+		<span class="sr-only">Sort by</span>
+		<select
+			class="select select-sm select-auto"
+			value={sortSelectValue}
+			onchange={(e) => handleSortSelect(e.currentTarget.value)}
+		>
+			<option value="">Default order</option>
+			{#each sortableColumns as col (col.key)}
+				<option value="{col.key}:ascending">{col.header}, ascending</option>
+				<option value="{col.key}:descending">{col.header}, descending</option>
+			{/each}
+		</select>
+	</label>
+{/snippet}
 
-<div class="table-wrapper" class:virtualized-scroll={virtualized && !!body}>
+{#if (showColumnToggle && optionalColumns.length > 0) || viewSwitchVisible || (view === 'list' && (sortableColumns.length > 0 || selectable))}
+	<div class="data-table-toolbar">
+		{#if view === 'list' && selectable && sortedRows.length > 0}
+			<!-- The header row is visually hidden in List view, so select-all lives here. -->
+			<label class="check list-select-all">
+				<input type="checkbox" checked={allSelected} onchange={toggleSelectAll} />
+				<span>Select all</span>
+			</label>
+		{/if}
+		{#if view === 'list' && sortableColumns.length > 0}
+			{@render sortSelect()}
+		{/if}
+		{#if showColumnToggle && optionalColumns.length > 0}
+			<div class="column-toggle" bind:this={columnToggleEl}>
+				<Button
+					variant="secondary"
+					size="sm"
+					icon="columns"
+					aria-expanded={columnMenuOpen}
+					aria-controls={`${id}-columns-menu`}
+					onclick={() => (columnMenuOpen = !columnMenuOpen)}
+				>
+					Columns
+				</Button>
+				{#if columnMenuOpen}
+					<div
+						class="menu column-menu"
+						id={`${id}-columns-menu`}
+						role="group"
+						aria-label="Visible columns"
+						bind:this={columnMenuEl}
+					>
+						{#each columns as col (col.key)}
+							<label class="menu-item check">
+								<input
+									type="checkbox"
+									checked={columnVisibility[col.key] !== false}
+									disabled={col.required}
+									onchange={() => toggleColumnVisibility(col)}
+								/>
+								<span>{col.header}</span>
+							</label>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{/if}
+		{#if viewSwitchVisible}
+			<TableViewSwitch bind:view tableId={id} label={label ? `View for ${label}` : 'Table view'} />
+		{/if}
+	</div>
+{/if}
+
+<div
+	bind:this={wrapEl}
+	class="table-wrap table-wrapper"
+	class:sticky-page={stickyHeader && !virtualized && !overflowing}
+	class:virtualized-scroll={virtualized && !!body}
+	data-view={view}
+>
 	{#if loading && rows.length === 0}
 		<div class="table-skeleton">
 			<Skeleton variant="table-rows" rows={skeletonRows} columns={visibleColumns.length} />
@@ -362,30 +521,36 @@
 	{:else if sortedRows.length === 0}
 		<EmptyState title={emptyTitle} description={emptyDescription} />
 	{:else}
-		<table class="table data-table">
-			<thead class:sticky={stickyHeader}>
+		<table class="table data-table" aria-label={label}>
+			<thead>
 				<tr>
 					{#if selectable}
 						<th class="select-col">
-							<input
-								type="checkbox"
-								checked={allSelected}
-								onchange={toggleSelectAll}
-								aria-label="Select all rows"
-							/>
+							<!-- In List view the header row is visually hidden: keep focusable controls
+							     out of it (select-all and sort move to the toolbar). -->
+							{#if view !== 'list'}
+								<input
+									type="checkbox"
+									checked={allSelected}
+									onchange={toggleSelectAll}
+									aria-label="Select all rows"
+								/>
+							{:else}
+								<span class="sr-only">Select</span>
+							{/if}
 						</th>
 					{/if}
 					{#each visibleColumns as col, colIndex (col.key)}
 						<th
 							role="columnheader"
 							aria-sort={ariaSortFor(col)}
-							style={col.width ? `width: ${col.width}` : undefined}
+							style:width={col.width}
 							class:align-right={col.align === 'right'}
 							class:align-center={col.align === 'center'}
 							class:sticky-actions={stickyActionsColumn && colIndex === visibleColumns.length - 1}
 						>
-							{#if col.sortable}
-								<button type="button" class="sort-button" onclick={() => handleSort(col)}>
+							{#if col.sortable && view !== 'list'}
+								<button type="button" onclick={() => handleSort(col)}>
 									{col.header}
 									{#if activeSortBy === col.key && activeSortDirection !== 'none'}
 										<span class="sort-indicator" aria-hidden="true">
@@ -414,7 +579,7 @@
 							animate:flip={{ duration: virtualized ? 0 : flipDuration(200) }}
 						>
 							{#if selectable}
-								<td class="select-col">
+								<td class="select-col is-check">
 									<input
 										type="checkbox"
 										checked={activeSelected.has(getRowId(row))}
@@ -426,6 +591,9 @@
 							{#each visibleColumns as col, colIndex (col.key)}
 								<td
 									data-col={col.key}
+									data-l={col.header}
+									class:is-primary={col.key === primaryKey}
+									class:actions={isActionsColumn(col)}
 									class:align-right={col.align === 'right'}
 									class:align-center={col.align === 'center'}
 									class:sticky-actions={stickyActionsColumn &&
@@ -445,11 +613,15 @@
 		</table>
 	{/if}
 </div>
+<div class="sr-only" role="status" aria-live="polite">{sortAnnouncement}</div>
 
 <style>
 	.data-table-toolbar {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		justify-content: flex-end;
+		gap: var(--space-2);
 		margin-bottom: var(--space-2);
 	}
 
@@ -457,50 +629,20 @@
 		position: relative;
 	}
 
+	.list-select-all {
+		margin-right: auto;
+	}
+
 	.column-menu {
 		position: absolute;
-		top: 100%;
+		top: calc(100% + var(--space-1));
 		right: 0;
-		margin-top: var(--space-1);
-		background: var(--color-bg-secondary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-lg);
-		min-width: 200px;
 		z-index: var(--z-dropdown);
-		padding: var(--space-1) 0;
 	}
 
-	.column-option {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
-		cursor: pointer;
-	}
-
-	.column-option:hover {
-		background-color: var(--color-bg-tertiary);
-	}
-
-	.column-option.disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-
-	.column-option input {
-		accent-color: var(--color-accent);
-	}
-
-	.table-wrapper {
-		overflow-x: auto;
-	}
-
-	/* WP9 § 6.2 Tier 4: only set when both `virtualized` and a caller-supplied `body` are present
-	   (VirtualBody.svelte finds this element via `closest('.table-wrapper')` to use as its
-	   scroll container). Bounded height + vertical scroll here, rather than the page/window,
-	   keeps the virtualizer's math simple and keeps this element as the single sticky-header
-	   scroll root in both the virtualized and non-virtualized cases. */
+	/* Only set when both `virtualized` and a caller-supplied `body` are present: VirtualBody
+	   finds this element via `closest('.table-wrapper')` and uses it as its scroll container, so
+	   it gets a bounded height and its own vertical scroll (the header sticks inside it). */
 	.table-wrapper.virtualized-scroll {
 		max-height: 70vh;
 		overflow-y: auto;
@@ -511,41 +653,15 @@
 	}
 
 	.data-table {
-		width: 100%;
 		min-width: max-content;
 	}
 
-	/* `.table` (app.css) already gives every DataTable its th/td padding and row hover; the
-	   `<table class="table data-table">` below just opts in. Only the pointer affordance for
-	   onRowClick rows is DataTable-specific. */
+	[data-view='list'] .data-table {
+		min-width: 0;
+	}
+
 	.data-table tbody tr[role='button'] {
 		cursor: pointer;
-	}
-
-	.data-table thead.sticky th {
-		position: sticky;
-		top: 0;
-		z-index: var(--z-base);
-		background-color: var(--color-bg-primary);
-	}
-
-	.sort-button {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		background: none;
-		border: none;
-		padding: 0;
-		font: inherit;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		cursor: pointer;
-	}
-
-	.sort-button:hover {
-		color: var(--color-text-primary);
 	}
 
 	.sort-indicator {
@@ -560,7 +676,6 @@
 	.select-col input {
 		width: 16px;
 		height: 16px;
-		accent-color: var(--color-accent);
 		cursor: pointer;
 	}
 
@@ -575,17 +690,14 @@
 	.sticky-actions {
 		position: sticky;
 		right: 0;
-		background-color: var(--color-bg-primary);
-		z-index: var(--z-dropdown);
+		background-color: var(--color-bg-surface);
+		z-index: var(--z-base);
 	}
 
-	/* Below --bp-sm (app.css:116) a pinned actions column eats too much of a ~390px viewport and
-	   pushes readable columns (e.g. device IP) off-screen. Drop the pin so the table scrolls as a
-	   normal block and every column stays legible. */
+	/* On a narrow viewport a pinned actions column eats too much width; let it scroll. */
 	@media (max-width: 480px) {
 		.sticky-actions {
 			position: static;
-			right: auto;
 		}
 	}
 </style>

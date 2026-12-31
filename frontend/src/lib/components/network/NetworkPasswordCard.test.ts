@@ -1,15 +1,16 @@
 /**
- * Tests for NetworkPasswordCard (phase-6.0-revamp.md § 5, § 7 WP8,
- * family 12: network Wi-Fi password set/clear).
+ * Tests for NetworkPasswordCard (network Wi-Fi password set/clear).
  *
  * Coverage:
  * - Generate fills the password field with a 16-character value
  * - Set Password goes through ConfirmDialog before any PUT fires, and the
  *   submitted password is never rendered back
- * - Clear is disabled until the "opens the network" checkbox is acknowledged
+ * - Clear needs no checkbox: it is enabled and the danger dialog carries the warning
  * - Clear goes through ConfirmDialog carrying the "network becomes OPEN"
  *   wording
  * - a 422 response on Set surfaces inline, not as a toast
+ * - Clear password is a secondary button (like the guest network's) and the one "Not
+ *   verified" tag sits beside the buttons, not on the card header
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -30,7 +31,7 @@ describe('NetworkPasswordCard', () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
 
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		expect(input.value).toHaveLength(16);
 	});
 
@@ -52,7 +53,7 @@ describe('NetworkPasswordCard', () => {
 		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 
 		expect(get(confirmDialog)).not.toBeNull();
 		expect(putCalls).toBe(0);
@@ -73,10 +74,10 @@ describe('NetworkPasswordCard', () => {
 		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		const generated = input.value;
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
@@ -85,17 +86,14 @@ describe('NetworkPasswordCard', () => {
 		expect(screen.queryByText(generated)).not.toBeInTheDocument();
 	});
 
-	it('disables Clear until the open-network acknowledgement checkbox is checked', async () => {
+	it('offers Clear without a separate acknowledgement checkbox', () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
-		expect(screen.getByRole('button', { name: 'Clear Password' })).toBeDisabled();
-
-		await fireEvent.click(screen.getByRole('checkbox'));
-		expect(screen.getByRole('button', { name: 'Clear Password' })).not.toBeDisabled();
+		expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Clear password' })).not.toBeDisabled();
 	});
 
 	it('Clear goes through ConfirmDialog carrying "network becomes OPEN" wording', async () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
-		await fireEvent.click(screen.getByRole('checkbox'));
 
 		let deleteCalls = 0;
 		server.use(
@@ -111,12 +109,13 @@ describe('NetworkPasswordCard', () => {
 			})
 		);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Clear Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear password' }));
 
 		const dialog = get(confirmDialog);
 		expect(dialog).not.toBeNull();
 		expect(dialog!.danger).toBe(true);
 		expect(dialog!.message).toMatch(/network becomes OPEN/i);
+		expect(dialog!.details?.some((d) => /not verified end-to-end/i.test(d))).toBe(true);
 		expect(deleteCalls).toBe(0);
 
 		await dialog!.onConfirm();
@@ -125,7 +124,7 @@ describe('NetworkPasswordCard', () => {
 
 	it('S3: input is type=password by default, auto-reveals after Generate, and toggles back', async () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		expect(input.type).toBe('password');
 		expect(input.autocomplete).toBe('new-password');
 
@@ -141,10 +140,10 @@ describe('NetworkPasswordCard', () => {
 	it('S3: clears the password field when the Set confirmation is cancelled', async () => {
 		render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		const input = screen.getByPlaceholderText(/new password/i) as HTMLInputElement;
+		const input = screen.getByLabelText(/^new (guest )?password$/i) as HTMLInputElement;
 		expect(input.value).toHaveLength(16);
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 		const dialog = get(confirmDialog);
 		dialog!.onCancel?.();
 
@@ -163,12 +162,21 @@ describe('NetworkPasswordCard', () => {
 		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 		const dialog = get(confirmDialog);
 		await dialog!.onConfirm();
 
 		expect(
 			await screen.findByText(/password must be 8-63 printable ascii characters/i)
 		).toBeInTheDocument();
+	});
+
+	it('renders Clear password as secondary and tags the buttons, not the card header', () => {
+		const { container } = render(NetworkPasswordCard, { props: { networkId: 'network-123' } });
+		const clear = screen.getByRole('button', { name: 'Clear password' });
+		expect(clear).toHaveClass('btn-secondary');
+		expect(clear).not.toHaveClass('btn-danger-outline');
+		expect(container.querySelector('.card-header .tag-safety')).toBeNull();
+		expect(container.querySelector('.card-footer')!.textContent).toContain('Not verified');
 	});
 });

@@ -1,5 +1,5 @@
 /**
- * Global ⌘K / Ctrl+K command-palette shortcut and "?" shortcuts-help wiring (WP9 § 6.2 Tier 3).
+ * Global ⌘K / Ctrl+K command-palette shortcut and "?" shortcuts-help wiring.
  * See lib/shortcuts.ts for the shared shortcut table/predicates this handler is built on.
  */
 
@@ -36,7 +36,9 @@ async function renderAuthenticatedLayout() {
 
 describe('root layout - command palette shortcut', () => {
 	beforeEach(async () => {
-		authStore.logout().catch(() => {});
+		// Awaited: a logout still in flight when the next test signs in would sign it out again
+		// mid-test (the lazily loaded shortcuts help only opens while signed in).
+		await authStore.logout().catch(() => {});
 		networksStore.clear();
 		localStorage.clear();
 		vi.clearAllMocks();
@@ -70,7 +72,7 @@ describe('root layout - command palette shortcut', () => {
 		await fireEvent.keyDown(window, { key: '?' });
 
 		await waitFor(() =>
-			expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument()
+			expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
 		);
 	});
 
@@ -83,7 +85,7 @@ describe('root layout - command palette shortcut', () => {
 
 		await fireEvent.keyDown(input, { key: '?' });
 
-		expect(screen.queryByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeNull();
+		expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
 		document.body.removeChild(input);
 	});
 

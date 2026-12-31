@@ -1,15 +1,16 @@
 <!--
   ContentFilterCard
 
-  Network DNS tab card (phase-6.0-revamp.md § 7 WP7, family 10): the
+  Network DNS tab card: the
   network-wide advanced content-filter allow/block lists (`GET /networks/
   {id}/content-filter`). Premium-gated (Plus/Secure) - wrapped in
   `<PremiumGate>` by the caller, with the same internal `premiumRequired`
   fallback `BackupInternetCard` uses in case entitlements are stale.
 
-  Add/remove on either list is an unverified, non-settings write (plan § 5):
+  Add/remove on either list is an unverified, non-settings write:
   pessimistic, gated on `EERO_DASHBOARD_EXPERIMENTAL_WRITES`, every write
-  goes through a `ConfirmDialog` naming "not verified end-to-end". List
+  goes through a `ConfirmDialog` naming "not verified end-to-end", and each list's add form
+  carries the "Not verified" tag (the card header carries none). List
   element shapes are undocumented upstream and rendered defensively.
 -->
 <script lang="ts">
@@ -22,6 +23,7 @@
 	import Icon from '$components/common/Icon.svelte';
 	import ExperimentalGate from '$components/common/ExperimentalGate.svelte';
 	import Button from '$components/common/Button.svelte';
+	import SafetyTag from '$components/common/SafetyTag.svelte';
 
 	interface Props {
 		networkId: string;
@@ -59,7 +61,7 @@
 			return;
 		}
 		uiStore.confirm({
-			title: 'Allow Domain',
+			title: 'Allow domain',
 			message: `Add "${domain}" to the network-wide allow list?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: 'Allow',
@@ -78,7 +80,7 @@
 	function requestUnallow(entry: unknown) {
 		const domain = domainLabel(entry);
 		uiStore.confirm({
-			title: 'Remove Allowed Domain',
+			title: 'Remove allowed domain',
 			message: `Remove "${domain}" from the network-wide allow list?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: 'Remove',
@@ -101,7 +103,7 @@
 			return;
 		}
 		uiStore.confirm({
-			title: 'Block Domain',
+			title: 'Block domain',
 			message: `Add "${domain}" to the network-wide block list?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: 'Block',
@@ -120,7 +122,7 @@
 	function requestUnblock(entry: unknown) {
 		const domain = domainLabel(entry);
 		uiStore.confirm({
-			title: 'Remove Blocked Domain',
+			title: 'Remove blocked domain',
 			message: `Remove "${domain}" from the network-wide block list?`,
 			details: [NOT_VERIFIED_DETAIL],
 			confirmText: 'Remove',
@@ -137,185 +139,101 @@
 	}
 </script>
 
-<Card title="Content Filter">
-	{#if cardState.premiumRequired}
-		<div class="premium-note" role="note">
-			<span class="premium-note-icon"><Icon name="lock" size={20} /></span>
-			<div>
-				<p class="premium-note-title">Content filtering requires eero Plus/Secure</p>
-				<p class="premium-note-description text-muted">
-					Upgrade the network's subscription to unlock this card.
-				</p>
-			</div>
-		</div>
-	{:else if cardState.loading && cardState.allowedList.length === 0 && cardState.blockedList.length === 0}
-		<Skeleton variant="card" height="160px" />
-	{:else if cardState.error}
-		<ErrorState message={cardState.error} onRetry={load} />
-	{:else}
-		<section class="filter-section">
-			<h4>Allow List</h4>
-			<ExperimentalGate>
-				<form class="inline-form" onsubmit={(e) => (e.preventDefault(), requestAllow())}>
+{#snippet domainList(kind: 'allow' | 'block', entries: unknown[])}
+	<section class="stack-sm" aria-labelledby="filter-{kind}-heading">
+		<h3 id="filter-{kind}-heading" class="t-eyebrow">
+			{kind === 'allow' ? 'Allow list' : 'Block list'}
+		</h3>
+		<ExperimentalGate>
+			<form
+				class="input-group"
+				onsubmit={(e) => (e.preventDefault(), kind === 'allow' ? requestAllow() : requestBlock())}
+			>
+				{#if kind === 'allow'}
 					<input
-						class="text-input"
+						class="input"
 						type="text"
 						bind:value={allowDomainValue}
 						disabled={cardState.applying}
 						placeholder="example.com"
 						aria-label="Domain to allow"
 					/>
-					<Button
-						type="submit"
-						variant="primary"
-						disabled={cardState.applying || !allowDomainValue.trim()}
-					>
-						Allow
-					</Button>
-				</form>
-			</ExperimentalGate>
-			{#if cardState.allowedList.length === 0}
-				<p class="text-muted text-sm">No domains allowed.</p>
-			{:else}
-				<ul class="domain-list">
-					{#each cardState.allowedList as entry, i (i)}
-						<li class="domain-row">
-							<span>{domainLabel(entry)}</span>
-							<ExperimentalGate>
-								<Button
-									size="sm"
-									variant="danger"
-									onclick={() => requestUnallow(entry)}
-									disabled={cardState.applying}
-								>
-									Remove
-								</Button>
-							</ExperimentalGate>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
-
-		<section class="filter-section">
-			<h4>Block List</h4>
-			<ExperimentalGate>
-				<form class="inline-form" onsubmit={(e) => (e.preventDefault(), requestBlock())}>
+				{:else}
 					<input
-						class="text-input"
+						class="input"
 						type="text"
 						bind:value={blockDomainValue}
 						disabled={cardState.applying}
 						placeholder="example.com"
 						aria-label="Domain to block"
 					/>
-					<Button
-						type="submit"
-						variant="primary"
-						disabled={cardState.applying || !blockDomainValue.trim()}
-					>
-						Block
-					</Button>
-				</form>
-			</ExperimentalGate>
-			{#if cardState.blockedList.length === 0}
-				<p class="text-muted text-sm">No domains blocked.</p>
-			{:else}
-				<ul class="domain-list">
-					{#each cardState.blockedList as entry, i (i)}
-						<li class="domain-row">
-							<span>{domainLabel(entry)}</span>
-							<ExperimentalGate>
-								<Button
-									size="sm"
-									variant="danger"
-									onclick={() => requestUnblock(entry)}
-									disabled={cardState.applying}
-								>
-									Remove
-								</Button>
-							</ExperimentalGate>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</section>
+				{/if}
+				<Button
+					type="submit"
+					variant="primary"
+					disabled={cardState.applying ||
+						!(kind === 'allow' ? allowDomainValue : blockDomainValue).trim()}
+				>
+					{kind === 'allow' ? 'Allow' : 'Block'}
+				</Button>
+			</form>
+			<SafetyTag kind="unverified" />
+		</ExperimentalGate>
+		{#if entries.length === 0}
+			<p class="text-muted text-sm">
+				{kind === 'allow' ? 'No domains allowed.' : 'No domains blocked.'}
+			</p>
+		{:else}
+			<ul class="setting-list domain-list">
+				{#each entries as entry, i (i)}
+					<li class="setting-row">
+						<span class="mono">{domainLabel(entry)}</span>
+						<ExperimentalGate silent>
+							<Button
+								size="sm"
+								variant="danger-outline"
+								onclick={() => (kind === 'allow' ? requestUnallow(entry) : requestUnblock(entry))}
+								disabled={cardState.applying}
+							>
+								Remove
+							</Button>
+						</ExperimentalGate>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/snippet}
+
+<Card title="Content filter" meta="Domains allowed or blocked for every device">
+	{#if cardState.premiumRequired}
+		<div class="locked" role="note">
+			<span class="icon"><Icon name="lock" size={20} /></span>
+			<p>
+				<strong>Content filtering requires eero Plus/Secure</strong><br />
+				Upgrade the network's subscription to unlock this card.
+			</p>
+		</div>
+	{:else if cardState.loading && cardState.allowedList.length === 0 && cardState.blockedList.length === 0}
+		<Skeleton variant="card" height="160px" />
+	{:else if cardState.error}
+		<ErrorState message={cardState.error} onRetry={load} />
+	{:else}
+		<div class="stack">
+			{@render domainList('allow', cardState.allowedList)}
+			{@render domainList('block', cardState.blockedList)}
+		</div>
 	{/if}
 </Card>
 
 <style>
-	.filter-section {
-		margin-bottom: var(--space-6);
-	}
-
-	.filter-section:last-child {
-		margin-bottom: 0;
-	}
-
-	.filter-section h4 {
-		font-size: var(--text-sm);
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--color-text-secondary);
-		margin: 0 0 var(--space-2);
-	}
-
-	.inline-form {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		margin-bottom: var(--space-3);
-	}
-
-	.text-input {
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-primary);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		color: var(--color-text-primary);
-		font-size: 0.9375rem;
-	}
-
 	.domain-list {
-		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
+		list-style: none;
 	}
 
-	.domain-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		padding: var(--space-2) var(--space-3);
-		background-color: var(--color-bg-secondary);
-		border-radius: var(--radius-md);
-	}
-
-	.premium-note {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-3);
-		padding: var(--space-4);
-		border: 1px dashed var(--color-border);
-		border-radius: var(--radius-md);
-		background-color: var(--color-bg-secondary);
-	}
-
-	.premium-note-icon {
-		color: var(--color-text-muted);
-		flex-shrink: 0;
-	}
-
-	.premium-note-title {
-		margin: 0 0 var(--space-1);
-		font-weight: 500;
-	}
-
-	.premium-note-description {
+	.locked p {
 		margin: 0;
-		font-size: var(--text-sm);
 	}
 </style>
