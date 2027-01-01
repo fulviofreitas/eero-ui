@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [7.3.2](https://github.com/fulviofreitas/eero-ui/compare/v7.3.1...v7.3.2) (2027-01-01)
+
+### 🐛 Bug Fixes
+
+* **deps-dev:** bump minimatch from 11.0.9 to 11.0.33 in /frontend ([#578](https://github.com/fulviofreitas/eero-ui/issues/578)) ([7f56680](https://github.com/fulviofreitas/eero-ui/commit/7f5668053dd24e7e03030f1517dd00633f78f797))
+
 ## [7.3.1](https://github.com/fulviofreitas/eero-ui/compare/v7.3.0...v7.3.1) (2027-01-01)
 
 ### 🐛 Bug Fixes
