@@ -43,6 +43,8 @@
 	}: Props = $props();
 
 	const MAX_SECONDS = 90;
+	// A script string keeps its leading space; Svelte trims one written at a tag's edge, even as &#32;.
+	const rateUnit = ' Mbps';
 	const uid = $props.id();
 	const progressId = `speed-progress-${uid}`;
 
@@ -104,7 +106,7 @@
 					<span class="series-download"><Icon name="download" size={16} /></span>Download
 				</span>
 				<span class="t-stat">
-					{formatMbpsValue(speedTest.download_mbps)}<span class="t-stat-unit">&#32;Mbps</span>
+					{formatMbpsValue(speedTest.download_mbps)}<span class="t-stat-unit">{rateUnit}</span>
 				</span>
 			</div>
 			<div class="stat">
@@ -112,7 +114,7 @@
 					<span class="series-upload"><Icon name="arrow-up" size={16} /></span>Upload
 				</span>
 				<span class="t-stat">
-					{formatMbpsValue(speedTest.upload_mbps)}<span class="t-stat-unit">&#32;Mbps</span>
+					{formatMbpsValue(speedTest.upload_mbps)}<span class="t-stat-unit">{rateUnit}</span>
 				</span>
 			</div>
 		</div>
