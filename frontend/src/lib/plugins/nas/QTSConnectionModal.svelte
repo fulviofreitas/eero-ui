@@ -115,7 +115,9 @@
 >
 	<div class="connection-content">
 		<p class="text-muted">{name} · {host}</p>
-		<p>Connect to QTS to read drive power-on time and supported SSD life readings.</p>
+		<p>
+			Connect to QTS to map storage pools automatically and read drive power-on time and SSD life.
+		</p>
 		{#if error}<p class="form-error" role="alert">{error}</p>{/if}
 		{#if testMessage}<p class="test-success" role="status">{testMessage}</p>{/if}
 		{#if loading}<p role="status">Loading connection…</p>

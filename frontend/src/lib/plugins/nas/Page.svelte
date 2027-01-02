@@ -304,8 +304,9 @@
 		</section>
 	{/each}
 	<p class="text-muted refresh-help">
-		Readings are cached and refreshed every 5 minutes in the background. Disk age and SSD life
-		require the optional QTS connection. Missing readings appear as unavailable.
+		Readings are cached and refreshed every 5 minutes in the background. Automatic storage mapping,
+		disk age and SSD life require the optional QTS connection. Missing readings appear as
+		unavailable.
 	</p>
 </div>
 

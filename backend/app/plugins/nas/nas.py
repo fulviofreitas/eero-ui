@@ -75,7 +75,9 @@ class NASConfig(BaseModel):
 
 class NASDisk(BaseModel):
     id: str  # SNMP table index; distinct from enclosure/bay IDs
+    pool_id: int | None = None
     name: str
+    storage_role: Literal["cache", "spare"] | None = None
     enclosure_id: int | None = None
     bay: int | None = None
     model: str | None = None
@@ -91,6 +93,7 @@ class NASDisk(BaseModel):
 
 class NASStorage(BaseModel):
     id: str
+    pool_id: int | None = None  # QTS pool ID, independent of the SNMP table index
     name: str
     status: str | None = None
     health: Health = "unknown"
@@ -255,6 +258,7 @@ def normalize_storage(table: Table, kind: str) -> list[NASStorage]:
         result.append(
             NASStorage(
                 id=str(index),
+                pool_id=identity if kind == "pool" else None,
                 name=name,
                 status=status,
                 health=health(status),

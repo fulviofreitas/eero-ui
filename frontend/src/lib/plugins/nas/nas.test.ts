@@ -110,6 +110,36 @@ describe('NAS status', () => {
 		localStorage.clear();
 	});
 
+	it('uses refreshed QTS pool IDs over saved choices and separates cache disks', async () => {
+		const pool = { ...snapshot.volumes[0], name: 'Pool 7', pool_id: 7 };
+		const nas = { ...snapshot, pools: [pool, { ...pool, id: '2', name: 'Pool 8', pool_id: 8 }] };
+		const { rerender } = render(StorageOverview, { nas, networkId: 'home' });
+		await fireEvent.click(screen.getByText('Edit layout'));
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Data' }), {
+			target: { value: 'pool:Pool 8' }
+		});
+		await fireEvent.click(screen.getByText('Save layout'));
+		const live = {
+			...nas,
+			volumes: [{ ...nas.volumes[0], pool_id: 7 }],
+			disks: [
+				{ ...nas.disks[0], storage_role: 'cache' as const },
+				{ ...nas.disks[1], pool_id: 7 }
+			]
+		};
+		await rerender({ nas: live, networkId: 'home' });
+		const group = (name: string) => within(screen.getByRole('region', { name }));
+		expect(group('Pool 7').getByText('Data')).toBeInTheDocument();
+		expect(group('Pool 7').getByText('Disk 2')).toBeInTheDocument();
+		expect(group('Cache').getByText('Disk 1')).toBeInTheDocument();
+		expect(screen.queryByText('Edit layout')).not.toBeInTheDocument();
+		await rerender({ nas: { ...live, volumes: nas.volumes }, networkId: 'home' });
+		expect(group('Pool 8').getByText('Manual')).toBeInTheDocument();
+		await fireEvent.click(screen.getByText('Edit layout'));
+		expect(screen.getAllByRole('combobox')).toHaveLength(1);
+		localStorage.clear();
+	});
+
 	it('shows warnings, unknown SMART and a completely full volume without inventing readings', async () => {
 		const list = vi.spyOn(nasApi, 'list').mockResolvedValue([snapshot]);
 		render(NASPage);

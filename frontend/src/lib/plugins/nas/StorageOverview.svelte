@@ -46,39 +46,60 @@
 	}
 
 	const items = $derived([
-		...nas.disks.map((disk) => ({ id: diskKey(disk), name: disk.name })),
-		...nas.volumes.map((volume) => ({ id: volumeKey(volume), name: volume.name }))
+		...nas.disks
+			.filter((d) => d.pool_id == null && !d.storage_role)
+			.map((disk) => ({ id: diskKey(disk), name: disk.name })),
+		...nas.volumes
+			.filter((v) => v.pool_id == null)
+			.map((volume) => ({ id: volumeKey(volume), name: volume.name }))
 	]);
+	const automatic = $derived(nas.disks.length + nas.volumes.length - items.length);
+	const description = $derived.by(() => {
+		if (!nas.pools.length) return 'No storage pools reported.';
+		if (!automatic)
+			return 'Automatic mapping unavailable. Manual assignments are saved in this browser only.';
+		if (items.length)
+			return 'QTS reports part of this layout. Edit layout applies only to items QTS could not map.';
+		return 'Disk and volume assignments refresh automatically from QTS.';
+	});
+
+	function group(name: string, pool: NASStorage | null = null) {
+		return { name, pool, disks: [] as NASDisk[], volumes: [] as NASStorage[] };
+	}
+
 	const groups = $derived.by(() => {
-		const pools = nas.pools.map((pool) => ({
-			pool,
-			disks: [] as NASDisk[],
-			volumes: [] as NASStorage[]
-		}));
-		const unmapped = { pool: null, disks: [] as NASDisk[], volumes: [] as NASStorage[] };
-		const byPool = new Map(pools.map((group) => [poolKey(group.pool), group]));
+		const pools = nas.pools.map((pool) => group(pool.name, pool));
+		const cache = group('Cache');
+		const spare = group('Spare disks');
+		const unmapped = group('Unmapped');
+		function destination(poolId: number | null | undefined, key: string) {
+			return (
+				pools.find(
+					({ pool }) =>
+						pool && (poolId != null ? pool.pool_id === poolId : poolKey(pool) === layout[key])
+				) ?? unmapped
+			);
+		}
 		for (const volume of nas.volumes) {
-			(byPool.get(layout[volumeKey(volume)]) ?? unmapped).volumes.push(volume);
+			destination(volume.pool_id, volumeKey(volume)).volumes.push(volume);
 		}
 		for (const disk of nas.disks) {
-			(byPool.get(layout[diskKey(disk)]) ?? unmapped).disks.push(disk);
+			if (disk.storage_role === 'cache') cache.disks.push(disk);
+			else if (disk.storage_role === 'spare') spare.disks.push(disk);
+			else destination(disk.pool_id, diskKey(disk)).disks.push(disk);
 		}
-		return unmapped.disks.length || unmapped.volumes.length ? [...pools, unmapped] : pools;
+		return [...pools, cache, spare, unmapped].filter(
+			(g) => g.pool || g.disks.length || g.volumes.length
+		);
 	});
 </script>
 
-<Card
-	title="Storage overview"
-	level={3}
-	meta={nas.pools.length
-		? 'Use Edit layout to match the pools shown in QTS. Changes are saved only in this browser.'
-		: 'No storage pools reported. Pool membership is unavailable.'}
->
+<Card title="Storage overview" level={3} meta={description}>
 	{#snippet actions()}
 		{#if draft}
 			<Button variant="secondary" onclick={() => (draft = null)}>Cancel</Button>
 			<Button variant="secondary" onclick={save}>Save layout</Button>
-		{:else if nas.pools.length && (nas.disks.length || nas.volumes.length)}
+		{:else if nas.pools.length && items.length}
 			<Button variant="secondary" onclick={() => (draft = { ...saved })}>Edit layout</Button>
 		{/if}
 	{/snippet}
@@ -104,10 +125,10 @@
 		</div>
 	{/if}
 	<div class="grid groups">
-		{#each groups as { pool, disks, volumes }}
-			<section class={['group', { unmapped: !pool }]} aria-label={pool?.name ?? 'Unmapped'}>
+		{#each groups as { name, pool, disks, volumes }}
+			<section class={['group', { unmapped: name === 'Unmapped' }]} aria-label={name}>
 				<div class="pool-heading">
-					<h4>{pool?.name ?? 'Unmapped'}</h4>
+					<h4>{name}</h4>
 					{#if pool}<span>{formatBytes(pool.capacity_bytes)} total</span>{/if}
 				</div>
 				{#if volumes.length}
@@ -115,7 +136,9 @@
 					<div class="grid">
 						{#each volumes as volume}
 							<div class="tile">
-								<strong>{volume.name}</strong>
+								<strong>{volume.name}</strong>{#if volume.pool_id == null && pool}<small>
+										Manual
+									</small>{/if}
 								<span>
 									{formatBytes(volume.capacity_bytes)}{volume.used_percent == null
 										? ''
@@ -137,7 +160,9 @@
 					<div class="grid">
 						{#each disks as disk}
 							<div class="tile">
-								<strong>{disk.name}</strong>
+								<strong>{disk.name}</strong>{#if disk.pool_id == null && pool}<small>
+										Manual
+									</small>{/if}
 								<span>{formatBytes(disk.capacity_bytes)}</span>
 							</div>
 						{/each}

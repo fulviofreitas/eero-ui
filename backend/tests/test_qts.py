@@ -235,3 +235,81 @@ def test_changing_qts_password_invalidates_cache_and_legacy_identity_is_not_gues
     assert NASInventory._key(config()) != NASInventory._key(config(password="changed"))
     assert qts.disk_address(NASDisk(id="9", name="HDD1")) == (0, 1)
     assert qts.disk_address(NASDisk(id="9", name="Unknown")) is None
+
+
+@pytest.mark.parametrize("denied", [False, True])
+async def test_storage_manager_matches_pool_ids_labels_and_raid_bays(
+    monkeypatch, denied
+):
+    from app.plugins.nas.nas import normalize_storage
+
+    calls = []
+
+    async def request(client, endpoint, data):
+        calls.append(endpoint)
+        if endpoint == "authLogin.cgi":
+            return ET.fromstring("<root><authSid>private</authSid></root>")
+        assert data["sid"] == "private"
+        if endpoint == "disk/disk_manage.cgi":
+            assert data["func"] == "extra_get"
+            if denied:
+                return ET.fromstring("<root><result>-1</result></root>")
+            if "extra_vol_index" in data:
+                xml = """<Volume_Index>
+                    <row><vol_label>Backups</vol_label><poolID>3</poolID></row>
+                    <row><vol_label>Media</vol_label><poolID>1</poolID></row>
+                    <row><vol_label>Other</vol_label><poolID>1</poolID></row>
+                    <row><vol_label>Other</vol_label><poolID>3</poolID></row>
+                    <row><vol_label>Static</vol_label><static_volume>1</static_volume><poolID>1</poolID></row>
+                </Volume_Index>"""
+            elif "Pool_Raid_Info" in data:
+                pid = data["poolID"]
+                disks = {"1": "0000:0005,0000:0006", "3": "0000:0003,0000:000a"}[pid]
+                xml = f"""<poolID>{pid}</poolID><Pool_Raid_Info><row>
+                    <pd_list>{disks}</pd_list><spare_hd_list>0000:0002</spare_hd_list>
+                </row></Pool_Raid_Info>"""
+            else:
+                assert data["Enclosure_Info"] == "1" and data["enclosureID"] == "0"
+                xml = """<Enclosure_Info><Disk_Info>
+                    <row><hd_no>0000:0001</hd_no><disk_used_type>3</disk_used_type></row>
+                    <row><hd_no>0000:0002</hd_no><disk_used_type>2</disk_used_type></row>
+                </Disk_Info></Enclosure_Info>"""
+        elif data.get("func") == "all_hd_data":
+            xml = "<Disk_Info><entry><HDNo>0:1</HDNo><Model>SSD</Model></entry></Disk_Info>"
+        elif data.get("func") == "summary":
+            xml = (
+                "<Summary><HDNo>1</HDNo><power_on_hours>120</power_on_hours></Summary>"
+            )
+        else:
+            assert endpoint == "authLogout.cgi"
+            xml = ""
+        return ET.fromstring(f"<QDocRoot>{xml}<result>0</result></QDocRoot>")
+
+    monkeypatch.setattr(qts, "_request", request)
+    snapshot = NASSnapshot(
+        id="nas",
+        name="NAS",
+        host="192.168.4.2",
+        pools=normalize_storage({(2, 1): 3, (2, 2): 1}, "pool"),
+        disks=[
+            NASDisk(id=str(20 - bay), name=f"Disk {bay}", enclosure_id=0, bay=bay)
+            for bay in [1, 2, 3, 5, 6, 10]
+        ],
+        volumes=normalize_storage(
+            {
+                (8, i): label
+                for i, label in enumerate(["Media", "Backups", "Other", "Static"], 1)
+            },
+            "volume",
+        ),
+    )
+    await qts.enrich_disks(config(), snapshot)
+    assert calls[-1] == "authLogout.cgi"
+    assert snapshot.disks[0].power_on_hours == 120
+    if denied:
+        assert snapshot.warnings and not any(v.pool_id for v in snapshot.volumes)
+        return
+    assert not snapshot.warnings
+    assert [v.pool_id for v in snapshot.volumes] == [1, 3, None, None]
+    assert [d.pool_id for d in snapshot.disks] == [None, None, 3, 1, 1, 3]
+    assert [d.storage_role for d in snapshot.disks[:2]] == ["cache", "spare"]

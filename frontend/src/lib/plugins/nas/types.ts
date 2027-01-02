@@ -20,7 +20,9 @@ export interface QTSTestResult {
 
 export interface NASDisk {
 	id: string;
+	pool_id?: number | null;
 	name: string;
+	storage_role?: 'cache' | 'spare' | null;
 	enclosure_id: number | null;
 	bay: number | null;
 	model: string | null;
@@ -36,6 +38,7 @@ export interface NASDisk {
 
 export interface NASStorage {
 	id: string;
+	pool_id?: number | null;
 	name: string;
 	status: string | null;
 	health: NASHealth;
