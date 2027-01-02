@@ -77,7 +77,7 @@
 	{#snippet actions()}
 		{#if draft}
 			<Button variant="secondary" onclick={() => (draft = null)}>Cancel</Button>
-			<Button onclick={save}>Save layout</Button>
+			<Button variant="secondary" onclick={save}>Save layout</Button>
 		{:else if nas.pools.length && (nas.disks.length || nas.volumes.length)}
 			<Button variant="secondary" onclick={() => (draft = { ...saved })}>Edit layout</Button>
 		{/if}
@@ -106,10 +106,10 @@
 	<div class="grid groups">
 		{#each groups as { pool, disks, volumes }}
 			<section class={['group', { unmapped: !pool }]} aria-label={pool?.name ?? 'Unmapped'}>
-				<header>
+				<div class="pool-heading">
 					<h4>{pool?.name ?? 'Unmapped'}</h4>
 					{#if pool}<span>{formatBytes(pool.capacity_bytes)} total</span>{/if}
-				</header>
+				</div>
 				{#if volumes.length}
 					<h5>Volumes</h5>
 					<div class="grid">
@@ -177,7 +177,7 @@
 		background: var(--color-bg-inset);
 		border: 1px dashed var(--color-border);
 	}
-	header {
+	.pool-heading {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: space-between;
