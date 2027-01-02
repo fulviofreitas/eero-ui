@@ -158,6 +158,25 @@ describe('transformToTopology - hierarchy layout', () => {
 describe('client groups', () => {
 	const layouts: LayoutType[] = ['hierarchy', 'horizontal', 'radial', 'force'];
 	const details: NodeDetailLevel[] = ['minimal', 'standard', 'detailed'];
+	it.each([
+		[2, 1, 2],
+		[7, 2, 4],
+		[36, 5, 8]
+	])('wraps %i standard clients into %i columns and %i rows', (count, columns, rows) => {
+		const devices = Array.from({ length: count }, (_, i) => device(i, 'Office'));
+		const { nodes, edges } = transformToTopology(
+			[eero('1', 'Office', true)],
+			devices,
+			'hierarchy',
+			'standard'
+		);
+		const clients = nodes.filter((node) => node.type === 'device');
+		expect(new Set(clients.map((n) => n.position.x)).size).toBe(columns);
+		expect(new Set(clients.map((n) => n.position.y)).size).toBe(rows);
+		expect(edges.filter((e) => e.data?.previousColumnOffset)).toHaveLength(columns - 1);
+		expect(edges.filter((e) => e.data?.previousRowOffset)).toHaveLength(count - columns);
+	});
+
 	for (const layout of layouts) {
 		for (const detail of details) {
 			it(`keeps mixed clients inside separate, non-overlapping groups in ${layout}/${detail}`, () => {
@@ -211,10 +230,13 @@ describe('client groups', () => {
 						const edge = graph.edges.find((edge) => edge.target === client.id)!;
 						expect(edge.source).toBe(client.parentId);
 					}
-					for (let i = 1; i < clients.length; i++) {
-						expect(clients[i].position.y - clients[i - 1].position.y).toBeGreaterThan(
-							CLIENT_HEIGHT[detail]
-						);
+					for (const [i, client] of clients.entries()) {
+						for (const other of clients.slice(i + 1)) {
+							expect(
+								Math.abs(client.position.x - other.position.x) >= 160 ||
+									Math.abs(client.position.y - other.position.y) >= CLIENT_HEIGHT[detail]
+							).toBe(true);
+						}
 					}
 				}
 				expect(

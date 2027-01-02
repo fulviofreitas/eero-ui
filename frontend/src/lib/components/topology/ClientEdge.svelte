@@ -8,9 +8,11 @@
 	let path = $derived(
 		branch?.previousRowOffset
 			? `M ${railX} ${targetY - branch.previousRowOffset} V ${targetY} H ${targetX}`
-			: branch?.horizontal
-				? `M ${sourceX} ${sourceY} H ${sourceX + 24} V ${branchY} H ${railX} V ${targetY} H ${targetX}`
-				: `M ${sourceX} ${sourceY} V ${branchY} H ${railX} V ${targetY} H ${targetX}`
+			: branch?.previousColumnOffset
+				? `M ${railX - branch.previousColumnOffset} ${branchY} H ${railX} V ${targetY} H ${targetX}`
+				: branch?.horizontal
+					? `M ${sourceX} ${sourceY} H ${sourceX + 24} V ${branchY} H ${railX} V ${targetY} H ${targetX}`
+					: `M ${sourceX} ${sourceY} V ${branchY} H ${railX} V ${targetY} H ${targetX}`
 	);
 </script>
 

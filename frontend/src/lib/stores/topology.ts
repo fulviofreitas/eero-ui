@@ -68,9 +68,10 @@ export interface TopologyEdgeData extends Record<string, unknown> {
 	quality: EdgeQuality;
 	type: 'mesh' | 'client' | 'switch';
 	connectionType?: 'wired' | 'wireless' | 'unknown';
-	/** Distance from the client's left handle to the shared branch above its group. */
+	/** Distance from the client's left handle to the shared branch above its card. */
 	branchOffset?: number;
 	previousRowOffset?: number;
+	previousColumnOffset?: number;
 	horizontal?: boolean;
 	/** Mesh links past the first hop: the free gutter beside the parent's cluster (flow units). */
 	gutter?: number;
@@ -247,7 +248,7 @@ export const isTopologyLoading = derived(topologyStore, ($store) => $store.loadi
 // These dimensions match the node components. Each group has a dedicated left-hand
 // connection gutter, so branches never pass through another client's card.
 const ROUTER_WIDTH = 180;
-const GROUP_WIDTH = 208;
+const COLUMN_WIDTH = 208;
 const GROUP_GAP = 24;
 const GROUP_HEADER = 64;
 const ROW_GAP = 18;
@@ -263,6 +264,9 @@ export const CLIENT_HEIGHT: Record<NodeDetailLevel, number> = {
 };
 
 interface ClientGroup {
+	columns: number;
+	width: number;
+	height: number;
 	connectionType: 'wired' | 'wireless' | 'unknown';
 	devices: TopologyDevice[];
 }
@@ -362,8 +366,7 @@ export function transformToTopology(
 		byEero.set(id, [...(byEero.get(id) ?? []), device]);
 	}
 	const clientHeight = CLIENT_HEIGHT[detailLevel];
-	const groupHeight = (count: number) =>
-		GROUP_HEADER + count * (clientHeight + ROW_GAP) - ROW_GAP + 16;
+	const rowPitch = clientHeight + ROW_GAP;
 	const sortedBranches = [
 		...orderedEeros.map((e) => branches.get(`eero-${e.id}`)!),
 		...branchList
@@ -413,7 +416,21 @@ export function transformToTopology(
 							Number(b.connected) - Number(a.connected) ||
 							deviceLabel(a).localeCompare(deviceLabel(b))
 					);
-				return groupDevices.length ? [{ connectionType, devices: groupDevices }] : [];
+				const count = groupDevices.length;
+				if (!count) return [];
+				// Balance the grid in pixels, keeping small groups narrow.
+				const columns =
+					count < 4 ? 1 : Math.max(2, Math.round(Math.sqrt((count * rowPitch) / COLUMN_WIDTH)));
+				const rows = Math.ceil(count / columns);
+				return [
+					{
+						connectionType,
+						devices: groupDevices,
+						columns,
+						width: columns * COLUMN_WIDTH,
+						height: GROUP_HEADER + rows * rowPitch - ROW_GAP + 16
+					}
+				];
 			}
 		);
 		return {
@@ -421,8 +438,11 @@ export function transformToTopology(
 			branch,
 			depth: eero?.is_gateway ? 0 : 1,
 			groups,
-			width: Math.max(ROUTER_WIDTH, groups.length * (GROUP_WIDTH + GROUP_GAP) - GROUP_GAP),
-			height: 200 + Math.max(0, ...groups.map((g) => groupHeight(g.devices.length))),
+			width: Math.max(
+				ROUTER_WIDTH,
+				groups.reduce((sum, group) => sum + group.width + GROUP_GAP, 0) - GROUP_GAP
+			),
+			height: 200 + Math.max(0, ...groups.map((g) => g.height)),
 			x: 0,
 			y: 0,
 			groupY: 200
@@ -455,15 +475,14 @@ export function transformToTopology(
 	const deeper = (depth: number) =>
 		clusters.filter((c) => c.depth === depth && c.parent !== undefined);
 	const label = (c: Cluster) => c.branch?.label || '';
-	const groupsHeight = (c: Cluster) =>
-		Math.max(0, ...c.groups.map((g) => groupHeight(g.devices.length)));
+	const groupsHeight = (c: Cluster) => Math.max(0, ...c.groups.map((g) => g.height));
 	const leftOf = (c: Cluster) => c.x - (c.width - ROUTER_WIDTH) / 2;
 	// Horizontal layout: the gateway's groups start further right (see groupX below).
 	const groupStart = (c: Cluster) => (c === gatewayCluster ? 560 : 260);
 	const rightOf = (c: Cluster, horizontal: boolean) => {
 		if (!horizontal) return leftOf(c) + c.width;
 		if (!c.groups.length) return c.x + ROUTER_WIDTH;
-		return c.x + groupStart(c) + c.groups.length * (GROUP_WIDTH + GROUP_GAP) - GROUP_GAP;
+		return c.x + groupStart(c) + c.width;
 	};
 	const bottomOf = (c: Cluster, horizontal: boolean) =>
 		horizontal
@@ -690,11 +709,9 @@ export function transformToTopology(
 				data: { quality: 'good', type: 'switch', connectionType: 'wired' }
 			});
 		}
-		groups.forEach((group, groupIndex) => {
-			const groupX =
-				layoutType === 'horizontal'
-					? groupStart(cluster) + groupIndex * (GROUP_WIDTH + GROUP_GAP)
-					: (ROUTER_WIDTH - cluster.width) / 2 + groupIndex * (GROUP_WIDTH + GROUP_GAP);
+		let groupX =
+			layoutType === 'horizontal' ? groupStart(cluster) : (ROUTER_WIDTH - cluster.width) / 2;
+		for (const group of groups) {
 			const origin = branch ? { x: 0, y: 0 } : { x: cluster.x, y: cluster.y };
 			const groupId = `clients-${eero?.id ?? branch?.id ?? 'unassigned'}-${group.connectionType}`;
 			nodes.push({
@@ -702,8 +719,8 @@ export function transformToTopology(
 				type: 'clientGroup',
 				parentId: eeroId,
 				position: { x: origin.x + groupX, y: origin.y + cluster.groupY },
-				width: GROUP_WIDTH,
-				height: groupHeight(group.devices.length),
+				width: group.width,
+				height: group.height,
 				zIndex: -1,
 				selectable: false,
 				draggable: false,
@@ -728,6 +745,8 @@ export function transformToTopology(
 				}
 			});
 			group.devices.forEach((device, index) => {
+				const column = index % group.columns;
+				const row = Math.floor(index / group.columns);
 				const deviceId = device.mac || device.id || `${groupId}-${index}`;
 				const switchLink = switchLinks.get(`device-${deviceId}`);
 				nodes.push({
@@ -735,8 +754,8 @@ export function transformToTopology(
 					type: 'device',
 					parentId: eeroId,
 					position: {
-						x: origin.x + groupX + 32,
-						y: origin.y + cluster.groupY + GROUP_HEADER + index * (clientHeight + ROW_GAP)
+						x: origin.x + groupX + column * COLUMN_WIDTH + 32,
+						y: origin.y + cluster.groupY + GROUP_HEADER + row * rowPitch
 					},
 					draggable: false,
 					zIndex: 2,
@@ -795,13 +814,16 @@ export function transformToTopology(
 						quality: 'good',
 						type: 'client',
 						connectionType: group.connectionType,
-						branchOffset: GROUP_HEADER + index * (clientHeight + ROW_GAP) + clientHeight / 2 + 24,
-						previousRowOffset: index > 0 ? clientHeight + ROW_GAP : undefined,
+						// Extend the first rail below the heading to feed each additional column.
+						branchOffset: clientHeight / 2 + (column ? 10 : GROUP_HEADER + 24),
+						previousColumnOffset: !row && column ? COLUMN_WIDTH : undefined,
+						previousRowOffset: row ? rowPitch : undefined,
 						horizontal: layoutType === 'horizontal'
 					}
 				});
 			});
-		});
+			groupX += group.width + GROUP_GAP;
+		}
 	}
 	return { nodes, edges };
 }
