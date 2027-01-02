@@ -56,7 +56,7 @@ Security alerts: Renovate's vulnerability alerts are on, labeled `security`, `cr
 `eero-api` is the SDK that every eero cloud call goes through, so its updates get their own rule:
 
 - **Capped below 9.0.0.** eero-api releases breaking majors, so a v9 needs a deliberate cap change and a migration review, not a Renovate pull request.
-- **Range bumped.** The requirement is a range, `>=8.5.3,<9.0.0`. With `rangeStrategy: "bump"`, each release raises the floor, so every release becomes a pull request that also refreshes `backend/uv.lock`, the file the image installs from.
+- **Range bumped.** The requirement is a range, `>=8.5.6,<9.0.0`. With `rangeStrategy: "bump"`, each release raises the floor, so every release becomes a pull request that also refreshes `backend/uv.lock`, the file the image installs from.
 - **Released as a feature.** The `feat(deps):` prefix means that merging an eero-api update makes semantic-release cut a minor release. See [Release](/project/ci-cd/#release).
 - **Reviewed by hand.** The `needs-review` label stops the auto-merge workflow, and the pull request body explains the cap and links to eero-api on PyPI and GitHub.
 

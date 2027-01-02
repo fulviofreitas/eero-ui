@@ -184,7 +184,7 @@ python3 scripts/render-readme-screenshots.py shots \
 
 ## Dependencies
 
-eero-ui depends on the published [eero-api](https://eero-api-docs.pages.dev/) package, `eero-api>=8.5.3,<9.0.0` in `backend/pyproject.toml`, locked in `backend/uv.lock`. Don't copy eero-api code into this repository. Renovate proposes updates; see [Dependency updates](/project/dependency-updates/).
+eero-ui depends on the published [eero-api](https://eero-api-docs.pages.dev/) package, `eero-api>=8.5.6,<9.0.0` in `backend/pyproject.toml`, locked in `backend/uv.lock`. Don't copy eero-api code into this repository. Renovate proposes updates; see [Dependency updates](/project/dependency-updates/).
 
 Lockfiles matter: the image installs exactly what `backend/uv.lock` and `frontend/package-lock.json` contain, and CI runs `npm ci`, which fails if `package-lock.json` doesn't match `package.json`. Commit lockfile changes together with the manifest change.
 
