@@ -48,6 +48,7 @@ Two things are deliberately **not** tracked:
 | `eero-api` | `eero-api`, capped below `9.0.0` | No; review requested from the maintainer | `feat(deps):` | `eero-packages`, `feature`, `critical`, `needs-review` |
 | VictoriaMetrics binary | Minor and patch updates of the `Dockerfile` version; grouped as `victoria-metrics-minor-patch` | Yes, squash | `chore(deps-vm):` | `victoria-metrics` |
 | Exporter image | `ghcr.io/fulviofreitas/eero-prometheus-exporter` | Disabled | none | none |
+| `typescript` | npm `typescript`, capped below `7` until `typescript-eslint` supports it | Unchanged | Unchanged | none |
 
 Security alerts: Renovate's vulnerability alerts are on, labeled `security`, `critical`, and `automerge`, and set to merge on their own.
 
