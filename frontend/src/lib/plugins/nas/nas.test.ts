@@ -1,9 +1,10 @@
 import { nasApi } from '#lib/plugins/nas/api.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import type { Writable } from 'svelte/store';
 import { selectedNetwork } from '$stores';
 import type { NASSnapshot } from '#lib/plugins/nas/types.js';
+import StorageOverview from './StorageOverview.svelte';
 import NASPage from './Page.svelte';
 import { clearNASCache, NAS_REFRESH_MS } from '#lib/plugins/nas/cache.js';
 
@@ -82,10 +83,37 @@ afterEach(() => {
 });
 
 describe('NAS status', () => {
+	it('previews and remembers pool membership only for this NAS and network', async () => {
+		const pool = { ...snapshot.volumes[0], name: 'Pool 7' };
+		const nas = { ...snapshot, pools: [pool, { ...pool, id: '2', name: 'Pool 8' }] };
+		const { rerender, unmount } = render(StorageOverview, { nas, networkId: 'home' });
+		const group = (name: string) => within(screen.getByRole('region', { name }));
+		expect(group('Unmapped').getByText('Data')).toBeInTheDocument();
+		await fireEvent.click(screen.getByText('Edit layout'));
+		for (const name of ['Disk 1', 'Data']) {
+			await fireEvent.change(screen.getByRole('combobox', { name }), {
+				target: { value: 'pool:Pool 7' }
+			});
+			expect(group('Pool 7').getByText(name)).toBeInTheDocument();
+		}
+		expect(group('Unmapped').getByText('Disk 2')).toBeInTheDocument();
+		await fireEvent.click(screen.getByText('Save layout'));
+		await rerender({ nas: snapshot, networkId: 'home' });
+		expect(group('Unmapped').getByText('Data')).toBeInTheDocument();
+		unmount();
+		const other = render(StorageOverview, { nas, networkId: 'away' });
+		expect(group('Unmapped').getByText('Data')).toBeInTheDocument();
+		other.unmount();
+		render(StorageOverview, { nas, networkId: 'home' });
+		expect(group('Pool 7').getByText('Data')).toBeInTheDocument();
+		expect(group('Pool 7').getByText('Disk 1')).toBeInTheDocument();
+		localStorage.clear();
+	});
+
 	it('shows warnings, unknown SMART and a completely full volume without inventing readings', async () => {
 		const list = vi.spyOn(nasApi, 'list').mockResolvedValue([snapshot]);
 		render(NASPage);
-		await screen.findByText('Disk 1');
+		await screen.findByRole('heading', { name: 'Disk 1' });
 		expect(list).toHaveBeenCalledWith('network-123', false);
 		expect(screen.getByText('1 Warning')).toBeInTheDocument();
 		expect(screen.getByText('1 Unknown')).toBeInTheDocument();
@@ -114,11 +142,11 @@ describe('NAS status', () => {
 				}
 			]);
 		render(NASPage);
-		await screen.findByText('Disk 1');
+		await screen.findByRole('heading', { name: 'Disk 1' });
 		await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
 		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 		await screen.findByText('Unreachable');
-		expect(screen.queryByText('Disk 1')).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'Disk 1' })).not.toBeInTheDocument();
 		expect(screen.queryByText('100.0% used')).not.toBeInTheDocument();
 		expect(screen.getByText('No current reading')).toBeInTheDocument();
 	});
@@ -129,13 +157,13 @@ describe('NAS status', () => {
 			.mockRejectedValueOnce(new Error('NAS configuration unavailable.'))
 			.mockResolvedValueOnce([snapshot]);
 		render(NASPage);
-		await screen.findByText('Disk 1');
+		await screen.findByRole('heading', { name: 'Disk 1' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 		await screen.findByRole('alert');
-		expect(screen.getByText('Disk 1')).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Disk 1' })).toBeInTheDocument();
 		expect(screen.getByText('Cached reading — awaiting refresh')).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-		await screen.findByText('Disk 1');
+		await screen.findByRole('heading', { name: 'Disk 1' });
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 	});
 
@@ -151,30 +179,30 @@ describe('NAS status', () => {
 		await screen.findByText('Connect your QNAP');
 		resolveOld([snapshot]);
 		await waitFor(() => expect(list).toHaveBeenCalledWith('network-456', false));
-		expect(screen.queryByText('Disk 1')).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'Disk 1' })).not.toBeInTheDocument();
 		expect(screen.getByText('network-456')).toBeInTheDocument();
 	});
 
 	it('shows cached data immediately when returning to the page during a delayed refresh', async () => {
 		const list = vi.spyOn(nasApi, 'list').mockResolvedValueOnce([snapshot]);
 		const view = render(NASPage);
-		await screen.findByText('Disk 1');
+		await screen.findByRole('heading', { name: 'Disk 1' });
 		view.unmount();
 		list.mockImplementation(() => new Promise(() => {}));
 		render(NASPage);
 		await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
-		expect(screen.getByText('Disk 1')).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Disk 1' })).toBeInTheDocument();
 		expect(screen.getByText('Reading NAS status…')).toBeInTheDocument();
 		network.set({ id: 'network-456' });
 		await waitFor(() => expect(list).toHaveBeenCalledWith('network-456', false));
-		expect(screen.queryByText('Disk 1')).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'Disk 1' })).not.toBeInTheDocument();
 	});
 
 	it('refreshes every five minutes and forces a new reading for manual refresh', async () => {
 		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
 		const list = vi.spyOn(nasApi, 'list').mockResolvedValue([snapshot]);
 		render(NASPage);
-		await screen.findByText('Disk 1');
+		await screen.findByRole('heading', { name: 'Disk 1' });
 		await vi.advanceTimersByTimeAsync(NAS_REFRESH_MS - 1);
 		expect(list).toHaveBeenCalledTimes(1);
 		await vi.advanceTimersByTimeAsync(1);
@@ -227,7 +255,7 @@ describe('NAS status', () => {
 		vi.spyOn(nasApi, 'getQTS').mockResolvedValue(status);
 		const update = vi.spyOn(nasApi, 'updateQTS').mockResolvedValue(status);
 		render(NASPage);
-		await screen.findByText('Disk 1');
+		await screen.findByRole('heading', { name: 'Disk 1' });
 		await fireEvent.click(screen.getByRole('button', { name: 'QTS connection' }));
 		await screen.findByDisplayValue('monitor');
 		expect(list).toHaveBeenCalledTimes(1);
@@ -252,7 +280,7 @@ describe('NAS status', () => {
 		});
 		const update = vi.spyOn(nasApi, 'updateQTS');
 		render(NASPage);
-		await screen.findByText('Disk 1');
+		await screen.findByRole('heading', { name: 'Disk 1' });
 		await fireEvent.click(screen.getByRole('button', { name: 'QTS connection' }));
 		await screen.findByLabelText('QTS password');
 		network.set({ id: 'network-456' });

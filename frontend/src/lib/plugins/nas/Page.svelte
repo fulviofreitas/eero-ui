@@ -10,6 +10,7 @@
 	import Button from '$components/common/Button.svelte';
 	import Card from '$components/common/Card.svelte';
 	import Icon from '$components/common/Icon.svelte';
+	import StorageOverview from './StorageOverview.svelte';
 	import QTSConnectionModal from './QTSConnectionModal.svelte';
 
 	let snapshots: NASSnapshot[] = $state([]);
@@ -178,6 +179,11 @@
 			</div>
 			{#each nas.warnings as warning}<p class="notice" role="status">{warning}</p>{/each}
 			{#if nas.status === 'online'}
+				{#if $selectedNetwork}
+					{#key JSON.stringify([$selectedNetwork.id, nas.id, nas.host])}
+						<StorageOverview {nas} networkId={$selectedNetwork.id} />
+					{/key}
+				{/if}
 				<Card title="Disk health">
 					{#if nas.disks.length === 0}
 						<p class="text-muted">Disk health is unavailable.</p>
