@@ -95,7 +95,7 @@ The Dockerfile supports `linux/amd64` and `linux/arm64`. The tags that the share
 | Setting | Value |
 |---|---|
 | Triggers | Pushes to `master` that change `docs/**` or the workflow file itself; manual runs |
-| Build | `npm ci` and `npm run build` in `docs/`, on Node.js 24, with no dependency cache |
+| Build | `npm ci` and `npm run build` in `docs/`, on Node.js 26, with no dependency cache |
 | Deploy | Uploads `docs/dist` to the Cloudflare Pages project `eero-ui-docs` with `cloudflare/wrangler-action`, production branch `master` |
 | Secrets | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
 | Concurrency | Group `${{ github.workflow }}-production`; a new run waits for the running one instead of canceling it |

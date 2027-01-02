@@ -12,7 +12,7 @@ removed.
 ### Added
 
 - `docs/` Astro project: `package.json` (`eero-ui-docs`, private, `engines.node >=22.23.4`),
-  `package-lock.json` (generated with npm 11, the version that ships with the Node 24 used in
+  `package-lock.json` (generated with npm 11, the version that ships with the Node 26 used in
   CI), `astro.config.mjs`, `tsconfig.json`, `src/content.config.ts`, `.gitignore`, and
   `README.md`.
 - Dependencies that match the eero-api docs site: Astro 7 (7.4.14 installed), Starlight 0.43
@@ -150,7 +150,7 @@ Rejected or not used:
   that touch `docs/**` or the workflow file, and on `workflow_dispatch`. It has one production
   concurrency group with no cancellation, `permissions: {}` at the top level and
   `contents: read` plus `deployments: write` on the job, `persist-credentials: false`, and
-  Node 24 with no dependency cache, which avoids zizmor's cache-poisoning finding. The file is
+  Node 26 with no dependency cache, which avoids zizmor's cache-poisoning finding. The file is
   named `deploy-docs.yml` so it isn't confused with the Docker publish workflow.
 - **Commit type:** `docs:` doesn't trigger a semantic-release version (only `docs(README)`
   does), so publishing the site cuts no release.
