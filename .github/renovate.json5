@@ -222,6 +222,24 @@
       matchPackageNames: ["ghcr.io/fulviofreitas/eero-prometheus-exporter"],
       enabled: false,
     },
+
+    // ==========================================================================
+    // 🚫 typescript - held below 7 until typescript-eslint supports it
+    // ==========================================================================
+    // typescript-eslint (8.79.0) declares peer typescript "<6.1.0" and throws at
+    // import under TS 7, so `npm ci` fails with ERESOLVE (#559). Keep this rule
+    // after the generic ones: later rules win.
+    //
+    // Remove it once a released typescript-eslint accepts typescript 7 on its own
+    // (typescript-eslint/typescript-eslint#13496). That change also needs
+    // @sveltejs/ts-content-mapper in frontend/tsconfig.json, or svelte-check
+    // fails under TS 7.
+    {
+      matchManagers: ["npm"],
+      matchDepNames: ["typescript"],
+      description: "Hold typescript below 7 (typescript-eslint has no support yet)",
+      allowedVersions: "<7",
+    },
   ],
 
   // ============================================================================
