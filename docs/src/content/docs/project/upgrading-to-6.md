@@ -47,7 +47,7 @@ Every `POST`, `PUT`, `PATCH`, and `DELETE` under `/api/` needs the header `X-Req
 ### Behavior
 
 - Settings that restart the network ask for confirmation and are marked **Restarts network**. Writes that aren't verified are disabled unless `EERO_DASHBOARD_EXPERIMENTAL_WRITES=true`.
-- eero-ui needs eero-api 8. The current requirement is `eero-api>=8.5.3,<9.0.0`, installed in the image. eero-api 8 changed how the eero session is sent and stored. If the new version doesn't accept your stored session, sign in again.
+- eero-ui needs eero-api 8. The current requirement is `eero-api>=8.5.6,<9.0.0`, installed in the image. eero-api 8 changed how the eero session is sent and stored. If the new version doesn't accept your stored session, sign in again.
 
 ## Before you begin
 

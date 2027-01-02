@@ -9,7 +9,7 @@ eero-ui is not affiliated with or endorsed by Eero.
 
 ## What it's built on
 
-- **[eero-api](https://eero-api-docs.pages.dev/)**, an async Python SDK for the eero cloud API. Every call that eero-ui makes to the eero cloud goes through it, and it owns the credential file that holds your eero session. eero-ui requires eero-api `>=8.5.3,<9.0.0`.
+- **[eero-api](https://eero-api-docs.pages.dev/)**, an async Python SDK for the eero cloud API. Every call that eero-ui makes to the eero cloud goes through it, and it owns the credential file that holds your eero session. eero-ui requires eero-api `>=8.5.6,<9.0.0`.
 - **FastAPI** for the backend, which proxies the eero cloud, serves the dashboard, and collects metrics.
 - **Svelte and SvelteKit** for the dashboard itself, built as a single-page app that the backend serves.
 - **[VictoriaMetrics](https://victoriametrics.com/)**, a time-series database that runs inside the container and stores the metrics history for the charts.

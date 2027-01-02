@@ -107,7 +107,7 @@ Full documentation lives on the **[eero-ui documentation site](https://eero-ui-d
 
 ## 🔗 Related
 
-- **[eero-api](https://github.com/fulviofreitas/eero-api)** — Async Python SDK for the eero API (v8; eero-ui requires `>=8.5.3,<9.0.0`) · [documentation](https://eero-api-docs.pages.dev/)
+- **[eero-api](https://github.com/fulviofreitas/eero-api)** — Async Python SDK for the eero API (v8; eero-ui requires `>=8.5.6,<9.0.0`) · [documentation](https://eero-api-docs.pages.dev/)
 - **[eero-prometheus-exporter](https://github.com/fulviofreitas/eero-prometheus-exporter)** — optional, standalone Prometheus exporter
 
 ---
