@@ -45,7 +45,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Astro requires node >=22.23.4; any Node 24 release satisfies that.
+      # Astro requires node >=22.23.4; any Node 26 release satisfies that.
       # No dependency cache: this job publishes to production, so it always
       # installs from the lockfile rather than restoring a shared cache.
       - name: 🟢 Setup Node.js
